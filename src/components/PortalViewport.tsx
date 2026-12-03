@@ -9,6 +9,7 @@ import {
   resolvePlayerCollisions,
   resolveVerticalPhysics,
 } from '../engine/physics';
+import type { PlayerSnapshot } from '../engine/multiplayer';
 import { buildTwilightCourtyard } from '../world/courtyard';
 import {
   buildWorldLayout,
@@ -49,6 +50,8 @@ export interface PortalHudSnapshot {
 }
 
 export interface PortalViewportHandle {
+  setRemotePlayers: (players: PlayerSnapshot[]) => void;
+  setRemotePlayersVisible: (visible: boolean) => void;
   warpToGame: (gameId: string) => void;
   warpToParkour: () => void;
   restartParkourRun: () => void;
@@ -65,6 +68,7 @@ interface PortalViewportProps {
   games: GameEntry[];
   onHudChange: (snapshot: PortalHudSnapshot) => void;
   onTeleportComplete: (game: GameEntry) => void;
+  onPlayerPositionChange: (x: number, y: number, z: number, yaw: number) => void;
 }
 
 interface StoredParkourRecord {
@@ -83,6 +87,86 @@ const _forwardVec = new THREE.Vector3();
 const _rightVec = new THREE.Vector3();
 const _moveVec = new THREE.Vector3();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+interface RemoteAvatar {
+  group: THREE.Group;
+  target: THREE.Vector3;
+  targetYaw: number;
+  name: string;
+  color: number;
+  tagTexture: THREE.CanvasTexture;
+}
+
+function createRemoteAvatar(player: PlayerSnapshot): RemoteAvatar {
+  const group = new THREE.Group();
+  group.name = `RemotePlayer:${player.id}`;
+
+  const color = new THREE.Color(player.color);
+  const bodyMaterial = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 0.12,
+    roughness: 0.65,
+  });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.82, 4, 8), bodyMaterial);
+  body.position.y = 0.92;
+  body.castShadow = true;
+  group.add(body);
+
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 12, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffd7b5, roughness: 0.82 })
+  );
+  head.position.y = 1.65;
+  head.castShadow = true;
+  group.add(head);
+
+  const tagCanvas = document.createElement('canvas');
+  tagCanvas.width = 256;
+  tagCanvas.height = 64;
+  const context = tagCanvas.getContext('2d');
+  if (context) {
+    context.fillStyle = 'rgba(7, 12, 25, 0.82)';
+    context.fillRect(4, 8, 248, 48);
+    context.fillStyle = `#${color.getHexString()}`;
+    context.fillRect(4, 8, 5, 48);
+    context.fillStyle = '#ffffff';
+    context.font = '600 28px sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(player.name.slice(0, 20), 132, 33, 224);
+  }
+  const tagTexture = new THREE.CanvasTexture(tagCanvas);
+  const tag = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tagTexture, transparent: true, depthWrite: false })
+  );
+  tag.position.y = 2.23;
+  tag.scale.set(1.7, 0.43, 1);
+  group.add(tag);
+
+  group.position.set(player.x, player.y, player.z);
+  group.rotation.y = player.yaw;
+  return {
+    group,
+    target: new THREE.Vector3(player.x, player.y, player.z),
+    targetYaw: player.yaw,
+    name: player.name,
+    color: player.color,
+    tagTexture,
+  };
+}
+
+function disposeRemoteAvatar(avatar: RemoteAvatar): void {
+  avatar.group.traverse((object) => {
+    if (!(object as THREE.Mesh).isMesh && !(object as THREE.Sprite).isSprite) return;
+    const renderable = object as THREE.Mesh | THREE.Sprite;
+    if ('geometry' in renderable) renderable.geometry.dispose();
+    const material = renderable.material;
+    if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
+    else material.dispose();
+  });
+  avatar.tagTexture.dispose();
+}
 
 function loadRecord(): StoredParkourRecord {
   try {
@@ -108,14 +192,18 @@ function saveRecord(rec: StoredParkourRecord) {
 }
 
 export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewportProps>(
-  ({ games, onHudChange, onTeleportComplete }, ref) => {
+  ({ games, onHudChange, onTeleportComplete, onPlayerPositionChange }, ref) => {
     const mountRef = useRef<HTMLDivElement | null>(null);
     const [webglLost, setWebglLost] = useState(false);
+    const remotePlayersRef = useRef<PlayerSnapshot[]>([]);
+    const remotePlayersVisibleRef = useRef(true);
 
     const onHudChangeRef = useRef(onHudChange);
     onHudChangeRef.current = onHudChange;
     const onTeleportCompleteRef = useRef(onTeleportComplete);
     onTeleportCompleteRef.current = onTeleportComplete;
+    const onPlayerPositionChangeRef = useRef(onPlayerPositionChange);
+    onPlayerPositionChangeRef.current = onPlayerPositionChange;
 
     const controllerRef = useRef<FirstPersonInputController | null>(null);
     const audioRef = useRef<PortalAudioEngine | null>(null);
@@ -137,6 +225,12 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
     } | null>(null);
 
     useImperativeHandle(ref, () => ({
+      setRemotePlayers: (players: PlayerSnapshot[]) => {
+        remotePlayersRef.current = players;
+      },
+      setRemotePlayersVisible: (visible: boolean) => {
+        remotePlayersVisibleRef.current = visible;
+      },
       warpToGame: (gameId: string) => {
         const sim = simRef.current;
         if (!sim) return;
@@ -311,6 +405,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       const roomsCtx = buildThemedRooms(scene, layout, textures, isSoftwareGl);
       const parkourCtx = buildParkourCourse(scene, layout.parkour, textures);
       const fpVoxels = createFirstPersonVoxelSwarm(scene);
+      const remoteAvatars = new Map<string, RemoteAvatar>();
 
       const allPillars = [...layout.pillars, ...roomsCtx.propColliders];
 
@@ -439,6 +534,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       let lastStepCycle = 0;
       let lastRoomId: string | null = null;
       let lastHudPush = 0;
+      let lastPlayerSync = 0;
 
       const lastHud: PortalHudSnapshot = {
         currentZoneTitle: 'Twilight Courtyard',
@@ -772,6 +868,48 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           elapsed
         );
 
+        if (nowMs - lastPlayerSync >= 100) {
+          lastPlayerSync = nowMs;
+          onPlayerPositionChangeRef.current(
+            sim.feetPos.x,
+            sim.feetPos.y,
+            sim.feetPos.z,
+            sim.yaw
+          );
+        }
+
+        const remoteIds = new Set<string>();
+        const interpolation = 1 - Math.exp(-14 * dt);
+        for (const player of remotePlayersRef.current) {
+          remoteIds.add(player.id);
+          let avatar = remoteAvatars.get(player.id);
+          if (!avatar || avatar.name !== player.name || avatar.color !== player.color) {
+            if (avatar) {
+              scene.remove(avatar.group);
+              disposeRemoteAvatar(avatar);
+            }
+            avatar = createRemoteAvatar(player);
+            remoteAvatars.set(player.id, avatar);
+            scene.add(avatar.group);
+          }
+          avatar.target.set(player.x, player.y, player.z);
+          avatar.targetYaw = player.yaw;
+          avatar.group.visible = remotePlayersVisibleRef.current;
+          avatar.group.position.lerp(avatar.target, interpolation);
+          const yawDelta = Math.atan2(
+            Math.sin(avatar.targetYaw - avatar.group.rotation.y),
+            Math.cos(avatar.targetYaw - avatar.group.rotation.y)
+          );
+          avatar.group.rotation.y += yawDelta * interpolation;
+        }
+        for (const [id, avatar] of remoteAvatars) {
+          if (!remoteIds.has(id)) {
+            scene.remove(avatar.group);
+            disposeRemoteAvatar(avatar);
+            remoteAvatars.delete(id);
+          }
+        }
+
         // 8. Throttled HUD Sync
         const activeBanner =
           parkourRun.banner && nowMs < parkourRun.bannerUntilMs ? parkourRun.banner : null;
@@ -879,6 +1017,11 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         fpVoxels.dispose();
         textures.dispose();
         envRT.dispose();
+        for (const avatar of remoteAvatars.values()) {
+          scene.remove(avatar.group);
+          disposeRemoteAvatar(avatar);
+        }
+        remoteAvatars.clear();
 
         scene.traverse((obj) => {
           if ((obj as THREE.Mesh).isMesh) {

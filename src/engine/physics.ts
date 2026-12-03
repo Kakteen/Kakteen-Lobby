@@ -102,8 +102,8 @@ export function resolveVerticalPhysics(
   const lx = relX * parkour.rightX + relZ * parkour.rightZ;
   const lz = -alongForward;
 
-  const inParkourCourse = alongForward > 0.15 && Math.abs(lx) < 12.5 && alongForward < 56;
-  const pastStartGate = alongForward > 3.9 && Math.abs(lx) < 12.5 && alongForward < 56;
+  const inParkourCourse = alongForward > 0.15 && Math.abs(lx) < 12.5 && alongForward < 59;
+  const pastStartGate = alongForward > 3.9 && Math.abs(lx) < 12.5 && alongForward < 59;
 
   let grounded = false;
   let landedStage: number | null = null;

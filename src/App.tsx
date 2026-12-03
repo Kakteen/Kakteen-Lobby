@@ -3,12 +3,17 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  Copy,
+  Eye,
+  EyeOff,
   ExternalLink,
   Flag,
   Gamepad2,
   HelpCircle,
+  LogOut,
   RotateCcw,
   Trophy,
+  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -20,6 +25,7 @@ import {
 } from './components/PortalViewport';
 import { TouchControls } from './components/TouchControls';
 import { VoxelizerOverlay } from './components/VoxelizerOverlay';
+import { PeerRoomController, type PeerRoomStatus } from './engine/multiplayer';
 import { formatTimeMs } from './world/textures';
 
 export default function App() {
@@ -39,7 +45,7 @@ export default function App() {
       runFinished: false,
       runTimeMs: 0,
       currentStage: 0,
-      totalStages: 12,
+      totalStages: 15,
       lastScore: 0,
       highscore: 0,
       bestTimeMs: null,
@@ -60,6 +66,46 @@ export default function App() {
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [enteredOnce, setEnteredOnce] = useState(false);
+  const [playerName, setPlayerName] = useState('Wanderer');
+  const [peerStatus, setPeerStatus] = useState<PeerRoomStatus>({
+    role: 'offline',
+    connectedPeers: 0,
+    playerCount: 1,
+  });
+  const [remotePlayerCount, setRemotePlayerCount] = useState(0);
+  const [playersVisible, setPlayersVisible] = useState(true);
+  const [showMultiplayer, setShowMultiplayer] = useState(false);
+  const [connectionMode, setConnectionMode] = useState<'host' | 'join' | null>(null);
+  const [offerInput, setOfferInput] = useState('');
+  const [answerInput, setAnswerInput] = useState('');
+  const [shareCode, setShareCode] = useState('');
+  const [multiplayerError, setMultiplayerError] = useState<string | null>(null);
+  const [multiplayerBusy, setMultiplayerBusy] = useState(false);
+  const peerRoomRef = useRef<PeerRoomController | null>(null);
+
+  const ensurePeerRoom = () => {
+    if (!peerRoomRef.current) {
+      peerRoomRef.current = new PeerRoomController(
+        (players) => {
+          viewportRef.current?.setRemotePlayers(players);
+          setRemotePlayerCount(players.length);
+        },
+        (status) =>
+          setPeerStatus((previous) =>
+            previous.role === status.role &&
+            previous.connectedPeers === status.connectedPeers &&
+            previous.playerCount === status.playerCount
+              ? previous
+              : status
+          ),
+        playerName
+      );
+    }
+    peerRoomRef.current.setPlayerName(playerName);
+    return peerRoomRef.current;
+  };
+
+  useEffect(() => () => peerRoomRef.current?.close(), []);
 
   const handleTeleportComplete = useCallback((game: GameEntry) => {
     window.location.assign(game.playUrl);
@@ -103,6 +149,73 @@ export default function App() {
     }
   };
 
+  const handleCreateInvite = async () => {
+    setMultiplayerBusy(true);
+    setMultiplayerError(null);
+    try {
+      const invite = await ensurePeerRoom().createInvite();
+      setConnectionMode('host');
+      setShareCode(invite);
+      setAnswerInput('');
+    } catch (error) {
+      setMultiplayerError(error instanceof Error ? error.message : 'Could not create an invite.');
+    } finally {
+      setMultiplayerBusy(false);
+    }
+  };
+
+  const handleJoinRoom = async () => {
+    setMultiplayerBusy(true);
+    setMultiplayerError(null);
+    try {
+      const answer = await ensurePeerRoom().joinWithInvite(offerInput);
+      setConnectionMode('join');
+      setShareCode(answer);
+    } catch (error) {
+      setMultiplayerError(error instanceof Error ? error.message : 'Could not join this room.');
+    } finally {
+      setMultiplayerBusy(false);
+    }
+  };
+
+  const handleAcceptAnswer = async () => {
+    setMultiplayerBusy(true);
+    setMultiplayerError(null);
+    try {
+      await peerRoomRef.current?.acceptAnswer(answerInput);
+      setAnswerInput('');
+    } catch (error) {
+      setMultiplayerError(error instanceof Error ? error.message : 'Could not accept this answer.');
+    } finally {
+      setMultiplayerBusy(false);
+    }
+  };
+
+  const handleCopySignal = async () => {
+    try {
+      await navigator.clipboard.writeText(shareCode);
+      setMultiplayerError(null);
+    } catch {
+      setMultiplayerError('Clipboard access is unavailable. Select and copy the code manually.');
+    }
+  };
+
+  const handleLeaveRoom = () => {
+    peerRoomRef.current?.close();
+    peerRoomRef.current = null;
+    setConnectionMode(null);
+    setShareCode('');
+    setOfferInput('');
+    setAnswerInput('');
+    setMultiplayerError(null);
+  };
+
+  const handlePlayerVisibility = () => {
+    const nextVisible = !playersVisible;
+    setPlayersVisible(nextVisible);
+    viewportRef.current?.setRemotePlayersVisible(nextVisible);
+  };
+
   const zoneAccent = hud.parkour.inParkour
     ? '#FB7185'
     : hud.activeGame?.accentColor ?? '#F59E0B';
@@ -115,6 +228,9 @@ export default function App() {
         games={GAMES}
         onHudChange={setHud}
         onTeleportComplete={handleTeleportComplete}
+        onPlayerPositionChange={(x, y, z, yaw) =>
+          peerRoomRef.current?.updateLocalPosition(x, y, z, yaw)
+        }
       />
 
       {/* Top-Left Minimal Zone & Highscore Badge */}
@@ -204,6 +320,204 @@ export default function App() {
             </div>
           )}
         </aside>
+      )}
+
+      {showMultiplayer && (
+        <section
+          aria-label="Peer-to-peer multiplayer"
+          className={`fixed right-4 z-30 max-h-[72vh] w-[min(420px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-cyan-300/25 bg-[#0B101D]/95 p-4 shadow-2xl ${
+            hud.parkour.inParkour ? 'top-32' : 'top-20'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Users className="h-4 w-4 text-cyan-300" />
+                Peer-to-peer players
+              </h2>
+              <p className="mt-1 text-xs text-slate-400">
+                {peerStatus.role === 'offline'
+                  ? 'Offline · exchange connection codes directly with a friend.'
+                  : peerStatus.role === 'host'
+                    ? `${peerStatus.connectedPeers} connected · ${peerStatus.playerCount} in this room`
+                    : peerStatus.connectedPeers
+                      ? `${peerStatus.playerCount} players connected`
+                      : 'Waiting for the host to accept your answer'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowMultiplayer(false)}
+              className="rounded-md px-2 py-1 text-xs text-slate-300 hover:bg-white/10"
+              aria-label="Close multiplayer panel"
+            >
+              Close
+            </button>
+          </div>
+
+          <label className="mt-4 block text-xs font-medium text-slate-300">
+            Player name
+            <input
+              value={playerName}
+              maxLength={24}
+              onChange={(event) => {
+                const name = event.target.value;
+                setPlayerName(name);
+                peerRoomRef.current?.setPlayerName(name);
+              }}
+              className="mt-1 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-cyan-300/60"
+            />
+          </label>
+
+          {peerStatus.role === 'offline' && (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={multiplayerBusy}
+                onClick={handleCreateInvite}
+                className="rounded-lg bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/25 disabled:opacity-50"
+              >
+                {multiplayerBusy ? 'Preparing…' : 'Host a room'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConnectionMode('join');
+                  setShareCode('');
+                  setMultiplayerError(null);
+                }}
+                className="rounded-lg bg-white/8 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/15"
+              >
+                Join a room
+              </button>
+            </div>
+          )}
+
+          {connectionMode === 'host' && peerStatus.role === 'host' && (
+            <div className="mt-4 space-y-3">
+              <p className="text-xs leading-relaxed text-slate-300">
+                Send this invite to one player. They return an answer code; paste it below. Create a
+                separate invite for each additional player. The host relays position updates between
+                connected peers.
+              </p>
+              {shareCode && (
+                <div>
+                  <label className="mb-1 block text-xs text-slate-400">Invite code</label>
+                  <textarea
+                    readOnly
+                    value={shareCode}
+                    rows={3}
+                    className="w-full resize-y rounded-lg border border-white/10 bg-black/25 p-2 font-mono text-[10px] text-slate-300"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCopySignal}
+                    className="mt-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-cyan-200 hover:bg-white/10"
+                  >
+                    <Copy className="h-3 w-3" /> Copy invite
+                  </button>
+                </div>
+              )}
+              <label className="block text-xs text-slate-400">
+                Player answer
+                <textarea
+                  value={answerInput}
+                  onChange={(event) => setAnswerInput(event.target.value)}
+                  rows={3}
+                  placeholder="Paste their answer code here"
+                  className="mt-1 w-full resize-y rounded-lg border border-white/10 bg-black/25 p-2 font-mono text-[10px] text-slate-300 outline-none focus:border-cyan-300/50"
+                />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={multiplayerBusy || !answerInput.trim()}
+                  onClick={handleAcceptAnswer}
+                  className="rounded-lg bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/25 disabled:opacity-40"
+                >
+                  Connect player
+                </button>
+                <button
+                  type="button"
+                  disabled={multiplayerBusy}
+                  onClick={handleCreateInvite}
+                  className="rounded-lg bg-white/8 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/15 disabled:opacity-40"
+                >
+                  New invite
+                </button>
+              </div>
+            </div>
+          )}
+
+          {connectionMode === 'join' && peerStatus.role === 'offline' && (
+            <div className="mt-4 space-y-3">
+              <p className="text-xs leading-relaxed text-slate-300">
+                Paste the host’s invite. Send your generated answer back to the host to finish
+                connecting.
+              </p>
+              <label className="block text-xs text-slate-400">
+                Host invite
+                <textarea
+                  value={offerInput}
+                  onChange={(event) => setOfferInput(event.target.value)}
+                  rows={4}
+                  placeholder="Paste the invite code here"
+                  className="mt-1 w-full resize-y rounded-lg border border-white/10 bg-black/25 p-2 font-mono text-[10px] text-slate-300 outline-none focus:border-cyan-300/50"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={multiplayerBusy || !offerInput.trim()}
+                onClick={handleJoinRoom}
+                className="rounded-lg bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/25 disabled:opacity-40"
+              >
+                {multiplayerBusy ? 'Preparing…' : 'Generate answer'}
+              </button>
+            </div>
+          )}
+
+          {connectionMode === 'join' && peerStatus.role === 'guest' && shareCode && (
+            <div className="mt-4 space-y-2">
+              <p className="text-xs leading-relaxed text-slate-300">
+                Send this answer code to the host. Your avatar appears after they accept it.
+              </p>
+              <textarea
+                readOnly
+                value={shareCode}
+                rows={4}
+                className="w-full resize-y rounded-lg border border-white/10 bg-black/25 p-2 font-mono text-[10px] text-slate-300"
+              />
+              <button
+                type="button"
+                onClick={handleCopySignal}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-cyan-200 hover:bg-white/10"
+              >
+                <Copy className="h-3 w-3" /> Copy answer
+              </button>
+            </div>
+          )}
+
+          {multiplayerError && (
+            <p role="alert" className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              {multiplayerError}
+            </p>
+          )}
+
+          {peerStatus.role !== 'offline' && (
+            <button
+              type="button"
+              onClick={handleLeaveRoom}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-200 hover:bg-rose-500/10"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Leave room
+            </button>
+          )}
+
+          <p className="mt-4 border-t border-white/10 pt-3 text-[10px] leading-relaxed text-slate-500">
+            Position data travels directly over WebRTC. No game server is used; direct connections
+            depend on both networks allowing WebRTC/STUN.
+          </p>
+        </section>
       )}
 
       {/* New Highscore or Power-Up Banner Toast */}
@@ -406,6 +720,35 @@ export default function App() {
           </button>
 
           <span className="h-4 w-px bg-white/12" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={() => setShowMultiplayer((visible) => !visible)}
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+              peerStatus.role !== 'offline'
+                ? 'bg-cyan-400/20 text-cyan-100'
+                : 'text-slate-300 hover:bg-white/10 hover:text-white'
+            }`}
+            aria-label={`Open multiplayer panel${remotePlayerCount ? `, ${remotePlayerCount} other players` : ''}`}
+            title="Peer-to-peer multiplayer"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>{peerStatus.playerCount} Player{peerStatus.playerCount === 1 ? '' : 's'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePlayerVisibility}
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 ${
+              playersVisible ? 'text-slate-300 hover:bg-white/10' : 'bg-white/10 text-cyan-100'
+            }`}
+            aria-pressed={playersVisible}
+            aria-label={`${playersVisible ? 'Hide' : 'Show'} other players`}
+            title={`${playersVisible ? 'Hide' : 'Show'} other players`}
+          >
+            {playersVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            <span>Players {playersVisible ? 'On' : 'Off'}</span>
+          </button>
 
           <button
             type="button"
