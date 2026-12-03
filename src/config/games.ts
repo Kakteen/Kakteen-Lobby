@@ -1,0 +1,71 @@
+/**
+ * CENTRAL GAME REGISTRY
+ * ---------------------
+ * Edit `playUrl` here to point each teleporter to your live game URL
+ * (for example, a GitHub Pages deployment, itch.io page, or custom domain).
+ *
+ * To add a new game & themed room later:
+ * Append another object to the `GAMES` array below. The 3D courtyard
+ * automatically scales its perimeter bays, doorways, colliders, and
+ * teleporters to fit all entries in this list.
+ */
+
+export type RoomTheme = 'biolab' | 'mario' | 'spaceship' | 'arcade';
+
+export interface GameEntry {
+  id: string;
+  title: string;
+  subtitle: string;
+  tagline: string;
+  /** Destination URL loaded in the current tab after teleporter voxelization completes. */
+  playUrl: string;
+  /** Source repository URL shown as reference metadata in the quick-jump directory. */
+  repoUrl: string;
+  /** Visual architecture theme used to build the room behind this game's door. */
+  theme: RoomTheme;
+  /** Primary hex accent color used for doorway signage, teleporter glow, and voxelization cubes. */
+  accentColor: string;
+  /** Secondary hex accent color for subtle lighting contrast inside the room. */
+  secondaryColor: string;
+  /** Short badge code displayed above the doorway arch. */
+  wingCode: string;
+}
+
+export const GAMES: GameEntry[] = [
+  {
+    id: 'pathogenesis',
+    title: 'Pathogenesis',
+    subtitle: 'Neon Bio-Containment',
+    tagline: 'Microbial outbreak survival inside a glowing containment facility.',
+    playUrl: 'https://einkaktus64.github.io/Pathogenesis/',
+    repoUrl: 'https://github.com/einkaktus64/Pathogenesis',
+    theme: 'biolab',
+    accentColor: '#22D3EE',
+    secondaryColor: '#4ADE80',
+    wingCode: 'WING 01',
+  },
+  {
+    id: 'infinite-mario',
+    title: 'Infinite Mario',
+    subtitle: 'Web & Mobile Platformer',
+    tagline: 'Endless procedural mushroom kingdom runs built for desktop and touch.',
+    playUrl: 'https://einkaktus64.github.io/Infinite-Mario-Web-Mobile/',
+    repoUrl: 'https://github.com/einkaktus64/Infinite-Mario-Web-Mobile',
+    theme: 'mario',
+    accentColor: '#FACC15',
+    secondaryColor: '#EF4444',
+    wingCode: 'WING 02',
+  },
+  {
+    id: 'gaslight-together',
+    title: 'GaslightTogether',
+    subtitle: 'Deep-Space Social Intrigue',
+    tagline: 'Cooperative deception and sabotage aboard an orbital starship.',
+    playUrl: 'https://kakteen.github.io/GaslightTogether/',
+    repoUrl: 'https://github.com/Kakteen/GaslightTogether',
+    theme: 'spaceship',
+    accentColor: '#818CF8',
+    secondaryColor: '#F97316',
+    wingCode: 'WING 03',
+  },
+];
