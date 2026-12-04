@@ -39,8 +39,8 @@ export default function App() {
   const viewportRef = useRef<PortalViewportHandle | null>(null);
 
   const [hud, setHud] = useState<PortalHudSnapshot>({
-    currentZoneTitle: 'Twilight Courtyard',
-    currentZoneSubtitle: `${GAMES.length} Game Portals · Gauntlet Behind You`,
+    currentZoneTitle: 'Lobby Atrium',
+    currentZoneSubtitle: `${GAMES.length} Arcade Portals · Grand Staircase & Upper Gallery`,
     activeGame: null,
     nearbyPrompt: null,
     pointerLocked: false,
@@ -66,11 +66,10 @@ export default function App() {
   });
 
   const [touchMode, setTouchMode] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
     return (
-      Boolean(window.matchMedia?.('(pointer: coarse)').matches) ||
-      'ontouchstart' in window ||
-      navigator.maxTouchPoints > 0
+      window.matchMedia('(pointer: coarse)').matches &&
+      !window.matchMedia('(pointer: fine)').matches
     );
   });
   const [muted, setMuted] = useState(false);
@@ -127,13 +126,48 @@ export default function App() {
   };
 
   useEffect(() => {
+    let lastTouchAt = 0;
+
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'KeyH') {
         setDockCollapsed((prev) => !prev);
       }
+      if (
+        e.code === 'KeyW' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyS' ||
+        e.code === 'KeyD' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight'
+      ) {
+        setTouchMode(false);
+      }
     };
+
+    const onTouchStart = () => {
+      lastTouchAt = performance.now();
+      setTouchMode(true);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && performance.now() - lastTouchAt > 750) {
+        setTouchMode(false);
+      } else if (e.pointerType === 'touch') {
+        lastTouchAt = performance.now();
+        setTouchMode(true);
+      }
+    };
+
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('touchstart', onTouchStart, { capture: true });
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true });
+    };
   }, []);
 
   const handleWarp = (gameId: string) => {
@@ -146,9 +180,9 @@ export default function App() {
     viewportRef.current?.warpToParkour();
   };
 
-  const handleCourtyardReset = () => {
+  const handleAtriumReset = () => {
     setEnteredOnce(true);
-    viewportRef.current?.resetToCourtyard();
+    viewportRef.current?.resetToAtrium();
   };
 
   const handleStartExploring = () => {
@@ -282,7 +316,7 @@ export default function App() {
 
       {showMultiplayer && (
         <section
-          aria-label="Public Courtyard Lobby"
+          aria-label="Public Lobby Atrium"
           className={`fixed right-4 z-30 max-h-[72dvh] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-cyan-300/25 bg-[#0B101D]/95 p-4 shadow-2xl ${
             hud.parkour.inParkour ? 'top-36' : 'top-20'
           }`}
@@ -294,7 +328,7 @@ export default function App() {
                 style={{ fontFamily: 'var(--font-display)' }}
               >
                 <Users className="h-4 w-4 text-cyan-300" />
-                Public Courtyard Lobby
+                Public Lobby Atrium
               </h2>
               <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-300">
                 <span
@@ -403,7 +437,7 @@ export default function App() {
 
               {lobbyStatus.state === 'connected' && remotePlayers.length === 0 && (
                 <li className="rounded-lg border border-dashed border-white/10 px-3 py-2.5 text-center text-xs text-slate-400">
-                  No other players in the courtyard right now. Open another tab or device to test live!
+                  No other players in the Lobby Atrium right now. Open another tab or device to test live!
                 </li>
               )}
             </ul>
@@ -444,7 +478,7 @@ export default function App() {
 
           <p className="mt-4 border-t border-white/10 pt-3 text-[11px] leading-relaxed text-slate-400">
             Shared public lobby synced via static {lobbyStatus.brokerLabel}. Only your display name
-            and courtyard coordinates are shared.
+            and Lobby Atrium coordinates are shared.
           </p>
         </section>
       )}
@@ -479,7 +513,7 @@ export default function App() {
             <span>
               {touchMode
                 ? 'Use touch controls to explore and jump'
-                : 'Click here or the courtyard to walk (WASD), jump (Space), and explore'}
+                : 'Click here or the Lobby Atrium to walk (WASD), jump (Space), and explore'}
             </span>
           </button>
         </div>
@@ -604,11 +638,11 @@ export default function App() {
         <div className="flex max-w-[94vw] flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-white/12 bg-[#0B101D]/88 px-2.5 py-2 shadow-2xl">
           <button
             type="button"
-            onClick={handleCourtyardReset}
+            onClick={handleAtriumReset}
             className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-amber-400"
           >
             <Compass className="h-3.5 w-3.5 text-amber-400" />
-            <span>Courtyard</span>
+            <span>Lobby Atrium</span>
           </button>
 
           <span className="h-4 w-px bg-white/12" aria-hidden="true" />
@@ -661,8 +695,8 @@ export default function App() {
                 ? 'text-slate-400 hover:bg-white/10 hover:text-white'
                 : 'bg-amber-400/15 text-amber-200'
             }`}
-            aria-label={`Open public lobby panel (${lobbyStatus.playerCount} online)`}
-            title="Public Courtyard Lobby"
+            aria-label={`Open public Lobby Atrium panel (${lobbyStatus.playerCount} online)`}
+            title="Public Lobby Atrium"
           >
             {lobbyStatus.state === 'offline' ? (
               <WifiOff className="h-3.5 w-3.5" />
@@ -692,18 +726,6 @@ export default function App() {
           >
             {playersVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
             <span>Players {playersVisible ? 'On' : 'Off'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTouchMode((prev) => !prev)}
-            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
-              touchMode ? 'bg-amber-500/20 text-amber-200' : 'text-slate-300 hover:bg-white/10'
-            }`}
-            title="Toggle on-screen touch joystick"
-          >
-            <Gamepad2 className="h-3.5 w-3.5" />
-            <span>Touch</span>
           </button>
 
           <button

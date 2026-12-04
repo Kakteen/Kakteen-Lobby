@@ -1,24 +1,38 @@
 import * as THREE from 'three';
-import type { CircleCollider, ParkourPlacement, RoomPlacement, WallSegment, WorldLayout } from '../world/layout';
+import type {
+  AtriumWalkableSurface,
+  CircleCollider,
+  ParkourPlacement,
+  RoomPlacement,
+  WallSegment,
+  WorldLayout,
+} from '../world/layout';
 import type { ParkourObstacleBox, ParkourPlatformBox, ParkourSurface } from '../world/parkour';
 
 const PLAYER_RADIUS = 0.55;
 const PARKOUR_OBSTACLE_RADIUS = 0.3;
 const PLAYER_HEIGHT = 1.82;
 const FOOT_CONTACT_RADIUS = 0.28;
+const STAIR_STEP_TOLERANCE = 0.58;
 
 /**
- * Resolves sliding circle-vs-capsule-wall and circle-vs-pillar collisions in XZ.
+ * Resolves level-aware sliding circle-vs-capsule-wall and circle-vs-pillar collisions in XZ.
  */
 export function resolvePlayerCollisions(
   position: THREE.Vector3,
   walls: WallSegment[],
   pillars: CircleCollider[]
 ) {
+  const playerFootY = position.y;
+  const playerHeadY = position.y + 1.65;
+
   for (let iter = 0; iter < 3; iter++) {
     // 1. Capsule wall segments
     for (let i = 0; i < walls.length; i++) {
       const w = walls[i];
+      if (w.minY !== undefined && playerHeadY < w.minY) continue;
+      if (w.maxY !== undefined && playerFootY > w.maxY) continue;
+
       const abx = w.bx - w.ax;
       const abz = w.bz - w.az;
       const abLenSq = abx * abx + abz * abz;
@@ -50,6 +64,9 @@ export function resolvePlayerCollisions(
     // 2. Cylindrical pillars & props
     for (let i = 0; i < pillars.length; i++) {
       const p = pillars[i];
+      if (p.minY !== undefined && playerHeadY < p.minY) continue;
+      if (p.maxY !== undefined && playerFootY > p.maxY) continue;
+
       const dx = position.x - p.x;
       const dz = position.z - p.z;
       const distSq = dx * dx + dz * dz;
@@ -69,6 +86,55 @@ export function resolvePlayerCollisions(
   }
 }
 
+function sampleWalkableSurfaceHeight(
+  s: AtriumWalkableSurface,
+  x: number,
+  z: number
+): number | null {
+  const pad = 0.22;
+  if (x < s.minX - pad || x > s.maxX + pad || z < s.minZ - pad || z > s.maxZ + pad) {
+    return null;
+  }
+
+  if (s.kind === 'flat') {
+    if (s.maxRadius !== undefined && s.centerX !== undefined && s.centerZ !== undefined) {
+      const r = Math.hypot(x - s.centerX, z - s.centerZ);
+      if (r > s.maxRadius + 0.15) return null;
+    }
+    return s.yStart;
+  }
+
+  if (s.kind === 'radial_stairs') {
+    const cx = s.centerX ?? 0;
+    const cz = s.centerZ ?? 0;
+    const r = Math.hypot(x - cx, z - cz);
+    const minR = s.minRadius ?? 2.2;
+    const maxR = s.maxRadius ?? 3.45;
+    if (r > maxR + 0.12 || z < s.minZ - 0.1) return null;
+    const t = Math.max(0, Math.min(1, (maxR - r) / (maxR - minR)));
+    return s.yStart + (s.yEnd - s.yStart) * t;
+  }
+
+  if (s.kind === 'ramp_z') {
+    // Rises from yStart at maxZ (z = 0) up to yEnd at minZ (z = -7.2)
+    const span = Math.max(0.01, s.maxZ - s.minZ);
+    const t = Math.max(0, Math.min(1, (s.maxZ - z) / span));
+    return s.yStart + (s.yEnd - s.yStart) * t;
+  }
+
+  if (s.kind === 'ramp_x') {
+    // Rises outward away from center (center is whichever edge is closer to x = 0)
+    const span = Math.max(0.01, s.maxX - s.minX);
+    const risesTowardMinX = Math.abs(s.minX) > Math.abs(s.maxX);
+    const t = risesTowardMinX
+      ? Math.max(0, Math.min(1, (s.maxX - x) / span))
+      : Math.max(0, Math.min(1, (x - s.minX) / span));
+    return s.yStart + (s.yEnd - s.yStart) * t;
+  }
+
+  return null;
+}
+
 export interface VerticalPhysicsResult {
   grounded: boolean;
   surface: ParkourSurface;
@@ -82,9 +148,8 @@ export interface VerticalPhysicsResult {
 }
 
 /**
- * Resolves Minecraft-tuned 3D vertical gravity (-31.5 m/s^2), platform landings,
- * slime bounce pads, packed ice surface friction state, neo-wall & headhitter obstacle collisions,
- * moving platform carry, and chasm fall detection.
+ * Resolves Minecraft-tuned 3D vertical gravity (-31.5 m/s^2), walkable Lobby Atrium
+ * staircases & upper gallery balconies, parkour platforms, bounce/ice pads, and abyss resets.
  */
 export function resolveVerticalPhysics(
   feetPos: THREE.Vector3,
@@ -92,6 +157,7 @@ export function resolveVerticalPhysics(
   velocityY: number,
   dt: number,
   parkour: ParkourPlacement,
+  walkableSurfaces: AtriumWalkableSurface[],
   platforms: ParkourPlatformBox[],
   obstacles: ParkourObstacleBox[],
   gravityScale = 1
@@ -108,7 +174,8 @@ export function resolveVerticalPhysics(
   let lx = relX * parkour.rightX + relZ * parkour.rightZ;
   let lz = -alongForward;
 
-  const inParkourCourse = alongForward > 0.15 && Math.abs(lx) < 12.5 && alongForward < 63;
+  // Anything outside the South Atrium wall (z > +15.65) is strictly the Skyline Gauntlet chasm
+  const inParkourCourse = alongForward > 0.15;
   const pastStartGate = alongForward > 3.9 && Math.abs(lx) < 12.5 && alongForward < 63;
 
   let grounded = false;
@@ -119,7 +186,31 @@ export function resolveVerticalPhysics(
   let reachedGoal = false;
 
   if (!inParkourCourse) {
-    // Solid courtyard & game rooms floor at y = 0
+    // Check elevated walkable surfaces (curved stair foot, grand stairs, split flights, upper galleries)
+    let bestAtriumY = 0; // Main mosaic floor & game room floors sit at y = 0
+
+    for (let i = 0; i < walkableSurfaces.length; i++) {
+      const h = sampleWalkableSurfaceHeight(walkableSurfaces[i], feetPos.x, feetPos.z);
+      if (h === null) continue;
+      // Catch player only if they are above or within step-up tolerance of this surface
+      if (prevFeetY >= h - STAIR_STEP_TOLERANCE && nextFeetY <= h + 0.14 && nextVy <= 3.5) {
+        if (h > bestAtriumY) {
+          bestAtriumY = h;
+        }
+      }
+    }
+
+    if (nextFeetY <= bestAtriumY + 0.04 && (nextVy <= 0.6 || bestAtriumY > prevFeetY)) {
+      if (nextFeetY <= bestAtriumY) {
+        nextFeetY = bestAtriumY;
+        nextVy = Math.max(0, nextVy);
+        if (nextVy <= 0.6) {
+          nextVy = 0;
+          grounded = true;
+        }
+      }
+    }
+
     if (nextFeetY <= 0) {
       nextFeetY = 0;
       nextVy = 0;
@@ -133,7 +224,6 @@ export function resolveVerticalPhysics(
       const hitZ = Math.abs(lz - obs.lz) < obs.halfD + PARKOUR_OBSTACLE_RADIUS;
       if (!hitX || !hitZ) continue;
 
-      // Headhitter ceiling bonk if rising from underneath
       const prevHeadY = prevFeetY + PLAYER_HEIGHT;
       const nextHeadY = nextFeetY + PLAYER_HEIGHT;
       if (nextVy > 0 && prevHeadY <= obs.bottomY + 0.18 && nextHeadY >= obs.bottomY) {
@@ -143,7 +233,6 @@ export function resolveVerticalPhysics(
         continue;
       }
 
-      // Horizontal pushout if player body overlaps obstacle vertically
       if (nextFeetY + PLAYER_HEIGHT > obs.bottomY + 0.05 && nextFeetY < obs.topY - 0.05) {
         const penX = obs.halfW + PARKOUR_OBSTACLE_RADIUS - Math.abs(lx - obs.lx);
         const penZ = obs.halfD + PARKOUR_OBSTACLE_RADIUS - Math.abs(lz - obs.lz);
@@ -161,7 +250,7 @@ export function resolveVerticalPhysics(
       }
     }
 
-    // 2. Check all parkour platforms (descending or standing)
+    // 2. Check all parkour platforms
     let bestTopY = -Infinity;
     let bestPlatform: ParkourPlatformBox | null = null;
 
@@ -196,7 +285,6 @@ export function resolveVerticalPhysics(
         nextVy = 0;
         grounded = true;
 
-        // Carry player horizontally with moving shuttle/lift platforms
         if (bestPlatform.deltaLx !== 0 || bestPlatform.deltaLz !== 0) {
           feetPos.x += bestPlatform.deltaLx * parkour.rightX - bestPlatform.deltaLz * parkour.forwardX;
           feetPos.z += bestPlatform.deltaLx * parkour.rightZ - bestPlatform.deltaLz * parkour.forwardZ;
@@ -205,7 +293,11 @@ export function resolveVerticalPhysics(
     }
   }
 
-  const fellInAbyss = inParkourCourse && nextFeetY < -2.4;
+  const fellInAbyss =
+    inParkourCourse &&
+    (nextFeetY < -0.85 ||
+      (!grounded && nextVy < -16.0) ||
+      (!grounded && nextVy < -2.0 && (Math.abs(lx) > 8.5 || alongForward > 62.0)));
 
   return {
     nextFeetY,
@@ -230,6 +322,7 @@ export interface ZoneProximity {
   nearTeleporter: RoomPlacement | null;
   onTeleporter: RoomPlacement | null;
   nearParkourArch: boolean;
+  onUpperGallery: boolean;
 }
 
 export function detectPlayerZone(
@@ -241,7 +334,7 @@ export function detectPlayerZone(
   let nearTeleporter: RoomPlacement | null = null;
   let onTeleporter: RoomPlacement | null = null;
 
-  let bestDoorDist = 4.5;
+  let bestDoorDist = 4.6;
 
   for (const room of layout.rooms) {
     const relX = position.x - room.doorX;
@@ -250,6 +343,7 @@ export function detectPlayerZone(
     const alongRight = relX * room.rightX + relZ * room.rightZ;
 
     if (
+      position.y < 3.0 &&
       alongForward > 0.2 &&
       alongForward < room.roomDepth + 0.5 &&
       Math.abs(alongRight) < room.roomWidth / 2 + 0.5
@@ -258,16 +352,16 @@ export function detectPlayerZone(
     }
 
     const doorDist = Math.hypot(relX, relZ);
-    if (doorDist < bestDoorDist && alongForward < 0.8) {
+    if (position.y < 2.8 && doorDist < bestDoorDist && alongForward < 0.8) {
       bestDoorDist = doorDist;
       nearbyDoor = room;
     }
 
     const teleDist = Math.hypot(position.x - room.teleporterX, position.z - room.teleporterZ);
-    if (teleDist < 1.85) {
+    if (position.y < 2.5 && teleDist < 1.85) {
       onTeleporter = room;
       nearTeleporter = room;
-    } else if (teleDist < 4.2) {
+    } else if (position.y < 2.5 && teleDist < 4.2) {
       nearTeleporter = room;
     }
   }
@@ -275,7 +369,10 @@ export function detectPlayerZone(
   const pRelX = position.x - layout.parkour.doorX;
   const pRelZ = position.z - layout.parkour.doorZ;
   const pForward = pRelX * layout.parkour.forwardX + pRelZ * layout.parkour.forwardZ;
-  const nearParkourArch = Math.hypot(pRelX, pRelZ) < 4.5 && pForward < 0.8;
+  const nearParkourArch =
+    position.y < 2.8 && Math.hypot(pRelX, pRelZ) < 4.5 && pForward < 0.8;
+
+  const onUpperGallery = position.y >= 4.4;
 
   return {
     activeRoom,
@@ -283,5 +380,6 @@ export function detectPlayerZone(
     nearTeleporter,
     onTeleporter,
     nearParkourArch,
+    onUpperGallery,
   };
 }

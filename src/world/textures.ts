@@ -7,8 +7,14 @@ export interface DynamicSignTexture {
 }
 
 export interface TextureLibrary {
-  courtyardStone: THREE.CanvasTexture;
-  courtyardWall: THREE.CanvasTexture;
+  atriumMosaic: THREE.CanvasTexture;
+  atriumRusticated: THREE.CanvasTexture;
+  atriumUpperStone: THREE.CanvasTexture;
+  atriumMarble: THREE.CanvasTexture;
+  atriumSkylightGlass: THREE.CanvasTexture;
+  atriumCrest: THREE.CanvasTexture;
+  parkourStone: THREE.CanvasTexture;
+  parkourWall: THREE.CanvasTexture;
   timber: THREE.CanvasTexture;
   biolabFloor: THREE.CanvasTexture;
   marioFloor: THREE.CanvasTexture;
@@ -69,17 +75,209 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return t;
   };
 
-  // 1. Courtyard Flagstone Pavement
-  const courtyardStone = (() => {
+  // 1. Neo-Renaissance Patterned Mosaic Floor (Vienna Justizpalast Aula motif)
+  const atriumMosaic = (() => {
     const [canvas, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = '#252936';
+    ctx.fillStyle = '#C9BCAA';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const drawTile = (ox: number, oy: number, darkCenter: boolean) => {
+      const s = 256;
+      const cx = ox + s / 2;
+      const cy = oy + s / 2;
+
+      // Warm cream-sandstone tile base + taupe border
+      ctx.fillStyle = '#CFC3B0';
+      ctx.fillRect(ox + 2, oy + 2, s - 4, s - 4);
+      ctx.strokeStyle = '#9F8E78';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(ox + 6, oy + 6, s - 12, s - 12);
+
+      // Terracotta-rose octagonal/diamond ribbon
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = darkCenter ? '#A35E4C' : '#B2725F';
+      ctx.fillRect(-74, -74, 148, 148);
+      ctx.fillStyle = '#CBC0AD';
+      ctx.fillRect(-58, -58, 116, 116);
+
+      // Dark charcoal/slate diamond medallion vs sandstone medallion
+      ctx.fillStyle = darkCenter ? '#222834' : '#7D634F';
+      ctx.fillRect(-40, -40, 80, 80);
+
+      // Crisp warm ivory inset rosette
+      ctx.rotate(-Math.PI / 4);
+      ctx.fillStyle = '#DDD3C4';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Corner terracotta lozenge accents
+      ctx.fillStyle = '#755647';
+      for (const [dx, dy] of [
+        [ox + 22, oy + 22],
+        [ox + s - 22, oy + 22],
+        [ox + 22, oy + s - 22],
+        [ox + s - 22, oy + s - 22],
+      ]) {
+        ctx.fillRect(dx - 8, dy - 8, 16, 16);
+      }
+    };
+
+    drawTile(0, 0, true);
+    drawTile(256, 256, true);
+    drawTile(256, 0, false);
+    drawTile(0, 256, false);
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 7, 8));
+  })();
+
+  // 2. Banded Rusticated Limestone Masonry (Ground-floor Arcade Piers & Walls)
+  const atriumRusticated = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#AE9A7E';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const bandCount = 8;
+    const bandH = 512 / bandCount;
+    for (let i = 0; i < bandCount; i++) {
+      const y = i * bandH;
+      ctx.fillStyle = i % 2 === 0 ? '#C2B096' : '#958064';
+      ctx.fillRect(0, y + 2, 512, bandH - 4);
+      ctx.fillStyle = 'rgba(255, 246, 232, 0.16)';
+      ctx.fillRect(0, y + 2, 512, 5);
+      ctx.fillStyle = 'rgba(54, 38, 22, 0.28)';
+      ctx.fillRect(0, y + bandH - 4, 512, 4);
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 1, 2));
+  })();
+
+  // 3. Upper Colonnade Cream Travertine & Sandstone Stonework
+  const atriumUpperStone = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#BAAB94';
+    ctx.fillRect(0, 0, 512, 512);
+
+    for (let y = 0; y < 512; y += 64) {
+      ctx.fillStyle = (y / 64) % 2 === 0 ? '#C4B59E' : '#B09F86';
+      ctx.fillRect(0, y + 2, 512, 60);
+      ctx.fillStyle = 'rgba(84, 66, 48, 0.2)';
+      ctx.fillRect(0, y + 60, 512, 4);
+    }
+
+    ctx.strokeStyle = 'rgba(98, 78, 56, 0.24)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(20, 20, 472, 472);
+    return track(finalizeTexture(canvas, maxAnisotropy, 2, 1));
+  })();
+
+  // 4. Polished Cream-White Marble (Staircase Treads, Balustrades, Columns & Pedestal)
+  const atriumMarble = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#D4CBBF';
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.strokeStyle = 'rgba(130, 114, 96, 0.34)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 14; i++) {
+      ctx.beginPath();
+      const y0 = (i * 41) % 512;
+      ctx.moveTo(0, y0);
+      ctx.bezierCurveTo(150, y0 + 28, 340, y0 - 22, 512, (y0 + 18) % 512);
+      ctx.stroke();
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 1, 1));
+  })();
+
+  // 5. Vaulted Iron-and-Glass Skylight Grid (Luminous frosted daylight panes + wrought mullions)
+  const atriumSkylightGlass = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    const grad = ctx.createLinearGradient(0, 0, 512, 512);
+    grad.addColorStop(0, '#DCE7F3');
+    grad.addColorStop(0.5, '#CCDCF0');
+    grad.addColorStop(1, '#E0EAF6');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle sky-glow variance per glass pane
+    const cols = 6;
+    const rows = 6;
+    const cw = 512 / cols;
+    const ch = 512 / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(175,198,225,0.24)';
+        ctx.fillRect(c * cw + 4, r * ch + 4, cw - 8, ch - 8);
+      }
+    }
+
+    // Crisp dark wrought-iron skylight mullions
+    ctx.strokeStyle = '#232830';
+    ctx.lineWidth = 8;
+    for (let c = 0; c <= cols; c++) {
+      ctx.beginPath();
+      ctx.moveTo(c * cw, 0);
+      ctx.lineTo(c * cw, 512);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 6;
+    for (let r = 0; r <= rows; r++) {
+      ctx.beginPath();
+      ctx.moveTo(0, r * ch);
+      ctx.lineTo(512, r * ch);
+      ctx.stroke();
+    }
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 2));
+  })();
+
+  // 6. Heraldic Spandrel Crest Medallion (Upper Colonnade Relief Shields)
+  const atriumCrest = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#D4C3A8';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Gilded oval cartouche
+    ctx.fillStyle = '#C99E48';
+    ctx.beginPath();
+    ctx.ellipse(128, 128, 92, 108, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Quartered heraldic shield
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(128, 128, 72, 88, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#7F1D1D';
+    ctx.fillRect(40, 20, 88, 108);
+    ctx.fillRect(128, 128, 88, 108);
+    ctx.fillStyle = '#1E3A5F';
+    ctx.fillRect(128, 20, 88, 108);
+    ctx.fillRect(40, 128, 88, 108);
+    ctx.fillStyle = '#EAB308';
+    ctx.fillRect(122, 30, 12, 196);
+    ctx.fillRect(46, 122, 164, 12);
+    ctx.restore();
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
+  // 7. Ancient Greek Travertine Flagstone (Skyline Gauntlet Launch Deck)
+  const parkourStone = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#A89882';
     ctx.fillRect(0, 0, 512, 512);
 
     const rows = 4;
     const cols = 4;
     const cellW = 512 / cols;
     const cellH = 512 / rows;
-    const shades = ['#343A4A', '#3B4254', '#2F3544', '#40475A', '#363C4D'];
+    const shades = ['#D9CEBC', '#CFC2AE', '#DFD5C5', '#C8BA9F', '#D4C8B4'];
 
     for (let r = 0; r < rows; r++) {
       const offset = (r % 2) * (cellW * 0.5);
@@ -89,38 +287,36 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
         const shade = shades[(r * 7 + c * 3 + 16) % shades.length];
         ctx.fillStyle = shade;
         ctx.fillRect(x + 4, y + 4, cellW - 8, cellH - 8);
-
-        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fillStyle = 'rgba(255,250,240,0.28)';
         ctx.fillRect(x + 4, y + 4, cellW - 8, 5);
-        ctx.fillRect(x + 4, y + 4, 5, cellH - 8);
+        ctx.fillStyle = 'rgba(92,72,48,0.16)';
+        ctx.fillRect(x + 4, y + cellH - 9, cellW - 8, 5);
       }
     }
-    return track(finalizeTexture(canvas, maxAnisotropy, 9, 9));
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 3));
   })();
 
-  // 2. Courtyard Ashlar Wall
-  const courtyardWall = (() => {
+  // 8. Ancient Greek Limestone Parapet Wall (Skyline Gauntlet)
+  const parkourWall = (() => {
     const [canvas, ctx] = makeCanvas(512, 256);
-    ctx.fillStyle = '#272A36';
+    ctx.fillStyle = '#9C8B72';
     ctx.fillRect(0, 0, 512, 256);
     const rows = 4;
     const cols = 4;
     const w = 512 / cols;
     const h = 256 / rows;
-    const stones = ['#3A3F50', '#323747', '#42485B', '#373C4D'];
+    const stones = ['#C8B9A0', '#BCAC92', '#D1C3AC', '#B5A388'];
     for (let r = 0; r < rows; r++) {
       const shift = (r % 2) * (w * 0.5);
       for (let c = -1; c <= cols; c++) {
         ctx.fillStyle = stones[(r * 5 + c + 12) % stones.length];
         ctx.fillRect(c * w + shift + 3, r * h + 3, w - 6, h - 6);
-        ctx.fillStyle = 'rgba(255,235,205,0.04)';
-        ctx.fillRect(c * w + shift + 3, r * h + 3, w - 6, 4);
       }
     }
     return track(finalizeTexture(canvas, maxAnisotropy, 2, 1));
   })();
 
-  // 3. Warm Cedar Timber
+  // 9. Warm Cedar Timber
   const timber = (() => {
     const [canvas, ctx] = makeCanvas(256, 256);
     ctx.fillStyle = '#5C3D28';
@@ -132,7 +328,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 1, 2));
   })();
 
-  // 4. Biolab Neon Grid Floor
+  // 10. Biolab Neon Grid Floor
   const biolabFloor = (() => {
     const [canvas, ctx] = makeCanvas(512, 512);
     ctx.fillStyle = '#07111A';
@@ -162,7 +358,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 4, 6));
   })();
 
-  // 5. Mario Grass & Terracotta Checkerboard Floor
+  // 11. Mario Grass Checkerboard Floor
   const marioFloor = (() => {
     const [canvas, ctx] = makeCanvas(256, 256);
     const half = 128;
@@ -179,7 +375,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 5, 7));
   })();
 
-  // 6. Mario Brick Wall
+  // 12. Mario Brick Wall
   const marioBrick = (() => {
     const [canvas, ctx] = makeCanvas(256, 256);
     ctx.fillStyle = '#4A1F12';
@@ -202,7 +398,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 3, 2));
   })();
 
-  // 7. Mario Question Block
+  // 13. Mario Question Block
   const marioQuestion = (() => {
     const [canvas, ctx] = makeCanvas(256, 256);
     ctx.fillStyle = '#EAB308';
@@ -229,7 +425,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 1, 1));
   })();
 
-  // 8. Spaceship Deck Plating
+  // 14. Spaceship Deck Plating
   const spaceshipFloor = (() => {
     const [canvas, ctx] = makeCanvas(512, 512);
     ctx.fillStyle = '#181E2B';
@@ -252,15 +448,13 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 4, 6));
   })();
 
-  // 9. Spaceship Bulkhead Wall
+  // 15. Spaceship Bulkhead Wall
   const spaceshipWall = (() => {
     const [canvas, ctx] = makeCanvas(512, 256);
     ctx.fillStyle = '#1E2536';
     ctx.fillRect(0, 0, 512, 256);
-
     ctx.fillStyle = '#2A334A';
     ctx.fillRect(16, 16, 480, 180);
-
     ctx.fillStyle = '#F97316';
     for (let i = 0; i < 16; i++) {
       if (i % 2 === 0) {
@@ -270,7 +464,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 2, 1));
   })();
 
-  // 10. Stickman2DPlatformer Neon Slate & Mint Grid Floor
+  // 16. Stickman2DPlatformer Neon Slate & Mint Grid Floor
   const stickmanFloor = (() => {
     const [canvas, ctx] = makeCanvas(512, 512);
     ctx.fillStyle = '#152A33';
@@ -292,7 +486,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 4, 6));
   })();
 
-  // 11. Stickman2DPlatformer Mountain & Diagonal Pixel-Star Backdrop
+  // 17. Stickman2DPlatformer Mountain & Diagonal Pixel-Star Backdrop
   const stickmanBackdrop = (() => {
     const [canvas, ctx] = makeCanvas(1024, 512);
     const skyGrad = ctx.createLinearGradient(0, 0, 0, 512);
@@ -302,7 +496,6 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, 1024, 512);
 
-    // Subtle diagonal star-trail dots across upper sky matching the game screenshot
     ctx.fillStyle = 'rgba(203, 213, 225, 0.24)';
     for (let lane = -4; lane < 10; lane++) {
       const startX = lane * 140;
@@ -315,7 +508,6 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
       }
     }
 
-    // Back teal mountain silhouette ridge
     ctx.fillStyle = '#20423F';
     ctx.beginPath();
     ctx.moveTo(0, 512);
@@ -330,7 +522,6 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     ctx.closePath();
     ctx.fill();
 
-    // Mid jade mountain silhouette ridge
     ctx.fillStyle = '#29544C';
     ctx.beginPath();
     ctx.moveTo(0, 512);
@@ -345,7 +536,6 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     ctx.closePath();
     ctx.fill();
 
-    // Foreground deep teal slope
     ctx.fillStyle = '#1B3838';
     ctx.beginPath();
     ctx.moveTo(0, 512);
@@ -364,7 +554,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   })();
 
-  // 12. Soft Radial Contact Shadow
+  // 18. Soft Radial Contact Shadow
   const contactShadow = (() => {
     const [canvas, ctx] = makeCanvas(256, 256);
     const grad = ctx.createRadialGradient(128, 128, 14, 128, 128, 124);
@@ -376,7 +566,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 1, 1));
   })();
 
-  // 13. Doorway Marquee Sign Plaque
+  // 19. Doorway Marquee Sign Plaque (with classical brass outer trim)
   const createMarqueeTexture = (game: GameEntry): THREE.CanvasTexture => {
     const [canvas, ctx] = makeCanvas(1024, 320);
 
@@ -413,7 +603,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   };
 
-  // 12. Parkour Gauntlet Archway Marquee
+  // 20. Parkour Gauntlet Archway Marquee
   const createParkourMarqueeTexture = (): THREE.CanvasTexture => {
     const [canvas, ctx] = makeCanvas(1024, 320);
 
@@ -449,7 +639,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   };
 
-  // 13. Live Updatable 3D Highscore Monument Board
+  // 21. Live Updatable 3D Highscore Monument Board
   const createParkourLeaderboardTexture = (): DynamicSignTexture => {
     const [canvas, ctx] = makeCanvas(640, 440);
     const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
@@ -500,8 +690,14 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
   };
 
   return {
-    courtyardStone,
-    courtyardWall,
+    atriumMosaic,
+    atriumRusticated,
+    atriumUpperStone,
+    atriumMarble,
+    atriumSkylightGlass,
+    atriumCrest,
+    parkourStone,
+    parkourWall,
     timber,
     biolabFloor,
     marioFloor,

@@ -10,7 +10,7 @@ import {
   resolveVerticalPhysics,
 } from '../engine/physics';
 import type { PlayerSnapshot } from '../engine/multiplayer';
-import { buildTwilightCourtyard } from '../world/courtyard';
+import { buildLobbyAtrium } from '../world/atrium';
 import {
   buildWorldLayout,
   type ParkourPlacement,
@@ -55,7 +55,7 @@ export interface PortalViewportHandle {
   warpToGame: (gameId: string) => void;
   warpToParkour: () => void;
   restartParkourRun: () => void;
-  resetToCourtyard: () => void;
+  resetToAtrium: () => void;
   cancelTeleport: () => void;
   setMuted: (muted: boolean) => void;
   requestLock: () => void;
@@ -85,7 +85,8 @@ interface StoredParkourRecord {
   clears: number;
 }
 
-const STORAGE_KEY = 'twilight_courtyard_parkour_v1';
+const STORAGE_KEY = 'lobby_atrium_parkour_v1';
+const LEGACY_STORAGE_KEY = 'twilight_courtyard_parkour_v1';
 const EYE_HEIGHT = 1.66;
 const BASE_FOV = 72;
 const TELEPORT_DURATION = 2.05;
@@ -293,7 +294,7 @@ function disposeRemoteAvatar(avatar: RemoteAvatar): void {
 
 function loadRecord(): StoredParkourRecord {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return { highscore: 0, bestTimeMs: null, clears: 0 };
     const parsed = JSON.parse(raw) as Partial<StoredParkourRecord>;
     return {
@@ -387,7 +388,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       restartParkourRun: () => {
         simRef.current?.resetParkourRun();
       },
-      resetToCourtyard: () => {
+      resetToAtrium: () => {
         const sim = simRef.current;
         if (!sim) return;
         sim.feetPos.set(sim.spawnPos.x, 0, sim.spawnPos.z);
@@ -483,7 +484,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
+      renderer.toneMappingExposure = 0.78;
       renderer.setPixelRatio(
         isSoftwareGl
           ? 1
@@ -512,44 +513,48 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0b101d);
-      scene.fog = new THREE.FogExp2(0x131628, 0.0115);
+      scene.background = new THREE.Color(0xc4d0de);
+      scene.fog = new THREE.FogExp2(0xc4d0de, 0.0034);
 
       const camera = new THREE.PerspectiveCamera(
         BASE_FOV,
         container.clientWidth / Math.max(1, container.clientHeight),
         0.22,
-        280
+        420
       );
 
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       const roomEnv = new RoomEnvironment();
       const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
       scene.environment = envRT.texture;
-      scene.environmentIntensity = 0.68;
+      scene.environmentIntensity = 0.35;
       roomEnv.dispose();
       pmremGenerator.dispose();
 
-      const hemi = new THREE.HemisphereLight(0x7c8cf8, 0x3b2d26, 0.95);
+      const hemi = new THREE.HemisphereLight(0xd8e4f2, 0x5c4a38, 0.52);
       scene.add(hemi);
 
-      const keyLight = new THREE.DirectionalLight(0xffcfa3, 1.35);
-      keyLight.position.set(-18, 28, -22);
+      const keyLight = new THREE.DirectionalLight(0xfff1dc, 0.72);
+      keyLight.position.set(-10, 32, 12);
       keyLight.castShadow = !isSoftwareGl && !isMobileDevice;
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 90;
-      keyLight.shadow.camera.left = -32;
-      keyLight.shadow.camera.right = 32;
-      keyLight.shadow.camera.top = 32;
-      keyLight.shadow.camera.bottom = -32;
+      keyLight.shadow.camera.left = -28;
+      keyLight.shadow.camera.right = 28;
+      keyLight.shadow.camera.top = 28;
+      keyLight.shadow.camera.bottom = -28;
       keyLight.shadow.bias = -0.0005;
       keyLight.shadow.normalBias = 0.02;
       scene.add(keyLight);
 
-      const rimLight = new THREE.DirectionalLight(0x818cf8, 0.55);
-      rimLight.position.set(22, 16, 20);
+      const rimLight = new THREE.DirectionalLight(0xb8cbe6, 0.25);
+      rimLight.position.set(18, 22, -16);
       scene.add(rimLight);
+
+      const atriumWarmLight = new THREE.PointLight(0xffbe6b, 1.4, 28, 1.4);
+      atriumWarmLight.position.set(0, 5.2, -3.5);
+      scene.add(atriumWarmLight);
 
       const layout = buildWorldLayout(games);
       const maxAniso = Math.min(
@@ -557,7 +562,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         isMobileDevice ? 2 : 8
       );
       const textures = createTextureLibrary(maxAniso);
-      const courtyardCtx = buildTwilightCourtyard(scene, layout, textures);
+      const atriumCtx = buildLobbyAtrium(scene, layout, textures);
       const roomsCtx = buildThemedRooms(
         scene,
         layout,
@@ -572,7 +577,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
 
       // Initialize 3D Highscore Monument from saved localStorage record
       const record = loadRecord();
-      courtyardCtx.updateLeaderboard(record.highscore, record.bestTimeMs, record.clears);
+      atriumCtx.updateLeaderboard(record.highscore, record.bestTimeMs, record.clears);
 
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
@@ -653,9 +658,18 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       );
       controllerRef.current = input;
 
+      let lastCanvasTouchAt = 0;
+      const onCanvasTouchStart = () => {
+        lastCanvasTouchAt = performance.now();
+      };
+      renderer.domElement.addEventListener('touchstart', onCanvasTouchStart, { passive: true });
+
       const onCanvasClick = () => {
         audio.unlock();
-        if (!('ontouchstart' in window) && navigator.maxTouchPoints === 0) {
+        const isTouchOnly =
+          window.matchMedia?.('(pointer: coarse)').matches &&
+          !window.matchMedia?.('(pointer: fine)').matches;
+        if (!isTouchOnly && performance.now() - lastCanvasTouchAt > 750) {
           input.requestPointerLock();
         }
       };
@@ -701,8 +715,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       let lastPlayerSync = 0;
 
       const lastHud: PortalHudSnapshot = {
-        currentZoneTitle: 'Twilight Courtyard',
-        currentZoneSubtitle: `${games.length} Game Portals · Gauntlet Behind You`,
+        currentZoneTitle: 'Lobby Atrium',
+        currentZoneSubtitle: `${games.length} Arcade Portals · Grand Staircase & Upper Gallery`,
         activeGame: null,
         nearbyPrompt: null,
         pointerLocked: false,
@@ -746,7 +760,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         }
         if (updated) {
           saveRecord(record);
-          courtyardCtx.updateLeaderboard(record.highscore, record.bestTimeMs, record.clears);
+          atriumCtx.updateLeaderboard(record.highscore, record.bestTimeMs, record.clears);
         }
         if (bannerText) {
           parkourRun.banner = bannerText;
@@ -894,6 +908,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           sim.velocity.y,
           dt,
           layout.parkour,
+          layout.walkableSurfaces,
           parkourCtx.platforms,
           parkourCtx.obstacles,
           gravScale
@@ -1064,7 +1079,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         }
 
         // 7. Scene Animators
-        courtyardCtx.update(elapsed);
+        atriumCtx.update(elapsed);
         roomsCtx.update(
           elapsed,
           sim.teleportGame?.id ?? null,
@@ -1185,12 +1200,16 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           ? 'Skyline Gauntlet'
           : zone.activeRoom
           ? zone.activeRoom.game.title
-          : 'Twilight Courtyard';
+          : zone.onUpperGallery
+          ? 'Lobby Atrium · Upper Gallery'
+          : 'Lobby Atrium';
         const nextSubtitle = parkourRun.inCourse
           ? `Hard Jump & Run · Stage ${parkourRun.currentStage}/${parkourCtx.totalStages}`
           : zone.activeRoom
           ? `${zone.activeRoom.game.wingCode} · ${zone.activeRoom.game.subtitle}`
-          : `${games.length} Game Portals · Gauntlet Behind You`;
+          : zone.onUpperGallery
+          ? 'Corinthian Colonnade · Justice Terrace Overlook'
+          : `${games.length} Arcade Portals · Grand Staircase & Gauntlet`;
 
         const nextPrompt = sim.teleportGame
           ? null
@@ -1271,6 +1290,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         clearTimeout(frameId);
         window.removeEventListener('resize', handleResize);
         window.removeEventListener('keydown', handleKeyEsc);
+        renderer.domElement.removeEventListener('touchstart', onCanvasTouchStart);
         renderer.domElement.removeEventListener('click', onCanvasClick);
         renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
         renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);

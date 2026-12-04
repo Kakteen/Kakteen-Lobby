@@ -120,7 +120,7 @@ function buildRoomShell(
   ceilingMat: THREE.Material,
   trimColorHex: string
 ) {
-  // Floor (offset +0.02 on Y to prevent Z-fighting with courtyard)
+  // Floor (offset +0.02 on Y to prevent Z-fighting with Lobby Atrium floor)
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0.02, -depth / 2);

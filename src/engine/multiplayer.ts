@@ -23,8 +23,8 @@ interface TrackedRemotePlayer {
   lastSeenAt: number;
 }
 
-const LOBBY_TOPIC_ROOT = 'twilight-courtyard/v1/lobby';
-const PLAYER_NAME_STORAGE_KEY = 'twilight_courtyard_player_name_v1';
+const LOBBY_TOPIC_ROOT = 'lobby-atrium/v1/lobby';
+const PLAYER_NAME_STORAGE_KEY = 'lobby_atrium_player_name_v1';
 const MAX_REMOTE_PLAYERS = 24;
 const HEARTBEAT_MS = 1500;
 const MOVE_INTERVAL_MS = 66; // ~15 Hz

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ParkourPlacement } from './layout';
 import type { TextureLibrary } from './textures';
+import { buildAncientGreeceVista } from './greeceVista';
 
 export type ParkourSurface = 'normal' | 'ice' | 'bounce';
 
@@ -93,39 +94,27 @@ export function buildParkourCourse(
   group.position.set(placement.doorX, 0, placement.doorZ);
   group.rotation.y = -placement.angle;
 
-  // 1. Open-Sky Twilight Chasm Enclosure (extended for 15-stage course)
-  const abyssFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(26, 68),
-    new THREE.MeshBasicMaterial({
-      color: 0x09050d,
-    })
-  );
-  abyssFloor.rotation.x = -Math.PI / 2;
-  abyssFloor.position.set(0, -3.5, -32);
-  group.add(abyssFloor);
-
-  const abyssGrid = new THREE.GridHelper(66, 33, 0xfb7185, 0x3b132a);
-  abyssGrid.position.set(0, -3.38, -32);
-  group.add(abyssGrid);
+  // 1. Endless Ancient Greece Aegean Sea, Acropolis & Peloponnesian Horizon
+  const greeceVista = buildAncientGreeceVista(group, 0xc4d0de);
 
   const wallMat = new THREE.MeshStandardMaterial({
-    map: textures.courtyardWall,
-    color: 0x4b5563,
-    roughness: 0.9,
-    metalness: 0.08,
+    map: textures.parkourWall,
+    color: 0xffffff,
+    roughness: 0.78,
+    metalness: 0.05,
   });
 
-  // Launch Deck Stone Platform (lx: -3.2..+3.2, lz: 0..-4.6)
+  // Launch Deck Marble Flagstone Terrace (lx: -3.2..+3.2, lz: 0..-4.6)
   const deckMat = new THREE.MeshStandardMaterial({
-    map: textures.courtyardStone,
-    roughness: 0.82,
+    map: textures.parkourStone,
+    roughness: 0.7,
     metalness: 0.06,
   });
   const launchDeck = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.2, 4.6), deckMat);
   launchDeck.position.set(0, -0.58, -2.3);
   group.add(launchDeck);
 
-  // Side Guard Walls on Launch Deck (clear of doorway facade at z = 0)
+  // Side Guard Parapet Walls on Launch Deck (clear of doorway facade at z = 0)
   const guardL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.5, 4.2), wallMat);
   guardL.position.set(-3.15, 0.75, -2.4);
   group.add(guardL);
@@ -140,29 +129,29 @@ export function buildParkourCourse(
     new THREE.MeshStandardMaterial({
       color: 0xfb7185,
       emissive: 0xfb7185,
-      emissiveIntensity: 1.6,
+      emissiveIntensity: 1.45,
     })
   );
   startStrip.position.set(0, 0.03, -3.9);
   group.add(startStrip);
 
-  // Materials for Minecraft-inspired obstacle blocks
+  // Materials for Ancient Greek Marble & Bronze Parkour Blocks
   const pillarStoneMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    roughness: 0.78,
-    metalness: 0.14,
+    color: 0xd8cebe,
+    roughness: 0.62,
+    metalness: 0.08,
     flatShading: true,
   });
   const beamMat = new THREE.MeshStandardMaterial({
     map: textures.timber,
-    color: 0xe2e8f0,
+    color: 0xe2d5c2,
     roughness: 0.65,
-    metalness: 0.15,
+    metalness: 0.12,
   });
   const shuttleMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.3,
-    metalness: 0.82,
+    color: 0x3e3226,
+    roughness: 0.34,
+    metalness: 0.72,
   });
   const iceMat = new THREE.MeshStandardMaterial({
     color: 0x7dd3fc,
@@ -179,9 +168,9 @@ export function buildParkourCourse(
     metalness: 0.12,
   });
   const obstacleWallMat = new THREE.MeshStandardMaterial({
-    color: 0x1e1b2e,
-    roughness: 0.65,
-    metalness: 0.35,
+    color: 0x6b5a4b,
+    roughness: 0.68,
+    metalness: 0.22,
     flatShading: true,
   });
   const accentAmberMat = new THREE.MeshStandardMaterial({
@@ -326,6 +315,22 @@ export function buildParkourCourse(
       );
       goalDisc.position.y = 0.03;
       platGroup.add(goalDisc);
+
+      // Four miniature classical Doric corner pillars framing the Summit Altar
+      for (const cx of [-1.42, 1.42]) {
+        for (const cz of [-1.42, 1.42]) {
+          const miniCol = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.14, 0.18, 1.75, 10),
+            pillarStoneMat
+          );
+          miniCol.position.set(cx, 0.88, cz);
+          platGroup.add(miniCol);
+
+          const miniCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.42), accentAmberMat);
+          miniCap.position.set(cx, 1.82, cz);
+          platGroup.add(miniCap);
+        }
+      }
     }
 
     group.add(platGroup);
@@ -519,6 +524,7 @@ export function buildParkourCourse(
       }
     },
     update: (elapsed: number) => {
+      greeceVista.update(elapsed);
       trophy.rotation.y = elapsed * 1.4;
       trophy.position.y = 9.65 + Math.sin(elapsed * 2.2) * 0.22;
 

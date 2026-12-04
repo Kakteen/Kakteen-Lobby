@@ -5,9 +5,9 @@
  * (for example, a GitHub Pages deployment, itch.io page, or custom domain).
  *
  * To add a new game & themed room later:
- * Append another object to the `GAMES` array below. The 3D courtyard
- * automatically scales its perimeter bays, doorways, colliders, and
- * teleporters to fit all entries in this list.
+ * Append another object to the `GAMES` array below. The 3D Lobby Atrium
+ * automatically scales its arcade bays, doorways, colliders, and
+ * teleporters to fit entries in this list.
  */
 
 export type RoomTheme = 'biolab' | 'mario' | 'spaceship' | 'stickman' | 'arcade';
