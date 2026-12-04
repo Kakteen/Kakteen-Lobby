@@ -3,19 +3,20 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
-  Copy,
   Eye,
   EyeOff,
   ExternalLink,
   Flag,
   Gamepad2,
   HelpCircle,
-  LogOut,
+  RefreshCw,
   RotateCcw,
   Trophy,
   Users,
   Volume2,
   VolumeX,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { GAMES, type GameEntry } from './config/games';
 import {
@@ -25,7 +26,13 @@ import {
 } from './components/PortalViewport';
 import { TouchControls } from './components/TouchControls';
 import { VoxelizerOverlay } from './components/VoxelizerOverlay';
-import { PeerRoomController, type PeerRoomStatus } from './engine/multiplayer';
+import {
+  loadSavedPlayerName,
+  PublicLobbyController,
+  savePlayerName,
+  type LobbyStatus,
+  type PlayerSnapshot,
+} from './engine/multiplayer';
 import { formatTimeMs } from './world/textures';
 
 export default function App() {
@@ -70,46 +77,44 @@ export default function App() {
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [enteredOnce, setEnteredOnce] = useState(false);
-  const [playerName, setPlayerName] = useState('Wanderer');
-  const [peerStatus, setPeerStatus] = useState<PeerRoomStatus>({
-    role: 'offline',
-    connectedPeers: 0,
+  const [playerName, setPlayerName] = useState<string>(() => loadSavedPlayerName());
+  const [lobbyStatus, setLobbyStatus] = useState<LobbyStatus>({
+    state: 'connecting',
     playerCount: 1,
+    brokerLabel: 'EMQX WSS Relay',
   });
-  const [remotePlayerCount, setRemotePlayerCount] = useState(0);
+  const [remotePlayers, setRemotePlayers] = useState<PlayerSnapshot[]>([]);
+  const [localColorHex, setLocalColorHex] = useState('#22d3ee');
   const [playersVisible, setPlayersVisible] = useState(true);
   const [showMultiplayer, setShowMultiplayer] = useState(false);
-  const [connectionMode, setConnectionMode] = useState<'host' | 'join' | null>(null);
-  const [offerInput, setOfferInput] = useState('');
-  const [answerInput, setAnswerInput] = useState('');
-  const [shareCode, setShareCode] = useState('');
-  const [multiplayerError, setMultiplayerError] = useState<string | null>(null);
-  const [multiplayerBusy, setMultiplayerBusy] = useState(false);
-  const peerRoomRef = useRef<PeerRoomController | null>(null);
+  const lobbyRef = useRef<PublicLobbyController | null>(null);
 
-  const ensurePeerRoom = () => {
-    if (!peerRoomRef.current) {
-      peerRoomRef.current = new PeerRoomController(
-        (players) => {
-          viewportRef.current?.setRemotePlayers(players);
-          setRemotePlayerCount(players.length);
-        },
-        (status) =>
-          setPeerStatus((previous) =>
-            previous.role === status.role &&
-            previous.connectedPeers === status.connectedPeers &&
-            previous.playerCount === status.playerCount
-              ? previous
-              : status
-          ),
-        playerName
-      );
-    }
-    peerRoomRef.current.setPlayerName(playerName);
-    return peerRoomRef.current;
-  };
+  useEffect(() => {
+    const controller = new PublicLobbyController(
+      (players) => {
+        viewportRef.current?.setRemotePlayers(players);
+        setRemotePlayers(players);
+      },
+      (status) => {
+        setLobbyStatus((previous) =>
+          previous.state === status.state &&
+          previous.playerCount === status.playerCount &&
+          previous.brokerLabel === status.brokerLabel
+            ? previous
+            : status
+        );
+      },
+      loadSavedPlayerName()
+    );
+    lobbyRef.current = controller;
+    setLocalColorHex(`#${controller.getLocalPlayer().color.toString(16).padStart(6, '0')}`);
+    controller.connect();
 
-  useEffect(() => () => peerRoomRef.current?.close(), []);
+    return () => {
+      controller.close();
+      lobbyRef.current = null;
+    };
+  }, []);
 
   const handleTeleportComplete = useCallback((game: GameEntry) => {
     window.location.assign(game.playUrl);
@@ -153,65 +158,14 @@ export default function App() {
     }
   };
 
-  const handleCreateInvite = async () => {
-    setMultiplayerBusy(true);
-    setMultiplayerError(null);
-    try {
-      const invite = await ensurePeerRoom().createInvite();
-      setConnectionMode('host');
-      setShareCode(invite);
-      setAnswerInput('');
-    } catch (error) {
-      setMultiplayerError(error instanceof Error ? error.message : 'Could not create an invite.');
-    } finally {
-      setMultiplayerBusy(false);
+  const handleToggleLobbyConnection = () => {
+    const controller = lobbyRef.current;
+    if (!controller) return;
+    if (lobbyStatus.state === 'offline') {
+      controller.connect();
+    } else {
+      controller.goOffline();
     }
-  };
-
-  const handleJoinRoom = async () => {
-    setMultiplayerBusy(true);
-    setMultiplayerError(null);
-    try {
-      const answer = await ensurePeerRoom().joinWithInvite(offerInput);
-      setConnectionMode('join');
-      setShareCode(answer);
-    } catch (error) {
-      setMultiplayerError(error instanceof Error ? error.message : 'Could not join this room.');
-    } finally {
-      setMultiplayerBusy(false);
-    }
-  };
-
-  const handleAcceptAnswer = async () => {
-    setMultiplayerBusy(true);
-    setMultiplayerError(null);
-    try {
-      await peerRoomRef.current?.acceptAnswer(answerInput);
-      setAnswerInput('');
-    } catch (error) {
-      setMultiplayerError(error instanceof Error ? error.message : 'Could not accept this answer.');
-    } finally {
-      setMultiplayerBusy(false);
-    }
-  };
-
-  const handleCopySignal = async () => {
-    try {
-      await navigator.clipboard.writeText(shareCode);
-      setMultiplayerError(null);
-    } catch {
-      setMultiplayerError('Clipboard access is unavailable. Select and copy the code manually.');
-    }
-  };
-
-  const handleLeaveRoom = () => {
-    peerRoomRef.current?.close();
-    peerRoomRef.current = null;
-    setConnectionMode(null);
-    setShareCode('');
-    setOfferInput('');
-    setAnswerInput('');
-    setMultiplayerError(null);
   };
 
   const handlePlayerVisibility = () => {
@@ -232,8 +186,8 @@ export default function App() {
         games={GAMES}
         onHudChange={setHud}
         onTeleportComplete={handleTeleportComplete}
-        onPlayerPositionChange={(x, y, z, yaw) =>
-          peerRoomRef.current?.updateLocalPosition(x, y, z, yaw)
+        onPlayerPositionChange={(x, y, z, yaw, speed, grounded) =>
+          lobbyRef.current?.updateLocalState(x, y, z, yaw, speed, grounded)
         }
       />
 
@@ -328,31 +282,48 @@ export default function App() {
 
       {showMultiplayer && (
         <section
-          aria-label="Peer-to-peer multiplayer"
-          className={`fixed right-4 z-30 max-h-[72vh] w-[min(420px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-cyan-300/25 bg-[#0B101D]/95 p-4 shadow-2xl ${
-            hud.parkour.inParkour ? 'top-32' : 'top-20'
+          aria-label="Public Courtyard Lobby"
+          className={`fixed right-4 z-30 max-h-[72dvh] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-cyan-300/25 bg-[#0B101D]/95 p-4 shadow-2xl ${
+            hud.parkour.inParkour ? 'top-36' : 'top-20'
           }`}
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+              <h2
+                className="flex items-center gap-2 text-sm font-semibold text-white"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
                 <Users className="h-4 w-4 text-cyan-300" />
-                Peer-to-peer players
+                Public Courtyard Lobby
               </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                {peerStatus.role === 'offline'
-                  ? 'Offline · exchange connection codes directly with a friend.'
-                  : peerStatus.role === 'host'
-                    ? `${peerStatus.connectedPeers} connected · ${peerStatus.playerCount} in this room`
-                    : peerStatus.connectedPeers
-                      ? `${peerStatus.playerCount} players connected`
-                      : 'Waiting for the host to accept your answer'}
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-300">
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-xs ${
+                    lobbyStatus.state === 'connected'
+                      ? 'bg-emerald-400'
+                      : lobbyStatus.state === 'offline'
+                      ? 'bg-slate-500'
+                      : 'bg-amber-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {lobbyStatus.state === 'connected'
+                    ? `Live · ${lobbyStatus.playerCount} ${
+                        lobbyStatus.playerCount === 1 ? 'explorer' : 'explorers'
+                      } in lobby`
+                    : lobbyStatus.state === 'offline'
+                    ? 'Offline · other players disconnected'
+                    : lobbyStatus.state === 'reconnecting'
+                    ? 'Reconnecting to public lobby…'
+                    : 'Joining public lobby…'}
+                </span>
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowMultiplayer(false)}
-              className="rounded-md px-2 py-1 text-xs text-slate-300 hover:bg-white/10"
+              className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-white/10"
               aria-label="Close multiplayer panel"
             >
               Close
@@ -360,166 +331,120 @@ export default function App() {
           </div>
 
           <label className="mt-4 block text-xs font-medium text-slate-300">
-            Player name
+            Your display name
             <input
               value={playerName}
               maxLength={24}
               onChange={(event) => {
-                const name = event.target.value;
-                setPlayerName(name);
-                peerRoomRef.current?.setPlayerName(name);
+                const raw = event.target.value;
+                setPlayerName(raw);
+                const saved = savePlayerName(raw);
+                lobbyRef.current?.setPlayerName(saved);
               }}
-              className="mt-1 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-cyan-300/60"
+              onBlur={() => {
+                const cleaned = savePlayerName(playerName);
+                setPlayerName(cleaned);
+                lobbyRef.current?.setPlayerName(cleaned);
+              }}
+              placeholder="Wanderer"
+              className="mt-1.5 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-cyan-300/60"
             />
           </label>
 
-          {peerStatus.role === 'offline' && (
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={multiplayerBusy}
-                onClick={handleCreateInvite}
-                className="rounded-lg bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/25 disabled:opacity-50"
-              >
-                {multiplayerBusy ? 'Preparing…' : 'Host a room'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConnectionMode('join');
-                  setShareCode('');
-                  setMultiplayerError(null);
-                }}
-                className="rounded-lg bg-white/8 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/15"
-              >
-                Join a room
-              </button>
+          <div className="mt-4">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-400">
+              <span>Explorers Nearby</span>
+              <span className="font-mono tabular-nums text-slate-300">
+                {lobbyStatus.playerCount}
+              </span>
             </div>
-          )}
 
-          {connectionMode === 'host' && peerStatus.role === 'host' && (
-            <div className="mt-4 space-y-3">
-              <p className="text-xs leading-relaxed text-slate-300">
-                Send this invite to one player. They return an answer code; paste it below. Create a
-                separate invite for each additional player. The host relays position updates between
-                connected peers.
-              </p>
-              {shareCode && (
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Invite code</label>
-                  <textarea
-                    readOnly
-                    value={shareCode}
-                    rows={3}
-                    className="w-full resize-y rounded-lg border border-white/10 bg-black/25 p-2 font-mono text-[10px] text-slate-300"
+            <ul className="mt-2 max-h-44 space-y-1.5 overflow-y-auto pr-1">
+              <li className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs">
+                <span className="flex min-w-0 items-center gap-2 font-medium text-white">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-xs"
+                    style={{ backgroundColor: localColorHex }}
+                    aria-hidden="true"
                   />
-                  <button
-                    type="button"
-                    onClick={handleCopySignal}
-                    className="mt-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-cyan-200 hover:bg-white/10"
+                  <span className="truncate">{playerName.trim() || 'Wanderer'}</span>
+                </span>
+                <span className="shrink-0 font-mono text-[11px] text-cyan-300">You</span>
+              </li>
+
+              {remotePlayers.map((player) => {
+                const hex = `#${player.color.toString(16).padStart(6, '0')}`;
+                const motionLabel = !player.grounded
+                  ? 'Jumping'
+                  : player.speed > 5.8
+                  ? 'Sprinting'
+                  : player.speed > 0.35
+                  ? 'Walking'
+                  : 'Idle';
+                return (
+                  <li
+                    key={player.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2 text-xs"
                   >
-                    <Copy className="h-3 w-3" /> Copy invite
-                  </button>
-                </div>
+                    <span className="flex min-w-0 items-center gap-2 text-slate-200">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-xs"
+                        style={{ backgroundColor: hex }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{player.name}</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] text-slate-400">
+                      {motionLabel}
+                    </span>
+                  </li>
+                );
+              })}
+
+              {lobbyStatus.state === 'connected' && remotePlayers.length === 0 && (
+                <li className="rounded-lg border border-dashed border-white/10 px-3 py-2.5 text-center text-xs text-slate-400">
+                  No other players in the courtyard right now. Open another tab or device to test live!
+                </li>
               )}
-              <label className="block text-xs text-slate-400">
-                Player answer
-                <textarea
-                  value={answerInput}
-                  onChange={(event) => setAnswerInput(event.target.value)}
-                  rows={3}
-                  placeholder="Paste their answer code here"
-                  className="mt-1 w-full resize-y rounded-lg border border-white/10 bg-black/25 p-2 font-mono text-[10px] text-slate-300 outline-none focus:border-cyan-300/50"
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={multiplayerBusy || !answerInput.trim()}
-                  onClick={handleAcceptAnswer}
-                  className="rounded-lg bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/25 disabled:opacity-40"
-                >
-                  Connect player
-                </button>
-                <button
-                  type="button"
-                  disabled={multiplayerBusy}
-                  onClick={handleCreateInvite}
-                  className="rounded-lg bg-white/8 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/15 disabled:opacity-40"
-                >
-                  New invite
-                </button>
-              </div>
-            </div>
-          )}
+            </ul>
+          </div>
 
-          {connectionMode === 'join' && peerStatus.role === 'offline' && (
-            <div className="mt-4 space-y-3">
-              <p className="text-xs leading-relaxed text-slate-300">
-                Paste the host’s invite. Send your generated answer back to the host to finish
-                connecting.
-              </p>
-              <label className="block text-xs text-slate-400">
-                Host invite
-                <textarea
-                  value={offerInput}
-                  onChange={(event) => setOfferInput(event.target.value)}
-                  rows={4}
-                  placeholder="Paste the invite code here"
-                  className="mt-1 w-full resize-y rounded-lg border border-white/10 bg-black/25 p-2 font-mono text-[10px] text-slate-300 outline-none focus:border-cyan-300/50"
-                />
-              </label>
-              <button
-                type="button"
-                disabled={multiplayerBusy || !offerInput.trim()}
-                onClick={handleJoinRoom}
-                className="rounded-lg bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-400/25 disabled:opacity-40"
-              >
-                {multiplayerBusy ? 'Preparing…' : 'Generate answer'}
-              </button>
-            </div>
-          )}
-
-          {connectionMode === 'join' && peerStatus.role === 'guest' && shareCode && (
-            <div className="mt-4 space-y-2">
-              <p className="text-xs leading-relaxed text-slate-300">
-                Send this answer code to the host. Your avatar appears after they accept it.
-              </p>
-              <textarea
-                readOnly
-                value={shareCode}
-                rows={4}
-                className="w-full resize-y rounded-lg border border-white/10 bg-black/25 p-2 font-mono text-[10px] text-slate-300"
-              />
-              <button
-                type="button"
-                onClick={handleCopySignal}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-cyan-200 hover:bg-white/10"
-              >
-                <Copy className="h-3 w-3" /> Copy answer
-              </button>
-            </div>
-          )}
-
-          {multiplayerError && (
-            <p role="alert" className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-              {multiplayerError}
-            </p>
-          )}
-
-          {peerStatus.role !== 'offline' && (
+          <div className="mt-4 grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={handleLeaveRoom}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-200 hover:bg-rose-500/10"
+              onClick={handlePlayerVisibility}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-white/12 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/12"
             >
-              <LogOut className="h-3.5 w-3.5" /> Leave room
+              {playersVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+              <span>{playersVisible ? 'Hide Avatars' : 'Show Avatars'}</span>
             </button>
-          )}
 
-          <p className="mt-4 border-t border-white/10 pt-3 text-[10px] leading-relaxed text-slate-500">
-            Position data travels directly over WebRTC. No game server is used; direct connections
-            depend on both networks allowing WebRTC/STUN.
+            <button
+              type="button"
+              onClick={handleToggleLobbyConnection}
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                lobbyStatus.state === 'offline'
+                  ? 'border-cyan-400/35 bg-cyan-400/15 text-cyan-100 hover:bg-cyan-400/25'
+                  : 'border-rose-400/30 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'
+              }`}
+            >
+              {lobbyStatus.state === 'offline' ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Join Lobby</span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3.5 w-3.5" />
+                  <span>Go Offline</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <p className="mt-4 border-t border-white/10 pt-3 text-[11px] leading-relaxed text-slate-400">
+            Shared public lobby synced via static {lobbyStatus.brokerLabel}. Only your display name
+            and courtyard coordinates are shared.
           </p>
         </section>
       )}
@@ -569,9 +494,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Touch Controls Overlay */}
-      {touchMode && !hud.teleportGame && (
+      {/* Touch Controls Overlay (kept mounted while disabled on teleporters so Safari touch targets never orphan) */}
+      {touchMode && (
         <TouchControls
+          disabled={Boolean(hud.teleportGame)}
           onMove={(x, y) => viewportRef.current?.setTouchMove(x, y)}
           onLook={(dx, dy) => viewportRef.current?.addTouchLook(dx, dy)}
           onJumpChange={(pressed) => viewportRef.current?.setTouchJump(pressed)}
@@ -729,15 +655,29 @@ export default function App() {
             type="button"
             onClick={() => setShowMultiplayer((visible) => !visible)}
             className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 ${
-              peerStatus.role !== 'offline'
+              lobbyStatus.state === 'connected'
                 ? 'bg-cyan-400/20 text-cyan-100'
-                : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                : lobbyStatus.state === 'offline'
+                ? 'text-slate-400 hover:bg-white/10 hover:text-white'
+                : 'bg-amber-400/15 text-amber-200'
             }`}
-            aria-label={`Open multiplayer panel${remotePlayerCount ? `, ${remotePlayerCount} other players` : ''}`}
-            title="Peer-to-peer multiplayer"
+            aria-label={`Open public lobby panel (${lobbyStatus.playerCount} online)`}
+            title="Public Courtyard Lobby"
           >
-            <Users className="h-3.5 w-3.5" />
-            <span>{peerStatus.playerCount} Player{peerStatus.playerCount === 1 ? '' : 's'}</span>
+            {lobbyStatus.state === 'offline' ? (
+              <WifiOff className="h-3.5 w-3.5" />
+            ) : (
+              <Wifi className="h-3.5 w-3.5" />
+            )}
+            <span className="font-mono tabular-nums">
+              {lobbyStatus.state === 'connected'
+                ? `${lobbyStatus.playerCount} Online`
+                : lobbyStatus.state === 'offline'
+                ? 'Offline'
+                : lobbyStatus.state === 'reconnecting'
+                ? 'Syncing…'
+                : 'Connecting…'}
+            </span>
           </button>
 
           <button

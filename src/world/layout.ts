@@ -110,9 +110,8 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
   // Assign bays symmetrically around North (0), skipping the reserved South parkour bay
   const bayIndicesForGames: number[] = [];
   const offsets: number[] = [0];
-  for (let step = 1; offsets.length < count + 2; step++) {
-    offsets.unshift(-step);
-    offsets.push(step);
+  for (let step = 1; step <= sides; step++) {
+    offsets.push(step, -step);
   }
   for (const offset of offsets) {
     const idx = ((offset % sides) + sides) % sides;

@@ -16,6 +16,8 @@ export interface TextureLibrary {
   marioQuestion: THREE.CanvasTexture;
   spaceshipFloor: THREE.CanvasTexture;
   spaceshipWall: THREE.CanvasTexture;
+  stickmanFloor: THREE.CanvasTexture;
+  stickmanBackdrop: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   createMarqueeTexture: (game: GameEntry) => THREE.CanvasTexture;
   createParkourMarqueeTexture: () => THREE.CanvasTexture;
@@ -268,7 +270,101 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 2, 1));
   })();
 
-  // 10. Soft Radial Contact Shadow
+  // 10. Stickman2DPlatformer Neon Slate & Mint Grid Floor
+  const stickmanFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#152A33';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const step = 128;
+    for (let x = 0; x < 512; x += step) {
+      for (let y = 0; y < 512; y += step) {
+        ctx.fillStyle = '#223A4E';
+        ctx.fillRect(x + 8, y + 8, step - 16, step - 16);
+        ctx.strokeStyle = 'rgba(110, 231, 183, 0.34)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x + 4, y + 4, step - 8, step - 8);
+        ctx.fillStyle = 'rgba(110, 231, 183, 0.55)';
+        ctx.fillRect(x + 14, y + 14, 14, 4);
+        ctx.fillRect(x + step - 28, y + step - 18, 14, 4);
+      }
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 4, 6));
+  })();
+
+  // 11. Stickman2DPlatformer Mountain & Diagonal Pixel-Star Backdrop
+  const stickmanBackdrop = (() => {
+    const [canvas, ctx] = makeCanvas(1024, 512);
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 512);
+    skyGrad.addColorStop(0, '#18333D');
+    skyGrad.addColorStop(0.58, '#22474B');
+    skyGrad.addColorStop(1, '#26504B');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, 1024, 512);
+
+    // Subtle diagonal star-trail dots across upper sky matching the game screenshot
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.24)';
+    for (let lane = -4; lane < 10; lane++) {
+      const startX = lane * 140;
+      for (let step = 0; step < 18; step++) {
+        const sx = startX + step * 28 + ((lane * 17) % 19);
+        const sy = 18 + step * 20;
+        if (sx >= 0 && sx < 1024 && sy < 350) {
+          ctx.fillRect(sx, sy, 4, 4);
+        }
+      }
+    }
+
+    // Back teal mountain silhouette ridge
+    ctx.fillStyle = '#20423F';
+    ctx.beginPath();
+    ctx.moveTo(0, 512);
+    ctx.lineTo(0, 360);
+    ctx.lineTo(130, 325);
+    ctx.lineTo(295, 368);
+    ctx.lineTo(470, 295);
+    ctx.lineTo(665, 355);
+    ctx.lineTo(840, 285);
+    ctx.lineTo(1024, 342);
+    ctx.lineTo(1024, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    // Mid jade mountain silhouette ridge
+    ctx.fillStyle = '#29544C';
+    ctx.beginPath();
+    ctx.moveTo(0, 512);
+    ctx.lineTo(0, 412);
+    ctx.lineTo(175, 358);
+    ctx.lineTo(360, 404);
+    ctx.lineTo(545, 342);
+    ctx.lineTo(740, 396);
+    ctx.lineTo(920, 346);
+    ctx.lineTo(1024, 390);
+    ctx.lineTo(1024, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    // Foreground deep teal slope
+    ctx.fillStyle = '#1B3838';
+    ctx.beginPath();
+    ctx.moveTo(0, 512);
+    ctx.lineTo(0, 442);
+    ctx.lineTo(240, 405);
+    ctx.lineTo(510, 448);
+    ctx.lineTo(790, 402);
+    ctx.lineTo(1024, 442);
+    ctx.lineTo(1024, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
+  // 12. Soft Radial Contact Shadow
   const contactShadow = (() => {
     const [canvas, ctx] = makeCanvas(256, 256);
     const grad = ctx.createRadialGradient(128, 128, 14, 128, 128, 124);
@@ -280,7 +376,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 1, 1));
   })();
 
-  // 11. Doorway Marquee Sign Plaque
+  // 13. Doorway Marquee Sign Plaque
   const createMarqueeTexture = (game: GameEntry): THREE.CanvasTexture => {
     const [canvas, ctx] = makeCanvas(1024, 320);
 
@@ -301,14 +397,15 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     ctx.fillText(game.wingCode, 152, 38);
 
     ctx.fillStyle = '#F8FAFC';
-    ctx.font = '700 84px "Outfit", sans-serif';
+    const titleSize = game.title.length > 16 ? 70 : 84;
+    ctx.font = `700 ${titleSize}px "Outfit", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(game.title, 512, 154);
+    ctx.fillText(game.title, 512, 154, 920);
 
     ctx.fillStyle = '#CBD5E1';
     ctx.font = '500 34px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(game.subtitle, 512, 238);
+    ctx.fillText(game.subtitle, 512, 238, 920);
 
     const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
     tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -412,6 +509,8 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     marioQuestion,
     spaceshipFloor,
     spaceshipWall,
+    stickmanFloor,
+    stickmanBackdrop,
     contactShadow,
     createMarqueeTexture,
     createParkourMarqueeTexture,

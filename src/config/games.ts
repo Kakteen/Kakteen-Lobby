@@ -10,7 +10,7 @@
  * teleporters to fit all entries in this list.
  */
 
-export type RoomTheme = 'biolab' | 'mario' | 'spaceship' | 'arcade';
+export type RoomTheme = 'biolab' | 'mario' | 'spaceship' | 'stickman' | 'arcade';
 
 export interface GameEntry {
   id: string;
@@ -37,8 +37,8 @@ export const GAMES: GameEntry[] = [
     title: 'Pathogenesis',
     subtitle: 'Neon Bio-Containment',
     tagline: 'Microbial outbreak survival inside a glowing containment facility.',
-    playUrl: 'https://einkaktus64.github.io/Pathogenesis/',
-    repoUrl: 'https://github.com/einkaktus64/Pathogenesis',
+    playUrl: 'https://kakteen.github.io/Pathogenesis/',
+    repoUrl: 'https://github.com/Kakteen/Pathogenesis',
     theme: 'biolab',
     accentColor: '#22D3EE',
     secondaryColor: '#4ADE80',
@@ -67,5 +67,17 @@ export const GAMES: GameEntry[] = [
     accentColor: '#818CF8',
     secondaryColor: '#F97316',
     wingCode: 'WING 03',
+  },
+  {
+    id: 'stickman-2d',
+    title: 'Stickman2DPlatformer',
+    subtitle: 'Jeder Sprung zählt · Neon 2D',
+    tagline: 'Leap across glowing mint-teal platforms to reach the golden goal flag.',
+    playUrl: 'https://kakteen.github.io/Stickman2DPlatformer/',
+    repoUrl: 'https://github.com/Kakteen/Stickman2DPlatformer',
+    theme: 'stickman',
+    accentColor: '#6EE7B7',
+    secondaryColor: '#FACC15',
+    wingCode: 'WING 04',
   },
 ];

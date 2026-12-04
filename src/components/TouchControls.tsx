@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 
 interface TouchControlsProps {
+  disabled?: boolean;
   onMove: (x: number, y: number) => void;
   onLook: (dx: number, dy: number) => void;
   onJumpChange: (pressed: boolean) => void;
@@ -16,6 +17,7 @@ function findTouch(touches: TouchList, id: number): Touch | null {
 }
 
 export const TouchControls: React.FC<TouchControlsProps> = ({
+  disabled = false,
   onMove,
   onLook,
   onJumpChange,
@@ -23,6 +25,9 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const [isSprinting, setIsSprinting] = useState(false);
   const [jumpPressed, setJumpPressed] = useState(false);
+
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
 
   const stickRef = useRef<HTMLDivElement | null>(null);
   const lookRef = useRef<HTMLDivElement | null>(null);
@@ -43,6 +48,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
   const mouseStickActive = useRef(false);
   const mouseLookActive = useRef(false);
+  const resetAllTouchesRef = useRef<() => void>(() => {});
 
   const maxRadius = 42;
 
@@ -77,6 +83,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
     // --- Native Non-Passive Touch Handlers for Rock-Solid iOS Safari Multi-Touch ---
     const onStickTouchStart = (e: TouchEvent) => {
+      if (disabledRef.current) return;
       e.preventDefault();
       e.stopPropagation();
       if (moveTouchId.current !== null || e.changedTouches.length === 0) return;
@@ -91,6 +98,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     };
 
     const onLookTouchStart = (e: TouchEvent) => {
+      if (disabledRef.current) return;
       e.preventDefault();
       if (lookTouchId.current !== null || e.changedTouches.length === 0) return;
       const touch = e.changedTouches[0];
@@ -99,6 +107,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     };
 
     const onJumpTouchStart = (e: TouchEvent) => {
+      if (disabledRef.current) return;
       e.preventDefault();
       e.stopPropagation();
       if (jumpTouchId.current !== null || e.changedTouches.length === 0) return;
@@ -108,6 +117,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     };
 
     const onWindowTouchMove = (e: TouchEvent) => {
+      if (disabledRef.current) return;
       let handled = false;
       if (moveTouchId.current !== null) {
         const t = findTouch(e.touches, moveTouchId.current);
@@ -147,7 +157,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
     // --- Desktop Mouse Fallback when Touch UI is toggled manually ---
     const onStickMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0) return;
+      if (disabledRef.current || e.button !== 0) return;
       e.stopPropagation();
       mouseStickActive.current = true;
       const rect = stickEl.getBoundingClientRect();
@@ -159,12 +169,13 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     };
 
     const onLookMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0) return;
+      if (disabledRef.current || e.button !== 0) return;
       mouseLookActive.current = true;
       lastLook.current = { x: e.clientX, y: e.clientY };
     };
 
     const onWindowMouseMove = (e: MouseEvent) => {
+      if (disabledRef.current) return;
       if (mouseStickActive.current) {
         updateStick(e.clientX, e.clientY);
       }
@@ -183,12 +194,30 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       mouseLookActive.current = false;
     };
 
+    const resetAllTouches = () => {
+      resetStick();
+      lookTouchId.current = null;
+      mouseLookActive.current = false;
+      jumpTouchId.current = null;
+      setJumpPressed(false);
+      onJumpChangeRef.current(false);
+    };
+    resetAllTouchesRef.current = resetAllTouches;
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        resetAllTouches();
+      }
+    };
+
     stickEl.addEventListener('touchstart', onStickTouchStart, { passive: false });
     lookEl.addEventListener('touchstart', onLookTouchStart, { passive: false });
     jumpEl.addEventListener('touchstart', onJumpTouchStart, { passive: false });
     window.addEventListener('touchmove', onWindowTouchMove, { passive: false });
     window.addEventListener('touchend', onWindowTouchEnd, { passive: false });
     window.addEventListener('touchcancel', onWindowTouchEnd, { passive: false });
+    window.addEventListener('blur', resetAllTouches);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     stickEl.addEventListener('mousedown', onStickMouseDown);
     lookEl.addEventListener('mousedown', onLookMouseDown);
@@ -202,6 +231,8 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       window.removeEventListener('touchmove', onWindowTouchMove);
       window.removeEventListener('touchend', onWindowTouchEnd);
       window.removeEventListener('touchcancel', onWindowTouchEnd);
+      window.removeEventListener('blur', resetAllTouches);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
 
       stickEl.removeEventListener('mousedown', onStickMouseDown);
       lookEl.removeEventListener('mousedown', onLookMouseDown);
@@ -213,21 +244,34 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (disabled) {
+      resetAllTouchesRef.current();
+    }
+  }, [disabled]);
+
   return (
-    <div className="pointer-events-none fixed inset-0 z-10 select-none">
+    <div
+      className={`pointer-events-none fixed inset-0 z-10 select-none ${
+        disabled ? 'invisible opacity-0' : ''
+      }`}
+      aria-hidden={disabled}
+    >
       {/* Right-side touch look zone */}
       <div
         ref={lookRef}
-        className="pointer-events-auto absolute top-0 right-0 bottom-0 left-[42%] touch-none"
+        className={`absolute top-0 right-0 bottom-0 left-[42%] touch-none ${
+          disabled ? 'pointer-events-none' : 'pointer-events-auto'
+        }`}
         aria-label="Touch area to look around"
       />
 
       {/* Bottom-left virtual joystick (push upper rim to auto-sprint) */}
       <div
         ref={stickRef}
-        className={`pointer-events-auto absolute bottom-24 left-5 flex h-32 w-32 touch-none items-center justify-center rounded-full border bg-[#0B101D]/78 shadow-lg sm:left-6 ${
-          isSprinting ? 'border-cyan-300/70' : 'border-white/25'
-        }`}
+        className={`absolute bottom-24 left-5 flex h-32 w-32 touch-none items-center justify-center rounded-full border bg-[#0B101D]/78 shadow-lg sm:left-6 ${
+          disabled ? 'pointer-events-none' : 'pointer-events-auto'
+        } ${isSprinting ? 'border-cyan-300/70' : 'border-white/25'}`}
         aria-label="Virtual movement joystick"
       >
         <div
@@ -255,6 +299,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
         ref={jumpRef}
         type="button"
         onMouseDown={(e) => {
+          if (disabledRef.current) return;
           e.stopPropagation();
           setJumpPressed(true);
           onJumpChange(true);
@@ -270,7 +315,9 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             onJumpChange(false);
           }
         }}
-        className={`pointer-events-auto absolute right-5 bottom-28 flex h-18 w-18 touch-none flex-col items-center justify-center rounded-full border shadow-lg transition-transform sm:right-6 ${
+        className={`absolute right-5 bottom-28 flex h-18 w-18 touch-none flex-col items-center justify-center rounded-full border shadow-lg transition-transform sm:right-6 ${
+          disabled ? 'pointer-events-none' : 'pointer-events-auto'
+        } ${
           jumpPressed
             ? 'scale-95 border-rose-300 bg-rose-500/35 text-white'
             : 'border-rose-400/55 bg-[#0B101D]/85 text-rose-100'

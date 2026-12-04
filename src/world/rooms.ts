@@ -760,6 +760,294 @@ function decorateSpaceshipRoom(
   });
 }
 
+/** Builds a Stickman2DPlatformer steel-blue block platform capped with glowing neon mint turf. */
+function buildStickmanPlatform(
+  width: number,
+  height: number,
+  depth: number,
+  bodyMat: THREE.Material,
+  mintMat: THREE.Material,
+  dashMat: THREE.Material
+): THREE.Group {
+  const plat = new THREE.Group();
+
+  const baseH = Math.max(0.24, height - 0.14);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(width, baseH, depth), bodyMat);
+  body.position.y = baseH / 2;
+  plat.add(body);
+
+  const cap = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.1, 0.14, depth + 0.1),
+    mintMat
+  );
+  cap.position.y = baseH + 0.07;
+  plat.add(cap);
+
+  // Subtle dashed stitch line right beneath the neon mint cap (matching screenshot)
+  const dashCount = Math.max(2, Math.floor(width / 0.42));
+  const spacing = width / dashCount;
+  for (let i = 0; i < dashCount; i++) {
+    const dx = -width / 2 + spacing * (i + 0.5);
+    const dashF = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.03), dashMat);
+    dashF.position.set(dx, baseH - 0.09, depth / 2 + 0.01);
+    const dashB = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.03), dashMat);
+    dashB.position.set(dx, baseH - 0.09, -depth / 2 - 0.01);
+    plat.add(dashF, dashB);
+  }
+
+  return plat;
+}
+
+/** Builds a glowing white neon Stickman character sculpture (standing or jumping pose). */
+function buildStickmanFigure(jumping: boolean): THREE.Group {
+  const figure = new THREE.Group();
+  const whiteMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xe2e8f0,
+    emissiveIntensity: 0.95,
+    roughness: 0.2,
+  });
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), whiteMat);
+  head.position.set(0, 1.08, 0);
+  figure.add(head);
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.42, 8), whiteMat);
+  torso.position.set(0, 0.72, 0);
+  figure.add(torso);
+
+  const limbGeo = new THREE.CylinderGeometry(0.034, 0.034, 0.38, 8);
+  const armL = new THREE.Mesh(limbGeo, whiteMat);
+  const armR = new THREE.Mesh(limbGeo, whiteMat);
+  const legL = new THREE.Mesh(limbGeo, whiteMat);
+  const legR = new THREE.Mesh(limbGeo, whiteMat);
+
+  if (jumping) {
+    armL.position.set(-0.18, 0.96, 0);
+    armL.rotation.z = 0.72;
+    armR.position.set(0.18, 0.98, 0);
+    armR.rotation.z = -0.82;
+
+    legL.position.set(-0.14, 0.38, 0.05);
+    legL.rotation.z = -0.45;
+    legL.rotation.x = 0.3;
+    legR.position.set(0.14, 0.34, -0.05);
+    legR.rotation.z = 0.52;
+    legR.rotation.x = -0.25;
+  } else {
+    armL.position.set(-0.16, 0.74, 0);
+    armL.rotation.z = -0.58;
+    armR.position.set(0.16, 0.74, 0);
+    armR.rotation.z = 0.58;
+
+    legL.position.set(-0.11, 0.34, 0);
+    legL.rotation.z = -0.34;
+    legR.position.set(0.11, 0.34, 0);
+    legR.rotation.z = 0.34;
+  }
+
+  figure.add(armL, armR, legL, legR);
+  return figure;
+}
+
+/** Builds a faceted glowing golden star collectible. */
+function buildGoldenStar(scale = 1): THREE.Group {
+  const star = new THREE.Group();
+  const starMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xfacc15,
+    emissiveIntensity: 1.4,
+    roughness: 0.2,
+    metalness: 0.25,
+    flatShading: true,
+  });
+  const tetraA = new THREE.Mesh(new THREE.OctahedronGeometry(0.24 * scale, 0), starMat);
+  const tetraB = new THREE.Mesh(new THREE.OctahedronGeometry(0.24 * scale, 0), starMat);
+  tetraB.rotation.z = Math.PI / 4;
+  tetraB.rotation.y = Math.PI / 4;
+  star.add(tetraA, tetraB);
+  return star;
+}
+
+/** Theme 4: Stickman2DPlatformer — Neon Slate Sky, Mint Platforms & Goal Flag */
+function decorateStickmanRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  textures: TextureLibrary,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>
+) {
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 5.8;
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.stickmanFloor,
+    roughness: 0.42,
+    metalness: 0.28,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.stickmanBackdrop,
+    roughness: 0.72,
+    metalness: 0.08,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0x10212a,
+    roughness: 0.65,
+    metalness: 0.3,
+  });
+
+  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#6EE7B7');
+
+  // Overhead dark-slate ribs & mint neon ceiling bars
+  const ribMat = new THREE.MeshStandardMaterial({
+    color: 0x1e3545,
+    roughness: 0.45,
+    metalness: 0.5,
+  });
+  const mintGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x6ee7b7,
+    emissive: 0x34d399,
+    emissiveIntensity: 1.5,
+    roughness: 0.25,
+  });
+  for (let z = -3.0; z >= -13.0; z -= 3.3) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(w - 0.4, 0.22, 0.28), ribMat);
+    rib.position.set(0, h - 0.11, z);
+    roomGroup.add(rib);
+
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w - 2.0, 0.07, 0.12), mintGlowMat);
+    bar.position.set(0, h - 0.24, z);
+    roomGroup.add(bar);
+  }
+
+  const platBodyMat = new THREE.MeshStandardMaterial({
+    color: 0x3b5278,
+    roughness: 0.48,
+    metalness: 0.24,
+  });
+  const platMintMat = new THREE.MeshStandardMaterial({
+    color: 0x6ee7b7,
+    emissive: 0x34d399,
+    emissiveIntensity: 0.85,
+    roughness: 0.25,
+  });
+  const platDashMat = new THREE.MeshStandardMaterial({
+    color: 0x223650,
+    roughness: 0.65,
+  });
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+
+  // Grounded Left Hero Platform + Standing Stickman + Floating Golden Star (screenshot diorama)
+  const heroPlat = buildStickmanPlatform(2.4, 0.92, 1.85, platBodyMat, platMintMat, platDashMat);
+  heroPlat.position.set(-3.45, 0, -4.1);
+  roomGroup.add(heroPlat);
+
+  const heroStickman = buildStickmanFigure(false);
+  heroStickman.position.set(-3.45, 0.92, -4.1);
+  heroStickman.rotation.y = Math.PI / 2;
+  roomGroup.add(heroStickman);
+
+  const heroStar = buildGoldenStar(1.0);
+  heroStar.position.set(-3.3, 2.38, -4.1);
+  roomGroup.add(heroStar);
+
+  const [hlx, hlz] = toWorld(-3.45, -4.1);
+  propColliders.push({ x: hlx, z: hlz, radius: 1.15 });
+
+  // Grounded Right Launch Platform
+  const rightLow = buildStickmanPlatform(2.1, 0.88, 1.7, platBodyMat, platMintMat, platDashMat);
+  rightLow.position.set(3.55, 0, -4.1);
+  roomGroup.add(rightLow);
+  const [rlx, rlz] = toWorld(3.55, -4.1);
+  propColliders.push({ x: rlx, z: rlz, radius: 1.05 });
+
+  // Floating Stepped Platforms rising along left & right walls
+  const floatingSpecs: Array<[number, number, number, number, number, number]> = [
+    [-3.65, 1.85, -7.7, 2.0, 0.42, 1.4],
+    [-3.5, 2.8, -11.4, 2.1, 0.42, 1.45],
+    [3.65, 1.75, -7.5, 2.0, 0.42, 1.4],
+    [3.5, 2.65, -11.2, 2.2, 0.42, 1.5],
+  ];
+  const floatingStars: THREE.Group[] = [heroStar];
+
+  floatingSpecs.forEach(([fx, fy, fz, fw, fh, fd], idx) => {
+    const stepPlat = buildStickmanPlatform(fw, fh, fd, platBodyMat, platMintMat, platDashMat);
+    stepPlat.position.set(fx, fy, fz);
+    roomGroup.add(stepPlat);
+
+    if (idx === 0 || idx === 3) {
+      const fStar = buildGoldenStar(0.85);
+      fStar.position.set(fx, fy + fh + 0.68, fz);
+      roomGroup.add(fStar);
+      floatingStars.push(fStar);
+    }
+  });
+
+  // Leaping Stickman over upper-right stepped platform
+  const jumpStickman = buildStickmanFigure(true);
+  jumpStickman.position.set(3.4, 3.25, -10.3);
+  jumpStickman.rotation.y = -Math.PI * 0.38;
+  roomGroup.add(jumpStickman);
+
+  // Back-wall Goal Flag Diorama ("Zielflagge")
+  const goalDeck = buildStickmanPlatform(3.8, 0.95, 1.55, platBodyMat, platMintMat, platDashMat);
+  goalDeck.position.set(0, 0, -d + 1.45);
+  roomGroup.add(goalDeck);
+
+  const [gx, gz] = toWorld(0, -d + 1.45);
+  propColliders.push({ x: gx, z: gz, radius: 1.35 });
+
+  const goalPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.065, 3.2, 10),
+    new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      emissive: 0xcbd5e1,
+      emissiveIntensity: 0.3,
+      roughness: 0.25,
+    })
+  );
+  goalPole.position.set(1.25, 0.95 + 1.6, -d + 1.45);
+  roomGroup.add(goalPole);
+
+  const goalTop = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 10, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xfacc15,
+      emissiveIntensity: 1.2,
+    })
+  );
+  goalTop.position.set(1.25, 0.95 + 3.25, -d + 1.45);
+  roomGroup.add(goalTop);
+
+  const flagPivot = new THREE.Group();
+  flagPivot.position.set(1.25, 0.95 + 2.85, -d + 1.45);
+  const flagMesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.56, 0.05), mintGlowMat);
+  flagMesh.position.set(-0.48, 0, 0);
+  flagPivot.add(flagMesh);
+  roomGroup.add(flagPivot);
+
+  const centerStar = buildGoldenStar(1.35);
+  centerStar.position.set(0, 2.25, -d + 1.45);
+  roomGroup.add(centerStar);
+  floatingStars.push(centerStar);
+
+  animators.push((elapsed) => {
+    floatingStars.forEach((star, i) => {
+      star.rotation.y = elapsed * (1.8 + i * 0.25);
+      const baseH = i === 0 ? 2.38 : i === floatingStars.length - 1 ? 2.25 : i === 1 ? 2.95 : 3.75;
+      star.position.y = baseH + Math.sin(elapsed * 2.6 + i) * 0.14;
+    });
+    jumpStickman.position.y = 3.3 + Math.sin(elapsed * 2.8) * 0.18;
+    flagPivot.rotation.y = Math.sin(elapsed * 3.1) * 0.14;
+  });
+}
+
 /** Fallback Theme for any future custom games added to games.ts */
 function decorateArcadeFallbackRoom(
   roomGroup: THREE.Group,
@@ -814,6 +1102,8 @@ export function buildThemedRooms(
       decorateMarioRoom(roomGroup, placement, textures, propColliders, anims);
     } else if (placement.game.theme === 'spaceship') {
       decorateSpaceshipRoom(roomGroup, placement, textures, propColliders, anims);
+    } else if (placement.game.theme === 'stickman') {
+      decorateStickmanRoom(roomGroup, placement, textures, propColliders, anims);
     } else {
       decorateArcadeFallbackRoom(roomGroup, placement);
     }
@@ -878,11 +1168,19 @@ export function buildThemedRooms(
       if (nearestIdx >= 0) {
         const active = rooms[nearestIdx].placement;
         const themeColor =
-          active.game.theme === 'mario' ? '#FFFBEB' : active.game.accentColor;
+          active.game.theme === 'mario'
+            ? '#FFFBEB'
+            : active.game.theme === 'stickman'
+            ? '#A7F3D0'
+            : active.game.accentColor;
         dynamicRoomLight.color.set(themeColor);
         dynamicRoomLight.position.set(active.teleporterX, 4.2, active.teleporterZ);
         dynamicRoomLight.intensity =
-          active.game.theme === 'mario' ? 4.4 : 3.2 + teleportProgress * 2.5;
+          active.game.theme === 'mario'
+            ? 4.4
+            : active.game.theme === 'stickman'
+            ? 3.8 + teleportProgress * 2.2
+            : 3.2 + teleportProgress * 2.5;
       } else {
         dynamicRoomLight.intensity = 0;
       }

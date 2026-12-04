@@ -69,7 +69,14 @@ interface PortalViewportProps {
   games: GameEntry[];
   onHudChange: (snapshot: PortalHudSnapshot) => void;
   onTeleportComplete: (game: GameEntry) => void;
-  onPlayerPositionChange: (x: number, y: number, z: number, yaw: number) => void;
+  onPlayerPositionChange: (
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    speed: number,
+    grounded: boolean
+  ) => void;
 }
 
 interface StoredParkourRecord {
@@ -91,8 +98,20 @@ const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 interface RemoteAvatar {
   group: THREE.Group;
+  bodyRoot: THREE.Group;
+  leftLegPivot: THREE.Group;
+  rightLegPivot: THREE.Group;
+  leftArmPivot: THREE.Group;
+  rightArmPivot: THREE.Group;
+  shadowMesh: THREE.Mesh;
+  shadowMat: THREE.MeshBasicMaterial;
   target: THREE.Vector3;
   targetYaw: number;
+  speed: number;
+  grounded: boolean;
+  walkPhase: number;
+  airBlend: number;
+  phaseOffset: number;
   name: string;
   color: number;
   tagTexture: THREE.CanvasTexture;
@@ -103,54 +122,148 @@ function createRemoteAvatar(player: PlayerSnapshot): RemoteAvatar {
   group.name = `RemotePlayer:${player.id}`;
 
   const color = new THREE.Color(player.color);
-  const bodyMaterial = new THREE.MeshStandardMaterial({
+  const tunicMat = new THREE.MeshStandardMaterial({
     color,
     emissive: color,
-    emissiveIntensity: 0.12,
-    roughness: 0.65,
+    emissiveIntensity: 0.14,
+    roughness: 0.62,
   });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.82, 4, 8), bodyMaterial);
-  body.position.y = 0.92;
-  body.castShadow = true;
-  group.add(body);
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: 0xffd7b5,
+    roughness: 0.8,
+  });
+  const slateMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.78,
+  });
+  const bootMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.85,
+  });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+  const visorMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1222,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 0.35,
+    roughness: 0.3,
+  });
 
-  const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.22, 12, 8),
-    new THREE.MeshStandardMaterial({ color: 0xffd7b5, roughness: 0.82 })
-  );
-  head.position.y = 1.65;
-  head.castShadow = true;
-  group.add(head);
+  // Dynamic ground contact shadow (mobile-safe replacement for dynamic shadow maps)
+  const shadowMat = new THREE.MeshBasicMaterial({
+    color: 0x050812,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.38, 16), shadowMat);
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.y = 0.025;
+  group.add(shadowMesh);
 
+  const bodyRoot = new THREE.Group();
+  group.add(bodyRoot);
+
+  // Articulated legs (pivoted at hip y = 0.68)
+  const makeLeg = (xOffset: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(xOffset, 0.68, 0);
+    const trousers = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.46, 0.22), slateMat);
+    trousers.position.set(0, -0.23, 0);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.22, 0.25), bootMat);
+    boot.position.set(0, -0.57, -0.015);
+    pivot.add(trousers, boot);
+    bodyRoot.add(pivot);
+    return pivot;
+  };
+  const leftLegPivot = makeLeg(-0.12);
+  const rightLegPivot = makeLeg(0.12);
+
+  // Blocky tunic torso + belt + explorer pack
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.64, 0.26), tunicMat);
+  torso.position.set(0, 1.0, 0);
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.09, 0.275), bootMat);
+  belt.position.set(0, 0.74, 0);
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.12), slateMat);
+  pack.position.set(0, 1.02, 0.18);
+  bodyRoot.add(torso, belt, pack);
+
+  // Articulated arms (pivoted at shoulder y = 1.26)
+  const makeArm = (xOffset: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(xOffset, 1.26, 0);
+    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.34, 0.18), tunicMat);
+    sleeve.position.set(0, -0.14, 0);
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.24, 0.165), skinMat);
+    hand.position.set(0, -0.42, 0);
+    pivot.add(sleeve, hand);
+    bodyRoot.add(pivot);
+    return pivot;
+  };
+  const leftArmPivot = makeArm(-0.33);
+  const rightArmPivot = makeArm(0.33);
+
+  // Blocky head + cap + directional visor/eyes facing -Z
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), skinMat);
+  head.position.set(0, 1.52, 0);
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.12, 0.41), slateMat);
+  crown.position.set(0, 1.68, 0);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.04), visorMat);
+  visor.position.set(0, 1.54, -0.19);
+  const eyeLeft = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.02), eyeMat);
+  eyeLeft.position.set(-0.08, 1.54, -0.205);
+  const eyeRight = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.02), eyeMat);
+  eyeRight.position.set(0.08, 1.54, -0.205);
+  bodyRoot.add(head, crown, visor, eyeLeft, eyeRight);
+
+  // Floating nameplate sprite
   const tagCanvas = document.createElement('canvas');
   tagCanvas.width = 256;
   tagCanvas.height = 64;
   const context = tagCanvas.getContext('2d');
   if (context) {
-    context.fillStyle = 'rgba(7, 12, 25, 0.82)';
+    context.fillStyle = 'rgba(7, 12, 25, 0.84)';
     context.fillRect(4, 8, 248, 48);
     context.fillStyle = `#${color.getHexString()}`;
-    context.fillRect(4, 8, 5, 48);
+    context.fillRect(4, 8, 6, 48);
     context.fillStyle = '#ffffff';
-    context.font = '600 28px sans-serif';
+    context.font = '600 26px sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText(player.name.slice(0, 20), 132, 33, 224);
+    context.fillText(player.name.slice(0, 20), 132, 33, 222);
   }
   const tagTexture = new THREE.CanvasTexture(tagCanvas);
   const tag = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: tagTexture, transparent: true, depthWrite: false })
   );
-  tag.position.y = 2.23;
-  tag.scale.set(1.7, 0.43, 1);
+  tag.position.y = 2.08;
+  tag.scale.set(1.65, 0.41, 1);
   group.add(tag);
 
   group.position.set(player.x, player.y, player.z);
   group.rotation.y = player.yaw;
+
+  const phaseOffset =
+    ([...player.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % 628) / 100;
+
   return {
     group,
+    bodyRoot,
+    leftLegPivot,
+    rightLegPivot,
+    leftArmPivot,
+    rightArmPivot,
+    shadowMesh,
+    shadowMat,
     target: new THREE.Vector3(player.x, player.y, player.z),
     targetYaw: player.yaw,
+    speed: player.speed,
+    grounded: player.grounded,
+    walkPhase: phaseOffset,
+    airBlend: player.grounded ? 0 : 1,
+    phaseOffset,
     name: player.name,
     color: player.color,
     tagTexture,
@@ -158,14 +271,23 @@ function createRemoteAvatar(player: PlayerSnapshot): RemoteAvatar {
 }
 
 function disposeRemoteAvatar(avatar: RemoteAvatar): void {
+  const materials = new Set<THREE.Material>();
   avatar.group.traverse((object) => {
     if (!(object as THREE.Mesh).isMesh && !(object as THREE.Sprite).isSprite) return;
     const renderable = object as THREE.Mesh | THREE.Sprite;
-    if ('geometry' in renderable) renderable.geometry.dispose();
+    if ('geometry' in renderable && renderable.geometry) {
+      renderable.geometry.dispose();
+    }
     const material = renderable.material;
-    if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
-    else material.dispose();
+    if (Array.isArray(material)) {
+      material.forEach((entry) => materials.add(entry));
+    } else if (material) {
+      materials.add(material);
+    }
   });
+  for (const material of materials) {
+    material.dispose();
+  }
   avatar.tagTexture.dispose();
 }
 
@@ -245,6 +367,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         sim.teleportGame = null;
         sim.teleportProgress = 0;
         sim.redirectTriggered = false;
+        controllerRef.current?.resetMovement();
         audioRef.current?.unlock();
       },
       warpToParkour: () => {
@@ -258,6 +381,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         sim.teleportGame = null;
         sim.teleportProgress = 0;
         sim.redirectTriggered = false;
+        controllerRef.current?.resetMovement();
         audioRef.current?.unlock();
       },
       restartParkourRun: () => {
@@ -274,6 +398,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         sim.teleportGame = null;
         sim.teleportProgress = 0;
         sim.redirectTriggered = false;
+        controllerRef.current?.resetMovement();
       },
       cancelTeleport: () => {
         const sim = simRef.current;
@@ -288,10 +413,12 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
             );
           }
         }
+        sim.velocity.set(0, 0, 0);
         sim.teleportGame = null;
         sim.teleportProgress = 0;
         sim.teleportCooldown = 1.1;
         sim.redirectTriggered = false;
+        controllerRef.current?.resetMovement();
       },
       setMuted: (muted: boolean) => {
         audioRef.current?.setMuted(muted);
@@ -302,19 +429,29 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       },
       setTouchMove: (x: number, y: number) => {
         if (!controllerRef.current) return;
+        if (simRef.current?.teleportGame) {
+          controllerRef.current.touch.moveX = 0;
+          controllerRef.current.touch.moveY = 0;
+          return;
+        }
         controllerRef.current.touch.moveX = x;
         controllerRef.current.touch.moveY = y;
       },
       addTouchLook: (dx: number, dy: number) => {
-        if (!controllerRef.current) return;
+        if (!controllerRef.current || simRef.current?.teleportGame) return;
         controllerRef.current.touch.lookDeltaX += dx;
         controllerRef.current.touch.lookDeltaY += dy;
       },
       triggerTouchJump: () => {
+        if (simRef.current?.teleportGame) return;
         audioRef.current?.unlock();
         controllerRef.current?.triggerJump();
       },
       setTouchJump: (pressed: boolean) => {
+        if (simRef.current?.teleportGame) {
+          controllerRef.current?.setTouchJump(false);
+          return;
+        }
         if (pressed) audioRef.current?.unlock();
         controllerRef.current?.setTouchJump(pressed);
       },
@@ -534,10 +671,12 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
               room.teleporterZ - room.forwardZ * 2.8
             );
           }
+          sim.velocity.set(0, 0, 0);
           sim.teleportGame = null;
           sim.teleportProgress = 0;
           sim.teleportCooldown = 1.1;
           sim.redirectTriggered = false;
+          input.resetMovement();
         }
       };
       window.addEventListener('keydown', handleKeyEsc);
@@ -684,22 +823,28 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           _moveVec.normalize().multiplyScalar(moveSpeed);
         }
 
-        const speedScale = sim.teleportGame ? 0.55 : 1.0;
-        // Slippery momentum on Packed Ice, snappy stop/go on stone, crisp strafe in air
-        const accelLambda = sim.grounded
-          ? sim.groundSurface === 'ice'
-            ? 2.0
-            : 18.0
-          : hasMoveInput
-          ? 6.2
-          : 1.6;
-        sim.velocity.x = THREE.MathUtils.damp(sim.velocity.x, _moveVec.x * speedScale, accelLambda, dt);
-        sim.velocity.z = THREE.MathUtils.damp(sim.velocity.z, _moveVec.z * speedScale, accelLambda, dt);
+        const isTeleporting = sim.teleportGame !== null;
+        if (isTeleporting) {
+          input.resetMovement();
+          sim.velocity.x = 0;
+          sim.velocity.z = 0;
+        } else {
+          // Slippery momentum on Packed Ice, snappy stop/go on stone, crisp strafe in air
+          const accelLambda = sim.grounded
+            ? sim.groundSurface === 'ice'
+              ? 2.0
+              : 18.0
+            : hasMoveInput
+            ? 6.2
+            : 1.6;
+          sim.velocity.x = THREE.MathUtils.damp(sim.velocity.x, _moveVec.x, accelLambda, dt);
+          sim.velocity.z = THREE.MathUtils.damp(sim.velocity.z, _moveVec.z, accelLambda, dt);
 
-        sim.feetPos.x += sim.velocity.x * dt;
-        sim.feetPos.z += sim.velocity.z * dt;
+          sim.feetPos.x += sim.velocity.x * dt;
+          sim.feetPos.z += sim.velocity.z * dt;
 
-        resolvePlayerCollisions(sim.feetPos, layout.walls, allPillars);
+          resolvePlayerCollisions(sim.feetPos, layout.walls, allPillars);
+        }
 
         // 3. Minecraft Jump Buffer, Auto-Hop (hold Space/Jump), Tight Coyote & Sprint-Jump Burst
         if (input.jumpBufferTimer > 0) {
@@ -863,13 +1008,19 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           const targetGame = zone.onTeleporter.game;
           if (sim.teleportGame?.id !== targetGame.id) {
             sim.teleportGame = targetGame;
-            sim.teleportProgress = 0.02;
+            sim.teleportProgress = 0.05;
             sim.redirectTriggered = false;
+            sim.velocity.set(0, 0, 0);
+            input.resetMovement();
           } else {
+            sim.velocity.x = 0;
+            sim.velocity.z = 0;
+            input.resetMovement();
             sim.teleportProgress = Math.min(1, sim.teleportProgress + dt / TELEPORT_DURATION);
             audio.playTeleportPulse(sim.teleportProgress);
             if (sim.teleportProgress >= 1 && !sim.redirectTriggered) {
               sim.redirectTriggered = true;
+              input.resetMovement();
               input.exitPointerLock();
               onTeleportCompleteRef.current(targetGame);
             }
@@ -928,18 +1079,21 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           elapsed
         );
 
-        if (nowMs - lastPlayerSync >= 100) {
+        if (nowMs - lastPlayerSync >= 66) {
           lastPlayerSync = nowMs;
           onPlayerPositionChangeRef.current(
             sim.feetPos.x,
             sim.feetPos.y,
             sim.feetPos.z,
-            sim.yaw
+            sim.yaw,
+            horizSpeed,
+            sim.grounded
           );
         }
 
         const remoteIds = new Set<string>();
-        const interpolation = 1 - Math.exp(-14 * dt);
+        const interpolation = 1 - Math.exp(-16 * dt);
+        const airInterp = 1 - Math.exp(-14 * dt);
         for (const player of remotePlayersRef.current) {
           remoteIds.add(player.id);
           let avatar = remoteAvatars.get(player.id);
@@ -954,13 +1108,62 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           }
           avatar.target.set(player.x, player.y, player.z);
           avatar.targetYaw = player.yaw;
+          avatar.speed = player.speed;
+          avatar.grounded = player.grounded;
           avatar.group.visible = remotePlayersVisibleRef.current;
+
           avatar.group.position.lerp(avatar.target, interpolation);
           const yawDelta = Math.atan2(
             Math.sin(avatar.targetYaw - avatar.group.rotation.y),
             Math.cos(avatar.targetYaw - avatar.group.rotation.y)
           );
           avatar.group.rotation.y += yawDelta * interpolation;
+
+          // Animate blocky walking legs/arms & airborne jump pose
+          avatar.airBlend += ((avatar.grounded ? 0 : 1) - avatar.airBlend) * airInterp;
+          const walkBlend = avatar.grounded ? Math.min(1, avatar.speed / 4.2) : 0;
+          if (avatar.grounded && avatar.speed > 0.25) {
+            avatar.walkPhase += dt * (4.2 + avatar.speed * 1.3);
+          }
+
+          const stride = Math.min(0.88, 0.35 + avatar.speed * 0.075) * walkBlend;
+          const walkLegL = Math.sin(avatar.walkPhase) * stride;
+          const walkLegR = -walkLegL;
+          const walkArmL = -Math.sin(avatar.walkPhase) * stride * 0.85;
+          const walkArmR = -walkArmL;
+          const idleSway = (1 - walkBlend) * Math.sin(elapsed * 1.9 + avatar.phaseOffset) * 0.035;
+
+          const jumpLegL = 0.58;
+          const jumpLegR = -0.46;
+          const jumpArmL = -0.95;
+          const jumpArmR = -0.68;
+
+          avatar.leftLegPivot.rotation.x = THREE.MathUtils.lerp(walkLegL, jumpLegL, avatar.airBlend);
+          avatar.rightLegPivot.rotation.x = THREE.MathUtils.lerp(walkLegR, jumpLegR, avatar.airBlend);
+          avatar.leftArmPivot.rotation.x = THREE.MathUtils.lerp(
+            walkArmL + idleSway,
+            jumpArmL,
+            avatar.airBlend
+          );
+          avatar.rightArmPivot.rotation.x = THREE.MathUtils.lerp(
+            walkArmR - idleSway,
+            jumpArmR,
+            avatar.airBlend
+          );
+          avatar.leftArmPivot.rotation.z = THREE.MathUtils.lerp(-0.04, -0.25, avatar.airBlend);
+          avatar.rightArmPivot.rotation.z = THREE.MathUtils.lerp(0.04, 0.25, avatar.airBlend);
+
+          avatar.bodyRoot.position.y =
+            Math.abs(Math.cos(avatar.walkPhase)) * 0.045 * walkBlend * (1 - avatar.airBlend);
+          avatar.bodyRoot.rotation.x = THREE.MathUtils.lerp(
+            walkBlend * 0.04,
+            0.08,
+            avatar.airBlend
+          );
+
+          const shadowScale = 1 - avatar.airBlend * 0.42;
+          avatar.shadowMesh.scale.set(shadowScale, shadowScale, 1);
+          avatar.shadowMat.opacity = 0.42 * (1 - avatar.airBlend * 0.68);
         }
         for (const [id, avatar] of remoteAvatars) {
           if (!remoteIds.has(id)) {

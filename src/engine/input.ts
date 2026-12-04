@@ -52,6 +52,20 @@ export class FirstPersonInputController {
     }
   }
 
+  public resetMovement() {
+    this.keys.clear();
+    this.touch.moveX = 0;
+    this.touch.moveY = 0;
+    this.touch.lookDeltaX = 0;
+    this.touch.lookDeltaY = 0;
+    this.yawDelta = 0;
+    this.pitchDelta = 0;
+    this.jumpHeld = false;
+    this.touchJumpHeld = false;
+    this.jumpBufferTimer = 0;
+    this.isDragging = false;
+  }
+
   public consumeRestartRequested(): boolean {
     const val = this.restartRequested;
     this.restartRequested = false;
@@ -119,10 +133,7 @@ export class FirstPersonInputController {
   };
 
   private handleBlur = () => {
-    this.keys.clear();
-    this.jumpHeld = false;
-    this.touchJumpHeld = false;
-    this.isDragging = false;
+    this.resetMovement();
   };
 
   private handlePointerLockChange = () => {
