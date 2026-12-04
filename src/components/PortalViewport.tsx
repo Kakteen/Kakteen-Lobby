@@ -19,6 +19,7 @@ import {
 import { buildParkourCourse, type ParkourSurface } from '../world/parkour';
 import { buildThemedRooms, createFirstPersonVoxelSwarm } from '../world/rooms';
 import { createTextureLibrary } from '../world/textures';
+import { buildUpperRooms } from '../world/upperRooms';
 
 export interface ParkourHudState {
   inParkour: boolean;
@@ -43,9 +44,15 @@ export interface PortalHudSnapshot {
   currentZoneSubtitle: string;
   activeGame: GameEntry | null;
   nearbyPrompt: string | null;
+  nearbyInteractLabel: string | null;
   pointerLocked: boolean;
   teleportGame: GameEntry | null;
   teleportProgress: number;
+  relicsCollected: number;
+  totalRelics: number;
+  goldenAura: boolean;
+  collectedRelicIds: string[];
+  discoveryBanner: string | null;
   parkour: ParkourHudState;
 }
 
@@ -57,6 +64,8 @@ export interface PortalViewportHandle {
   restartParkourRun: () => void;
   resetToAtrium: () => void;
   cancelTeleport: () => void;
+  triggerInteract: () => void;
+  resetRelicHunt: () => void;
   setMuted: (muted: boolean) => void;
   requestLock: () => void;
   setTouchMove: (x: number, y: number) => void;
@@ -75,7 +84,8 @@ interface PortalViewportProps {
     z: number,
     yaw: number,
     speed: number,
-    grounded: boolean
+    grounded: boolean,
+    aura: boolean
   ) => void;
 }
 
@@ -85,8 +95,14 @@ interface StoredParkourRecord {
   clears: number;
 }
 
+interface StoredRelicState {
+  switches: string[];
+  relics: string[];
+}
+
 const STORAGE_KEY = 'lobby_atrium_parkour_v1';
 const LEGACY_STORAGE_KEY = 'twilight_courtyard_parkour_v1';
+const RELIC_STORAGE_KEY = 'lobby_atrium_relics_v1';
 const EYE_HEIGHT = 1.66;
 const BASE_FOV = 72;
 const TELEPORT_DURATION = 2.05;
@@ -104,6 +120,7 @@ interface RemoteAvatar {
   rightLegPivot: THREE.Group;
   leftArmPivot: THREE.Group;
   rightArmPivot: THREE.Group;
+  auraGroup: THREE.Group;
   shadowMesh: THREE.Mesh;
   shadowMat: THREE.MeshBasicMaterial;
   target: THREE.Vector3;
@@ -243,6 +260,26 @@ function createRemoteAvatar(player: PlayerSnapshot): RemoteAvatar {
   tag.scale.set(1.65, 0.41, 1);
   group.add(tag);
 
+  // Golden Aura Crown Halo & Orbiting Sparkles (unlocked when all 8 relics are found)
+  const auraGroup = new THREE.Group();
+  auraGroup.position.y = 1.88;
+  const auraRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.42, 0.025, 6, 20),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.88 })
+  );
+  auraRing.rotation.x = Math.PI / 2;
+  auraGroup.add(auraRing);
+  const sparkGeo = new THREE.OctahedronGeometry(0.055, 0);
+  const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  for (let s = 0; s < 4; s++) {
+    const a = (s / 4) * Math.PI * 2;
+    const spark = new THREE.Mesh(sparkGeo, sparkMat);
+    spark.position.set(Math.cos(a) * 0.48, -0.35 + (s % 2) * 0.25, Math.sin(a) * 0.48);
+    auraGroup.add(spark);
+  }
+  auraGroup.visible = Boolean(player.aura);
+  group.add(auraGroup);
+
   group.position.set(player.x, player.y, player.z);
   group.rotation.y = player.yaw;
 
@@ -256,6 +293,7 @@ function createRemoteAvatar(player: PlayerSnapshot): RemoteAvatar {
     rightLegPivot,
     leftArmPivot,
     rightArmPivot,
+    auraGroup,
     shadowMesh,
     shadowMat,
     target: new THREE.Vector3(player.x, player.y, player.z),
@@ -315,6 +353,31 @@ function saveRecord(rec: StoredParkourRecord) {
   }
 }
 
+function loadRelicState(): StoredRelicState {
+  try {
+    const raw = localStorage.getItem(RELIC_STORAGE_KEY);
+    if (!raw) return { switches: [], relics: [] };
+    const parsed = JSON.parse(raw) as Partial<StoredRelicState>;
+    return {
+      switches: Array.isArray(parsed.switches) ? parsed.switches.filter((x) => typeof x === 'string') : [],
+      relics: Array.isArray(parsed.relics) ? parsed.relics.filter((x) => typeof x === 'string') : [],
+    };
+  } catch {
+    return { switches: [], relics: [] };
+  }
+}
+
+function saveRelicState(switches: ReadonlySet<string>, relics: ReadonlySet<string>) {
+  try {
+    localStorage.setItem(
+      RELIC_STORAGE_KEY,
+      JSON.stringify({ switches: [...switches], relics: [...relics] })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewportProps>(
   ({ games, onHudChange, onTeleportComplete, onPlayerPositionChange }, ref) => {
     const mountRef = useRef<HTMLDivElement | null>(null);
@@ -346,6 +409,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       parkour: ParkourPlacement;
       spawnPos: THREE.Vector3;
       resetParkourRun: () => void;
+      triggerInteract: () => void;
+      resetRelicHunt: () => void;
     } | null>(null);
 
     useImperativeHandle(ref, () => ({
@@ -420,6 +485,13 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         sim.teleportCooldown = 1.1;
         sim.redirectTriggered = false;
         controllerRef.current?.resetMovement();
+      },
+      triggerInteract: () => {
+        audioRef.current?.unlock();
+        simRef.current?.triggerInteract();
+      },
+      resetRelicHunt: () => {
+        simRef.current?.resetRelicHunt();
       },
       setMuted: (muted: boolean) => {
         audioRef.current?.setMuted(muted);
@@ -519,7 +591,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       const camera = new THREE.PerspectiveCamera(
         BASE_FOV,
         container.clientWidth / Math.max(1, container.clientHeight),
-        0.22,
+        0.3,
         420
       );
 
@@ -569,15 +641,61 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         textures,
         isSoftwareGl || isMobileDevice
       );
+      const upperRoomsCtx = buildUpperRooms(
+        scene,
+        layout,
+        textures,
+        isSoftwareGl || isMobileDevice
+      );
       const parkourCtx = buildParkourCourse(scene, layout.parkour, textures);
       const fpVoxels = createFirstPersonVoxelSwarm(scene);
+
+      // Subtle orbiting Golden Aura sparkles visible around the local camera once all 8 relics are unlocked
+      const auraSparkCount = 16;
+      const auraSparkMesh = new THREE.InstancedMesh(
+        new THREE.OctahedronGeometry(0.032, 0),
+        new THREE.MeshBasicMaterial({
+          color: 0xfde047,
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+        }),
+        auraSparkCount
+      );
+      auraSparkMesh.frustumCulled = false;
+      auraSparkMesh.visible = false;
+      scene.add(auraSparkMesh);
+      const auraDummy = new THREE.Object3D();
+
       const remoteAvatars = new Map<string, RemoteAvatar>();
 
-      const allPillars = [...layout.pillars, ...roomsCtx.propColliders];
+      const allPillars = [
+        ...layout.pillars,
+        ...roomsCtx.propColliders,
+        ...upperRoomsCtx.propColliders,
+      ];
 
-      // Initialize 3D Highscore Monument from saved localStorage record
+      // Initialize 3D Highscore Monument & Persistent Easter-Egg State
       const record = loadRecord();
       atriumCtx.updateLeaderboard(record.highscore, record.bestTimeMs, record.clears);
+
+      const storedRelicState = loadRelicState();
+      const activatedSwitches = new Set<string>(storedRelicState.switches);
+      const collectedRelics = new Set<string>(storedRelicState.relics);
+      const openDoors = new Set<string>();
+      const syncSecretState = () => {
+        openDoors.clear();
+        for (const sw of layout.secretSwitches) {
+          if (activatedSwitches.has(sw.id)) {
+            for (const doorId of sw.doorIds) {
+              openDoors.add(doorId);
+            }
+          }
+        }
+        upperRoomsCtx.setActivatedSwitches(activatedSwitches);
+        upperRoomsCtx.setCollectedRelics(collectedRelics);
+      };
+      syncSecretState();
 
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
@@ -625,8 +743,40 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         parkourCtx.resetPowerUps();
       };
 
+      // Slight randomized plaza offset around spawn so stationary multiplayer tabs never spawn inside each other's faces
+      const spawnAngle = Math.random() * Math.PI * 2;
+      const sessionSpawnPos = new THREE.Vector3(
+        layout.spawnPosition.x + Math.cos(spawnAngle) * 1.15,
+        0,
+        layout.spawnPosition.z + Math.sin(spawnAngle) * 0.55
+      );
+
+      let nearbySwitchSpec: (typeof layout.secretSwitches)[number] | null = null;
+      let discoveryBanner: string | null = null;
+      let discoveryUntilMs = 0;
+
+      const triggerInteract = () => {
+        if (!nearbySwitchSpec || activatedSwitches.has(nearbySwitchSpec.id)) return;
+        activatedSwitches.add(nearbySwitchSpec.id);
+        syncSecretState();
+        saveRelicState(activatedSwitches, collectedRelics);
+        audio.playSecretDoor();
+        discoveryBanner = `Secret Passage Opened · ${nearbySwitchSpec.label}`;
+        discoveryUntilMs = performance.now() + 3600;
+        nearbySwitchSpec = null;
+      };
+
+      const resetRelicHunt = () => {
+        activatedSwitches.clear();
+        collectedRelics.clear();
+        syncSecretState();
+        saveRelicState(activatedSwitches, collectedRelics);
+        discoveryBanner = 'Easter Egg & Relic Hunt reset';
+        discoveryUntilMs = performance.now() + 2600;
+      };
+
       const sim = {
-        feetPos: new THREE.Vector3(layout.spawnPosition.x, 0, layout.spawnPosition.z),
+        feetPos: sessionSpawnPos.clone(),
         velocity: new THREE.Vector3(),
         yaw: layout.spawnYaw,
         pitch: 0.02,
@@ -639,8 +789,10 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         redirectTriggered: false,
         rooms: layout.rooms,
         parkour: layout.parkour,
-        spawnPos: layout.spawnPosition.clone(),
+        spawnPos: sessionSpawnPos.clone(),
         resetParkourRun,
+        triggerInteract,
+        resetRelicHunt,
       };
       simRef.current = sim;
 
@@ -654,6 +806,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         },
         () => {
           audio.unlock();
+          triggerInteract();
         }
       );
       controllerRef.current = input;
@@ -705,7 +858,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       };
       window.addEventListener('resize', handleResize);
 
-      const clock = new THREE.Clock();
+      const timer = new THREE.Timer();
+      timer.connect(document);
       let frameId = 0;
       let disposed = false;
       let walkPhase = 0;
@@ -716,12 +870,18 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
 
       const lastHud: PortalHudSnapshot = {
         currentZoneTitle: 'Lobby Atrium',
-        currentZoneSubtitle: `${games.length} Arcade Portals · Grand Staircase & Upper Gallery`,
+        currentZoneSubtitle: `${games.length} Arcade Portals · Conservatory Garden & 1st Floor`,
         activeGame: null,
         nearbyPrompt: null,
+        nearbyInteractLabel: null,
         pointerLocked: false,
         teleportGame: null,
         teleportProgress: 0,
+        relicsCollected: collectedRelics.size,
+        totalRelics: layout.relics.length,
+        goldenAura: collectedRelics.size >= layout.relics.length,
+        collectedRelicIds: [...collectedRelics],
+        discoveryBanner: null,
         parkour: {
           inParkour: false,
           runActive: false,
@@ -789,11 +949,12 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         frameId = window.setTimeout(poll, 5);
       };
 
-      const tick = () => {
+      const tick = (timestamp?: number) => {
         if (disposed) return;
 
-        const dt = Math.min(clock.getDelta(), 0.06);
-        const elapsed = clock.elapsedTime;
+        timer.update(timestamp);
+        const dt = Math.min(timer.getDelta(), 0.06);
+        const elapsed = timer.getElapsed();
         const nowMs = performance.now();
 
         if (sim.teleportCooldown > 0) {
@@ -857,7 +1018,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           sim.feetPos.x += sim.velocity.x * dt;
           sim.feetPos.z += sim.velocity.z * dt;
 
-          resolvePlayerCollisions(sim.feetPos, layout.walls, allPillars);
+          resolvePlayerCollisions(sim.feetPos, layout.walls, allPillars, openDoors);
         }
 
         // 3. Minecraft Jump Buffer, Auto-Hop (hold Space/Jump), Tight Coyote & Sprint-Jump Burst
@@ -1009,9 +1170,31 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           parkourRun.airJumps = 0;
         }
 
-        // 5. Zone & Teleporter Detection
-        const zone = detectPlayerZone(sim.feetPos, layout);
-        const currentRoomId = zone.activeRoom?.game.id ?? null;
+        // 5. Relic Proximity Pickup, Zone & Teleporter Detection
+        if (sim.feetPos.y >= 4.2) {
+          for (const relic of layout.relics) {
+            if (collectedRelics.has(relic.id)) continue;
+            if (Math.hypot(sim.feetPos.x - relic.x, sim.feetPos.z - relic.z) < 1.38) {
+              collectedRelics.add(relic.id);
+              upperRoomsCtx.setCollectedRelics(collectedRelics);
+              saveRelicState(activatedSwitches, collectedRelics);
+              if (collectedRelics.size >= layout.relics.length) {
+                audio.playAuraUnlock();
+                discoveryBanner = `All ${layout.relics.length} Relics Found · Golden Aura Unlocked!`;
+                discoveryUntilMs = nowMs + 5000;
+              } else {
+                audio.playRelicPickup();
+                discoveryBanner = `Found ${relic.name} (${collectedRelics.size}/${layout.relics.length})`;
+                discoveryUntilMs = nowMs + 3400;
+              }
+            }
+          }
+        }
+
+        const zone = detectPlayerZone(sim.feetPos, layout, activatedSwitches);
+        nearbySwitchSpec = zone.nearSwitch;
+
+        const currentRoomId = zone.activeRoom?.game.id ?? zone.activeUpperRoom?.id ?? null;
         if (currentRoomId !== lastRoomId) {
           if (currentRoomId !== null) {
             audio.playRoomChime();
@@ -1087,12 +1270,32 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           sim.feetPos.x,
           sim.feetPos.z
         );
+        upperRoomsCtx.update(elapsed, dt, sim.feetPos);
         fpVoxels.update(
           camera,
           sim.teleportProgress,
           sim.teleportGame?.accentColor ?? '#22D3EE',
           elapsed
         );
+
+        const hasGoldenAura = collectedRelics.size >= layout.relics.length;
+        auraSparkMesh.visible = hasGoldenAura && !prefersReducedMotion;
+        if (auraSparkMesh.visible) {
+          for (let i = 0; i < auraSparkCount; i++) {
+            const ang = elapsed * 0.85 + (i / auraSparkCount) * Math.PI * 2;
+            const r = 1.15 + Math.sin(elapsed * 1.4 + i) * 0.22;
+            auraDummy.position.set(
+              camera.position.x + Math.cos(ang) * r,
+              camera.position.y + 0.12 + Math.sin(elapsed * 2.1 + i * 0.8) * 0.34,
+              camera.position.z + Math.sin(ang) * r
+            );
+            auraDummy.rotation.set(elapsed + i, elapsed * 1.3, i);
+            auraDummy.scale.setScalar(0.75 + Math.sin(elapsed * 3.0 + i) * 0.25);
+            auraDummy.updateMatrix();
+            auraSparkMesh.setMatrixAt(i, auraDummy.matrix);
+          }
+          auraSparkMesh.instanceMatrix.needsUpdate = true;
+        }
 
         if (nowMs - lastPlayerSync >= 66) {
           lastPlayerSync = nowMs;
@@ -1102,7 +1305,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
             sim.feetPos.z,
             sim.yaw,
             horizSpeed,
-            sim.grounded
+            sim.grounded,
+            hasGoldenAura
           );
         }
 
@@ -1125,6 +1329,10 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           avatar.targetYaw = player.yaw;
           avatar.speed = player.speed;
           avatar.grounded = player.grounded;
+          avatar.auraGroup.visible = Boolean(player.aura);
+          if (avatar.auraGroup.visible) {
+            avatar.auraGroup.rotation.y = elapsed * 1.45 + avatar.phaseOffset;
+          }
           avatar.group.visible = remotePlayersVisibleRef.current;
 
           avatar.group.position.lerp(avatar.target, interpolation);
@@ -1195,24 +1403,51 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           parkourRun.pickupBanner && nowMs < parkourRun.pickupUntilMs
             ? parkourRun.pickupBanner
             : null;
+        const activeDiscoveryBanner =
+          discoveryBanner && nowMs < discoveryUntilMs ? discoveryBanner : null;
 
         const nextTitle = parkourRun.inCourse
           ? 'Skyline Gauntlet'
           : zone.activeRoom
           ? zone.activeRoom.game.title
+          : zone.inSecretPassage === 'sanctum'
+          ? 'Treasury Inner Sanctum'
+          : zone.inSecretPassage === 'west'
+          ? 'West Whispering Passage'
+          : zone.inSecretPassage === 'east'
+          ? 'East Astral Passage'
+          : zone.activeUpperRoom
+          ? zone.activeUpperRoom.title
           : zone.onUpperGallery
-          ? 'Lobby Atrium · Upper Gallery'
+          ? 'Lobby Atrium · 1st Floor'
+          : zone.nearFountainGarden
+          ? 'Lobby Atrium · Conservatory Garden'
           : 'Lobby Atrium';
         const nextSubtitle = parkourRun.inCourse
           ? `Hard Jump & Run · Stage ${parkourRun.currentStage}/${parkourCtx.totalStages}`
           : zone.activeRoom
           ? `${zone.activeRoom.game.wingCode} · ${zone.activeRoom.game.subtitle}`
+          : zone.inSecretPassage === 'sanctum'
+          ? 'Hidden Vault Strongroom · Crown Sanctuary'
+          : zone.inSecretPassage === 'west'
+          ? 'Secret Corridor · Library to Art Gallery'
+          : zone.inSecretPassage === 'east'
+          ? 'Secret Corridor · Observatory to Treasury Vault'
+          : zone.activeUpperRoom
+          ? zone.activeUpperRoom.subtitle
           : zone.onUpperGallery
-          ? 'Corinthian Colonnade · Justice Terrace Overlook'
-          : `${games.length} Arcade Portals · Grand Staircase & Gauntlet`;
+          ? '4 Chambers: Library, Art Gallery, Observatory & Vault'
+          : zone.nearFountainGarden
+          ? 'Three-Tier Marble Fountain & Parterre Beds'
+          : `${games.length} Arcade Portals · Conservatory Garden & 1st Floor`;
+
+        const nearbyInteractLabel =
+          !sim.teleportGame && zone.nearSwitch ? zone.nearSwitch.label : null;
 
         const nextPrompt = sim.teleportGame
           ? null
+          : nearbyInteractLabel
+          ? `Press E to ${nearbyInteractLabel}`
           : zone.nearTeleporter
           ? `Step onto the center pad to launch ${zone.nearTeleporter.game.title}`
           : zone.nearParkourArch && !parkourRun.inCourse
@@ -1227,8 +1462,11 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         const changedDiscrete =
           lastHud.currentZoneTitle !== nextTitle ||
           lastHud.nearbyPrompt !== nextPrompt ||
+          lastHud.nearbyInteractLabel !== nearbyInteractLabel ||
           lastHud.pointerLocked !== input.isPointerLocked ||
           lastHud.teleportGame?.id !== sim.teleportGame?.id ||
+          lastHud.relicsCollected !== collectedRelics.size ||
+          lastHud.discoveryBanner !== activeDiscoveryBanner ||
           lastHud.parkour.inParkour !== parkourRun.inCourse ||
           lastHud.parkour.runActive !== parkourRun.active ||
           lastHud.parkour.runFinished !== parkourRun.finished ||
@@ -1247,9 +1485,15 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           lastHud.currentZoneSubtitle = nextSubtitle;
           lastHud.activeGame = zone.activeRoom?.game ?? null;
           lastHud.nearbyPrompt = nextPrompt;
+          lastHud.nearbyInteractLabel = nearbyInteractLabel;
           lastHud.pointerLocked = input.isPointerLocked;
           lastHud.teleportGame = sim.teleportGame;
           lastHud.teleportProgress = sim.teleportProgress;
+          lastHud.relicsCollected = collectedRelics.size;
+          lastHud.totalRelics = layout.relics.length;
+          lastHud.goldenAura = hasGoldenAura;
+          lastHud.collectedRelicIds = [...collectedRelics];
+          lastHud.discoveryBanner = activeDiscoveryBanner;
           lastHud.parkour = {
             inParkour: parkourRun.inCourse,
             runActive: parkourRun.active,
@@ -1296,6 +1540,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
         input.dispose();
+        timer.dispose();
         audio.dispose();
         fpVoxels.dispose();
         textures.dispose();

@@ -120,10 +120,13 @@ function buildRoomShell(
   ceilingMat: THREE.Material,
   trimColorHex: string
 ) {
-  // Floor (offset +0.02 on Y to prevent Z-fighting with Lobby Atrium floor)
+  // Floor (offset +0.025 on Y + polygonOffset to prevent Z-fighting with Lobby Atrium floor)
+  floorMat.polygonOffset = true;
+  floorMat.polygonOffsetFactor = -1;
+  floorMat.polygonOffsetUnits = -1;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
   floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0.02, -depth / 2);
+  floor.position.set(0, 0.025, -depth / 2);
   floor.receiveShadow = true;
   roomGroup.add(floor);
 
@@ -203,7 +206,7 @@ function decorateBiolabRoom(
 ) {
   const w = placement.roomWidth;
   const d = placement.roomDepth;
-  const h = 5.6;
+  const h = 4.68;
 
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.biolabFloor,
@@ -413,7 +416,7 @@ function decorateMarioRoom(
 ) {
   const w = placement.roomWidth;
   const d = placement.roomDepth;
-  const h = 5.8;
+  const h = 4.68;
 
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.marioFloor,
@@ -561,21 +564,21 @@ function decorateMarioRoom(
   castleGroup.add(archDoor);
 
   const flagpole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.06, 0.08, 4.4, 8),
+    new THREE.CylinderGeometry(0.06, 0.08, 3.7, 8),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.5 })
   );
-  flagpole.position.set(-2.3, 2.2, 0.2);
+  flagpole.position.set(-2.3, 1.85, 0.2);
   castleGroup.add(flagpole);
 
   const finial = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), coinMat);
-  finial.position.set(-2.3, 4.45, 0.2);
+  finial.position.set(-2.3, 3.75, 0.2);
   castleGroup.add(finial);
 
   const flag = new THREE.Mesh(
     new THREE.BoxGeometry(0.95, 0.55, 0.05),
     new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.6 })
   );
-  flag.position.set(-1.82, 3.9, 0.2);
+  flag.position.set(-1.82, 3.3, 0.2);
   castleGroup.add(flag);
 
   roomGroup.add(castleGroup);
@@ -603,7 +606,7 @@ function decorateSpaceshipRoom(
 ) {
   const w = placement.roomWidth;
   const d = placement.roomDepth;
-  const h = 5.6;
+  const h = 4.68;
 
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.spaceshipFloor,
@@ -879,7 +882,7 @@ function decorateStickmanRoom(
 ) {
   const w = placement.roomWidth;
   const d = placement.roomDepth;
-  const h = 5.8;
+  const h = 4.68;
 
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.stickmanFloor,
@@ -1003,7 +1006,7 @@ function decorateStickmanRoom(
   propColliders.push({ x: gx, z: gz, radius: 1.35 });
 
   const goalPole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.055, 0.065, 3.2, 10),
+    new THREE.CylinderGeometry(0.055, 0.065, 2.75, 10),
     new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
       emissive: 0xcbd5e1,
@@ -1011,7 +1014,7 @@ function decorateStickmanRoom(
       roughness: 0.25,
     })
   );
-  goalPole.position.set(1.25, 0.95 + 1.6, -d + 1.45);
+  goalPole.position.set(1.25, 0.95 + 1.375, -d + 1.45);
   roomGroup.add(goalPole);
 
   const goalTop = new THREE.Mesh(
@@ -1022,11 +1025,11 @@ function decorateStickmanRoom(
       emissiveIntensity: 1.2,
     })
   );
-  goalTop.position.set(1.25, 0.95 + 3.25, -d + 1.45);
+  goalTop.position.set(1.25, 0.95 + 2.8, -d + 1.45);
   roomGroup.add(goalTop);
 
   const flagPivot = new THREE.Group();
-  flagPivot.position.set(1.25, 0.95 + 2.85, -d + 1.45);
+  flagPivot.position.set(1.25, 0.95 + 2.4, -d + 1.45);
   const flagMesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.56, 0.05), mintGlowMat);
   flagMesh.position.set(-0.48, 0, 0);
   flagPivot.add(flagMesh);
@@ -1055,7 +1058,7 @@ function decorateArcadeFallbackRoom(
 ) {
   const w = placement.roomWidth;
   const d = placement.roomDepth;
-  const h = 5.6;
+  const h = 4.68;
 
   const floorMat = new THREE.MeshStandardMaterial({
     color: 0x111827,

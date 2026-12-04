@@ -4,6 +4,8 @@ import type {
   CircleCollider,
   ParkourPlacement,
   RoomPlacement,
+  SecretSwitchSpec,
+  UpperRoomPlacement,
   WallSegment,
   WorldLayout,
 } from '../world/layout';
@@ -17,11 +19,13 @@ const STAIR_STEP_TOLERANCE = 0.58;
 
 /**
  * Resolves level-aware sliding circle-vs-capsule-wall and circle-vs-pillar collisions in XZ.
+ * Toggleable secret doors (`w.doorId`) are skipped when present in `openDoors`.
  */
 export function resolvePlayerCollisions(
   position: THREE.Vector3,
   walls: WallSegment[],
-  pillars: CircleCollider[]
+  pillars: CircleCollider[],
+  openDoors?: ReadonlySet<string>
 ) {
   const playerFootY = position.y;
   const playerHeadY = position.y + 1.65;
@@ -30,6 +34,7 @@ export function resolvePlayerCollisions(
     // 1. Capsule wall segments
     for (let i = 0; i < walls.length; i++) {
       const w = walls[i];
+      if (w.doorId && openDoors?.has(w.doorId)) continue;
       if (w.minY !== undefined && playerHeadY < w.minY) continue;
       if (w.maxY !== undefined && playerFootY > w.maxY) continue;
 
@@ -116,14 +121,12 @@ function sampleWalkableSurfaceHeight(
   }
 
   if (s.kind === 'ramp_z') {
-    // Rises from yStart at maxZ (z = 0) up to yEnd at minZ (z = -7.2)
     const span = Math.max(0.01, s.maxZ - s.minZ);
     const t = Math.max(0, Math.min(1, (s.maxZ - z) / span));
     return s.yStart + (s.yEnd - s.yStart) * t;
   }
 
   if (s.kind === 'ramp_x') {
-    // Rises outward away from center (center is whichever edge is closer to x = 0)
     const span = Math.max(0.01, s.maxX - s.minX);
     const risesTowardMinX = Math.abs(s.minX) > Math.abs(s.maxX);
     const t = risesTowardMinX
@@ -149,7 +152,7 @@ export interface VerticalPhysicsResult {
 
 /**
  * Resolves Minecraft-tuned 3D vertical gravity (-31.5 m/s^2), walkable Lobby Atrium
- * staircases & upper gallery balconies, parkour platforms, bounce/ice pads, and abyss resets.
+ * staircases & upper gallery balconies/rooms, parkour platforms, bounce/ice pads, and abyss resets.
  */
 export function resolveVerticalPhysics(
   feetPos: THREE.Vector3,
@@ -166,15 +169,12 @@ export function resolveVerticalPhysics(
   let nextVy = velocityY + GRAVITY * dt;
   let nextFeetY = feetPos.y + nextVy * dt;
 
-  // Project player into parkour-local coordinates:
-  // lx = along right, lz = negative outward into chasm (0 at archway, -58 at summit)
   const relX = feetPos.x - parkour.doorX;
   const relZ = feetPos.z - parkour.doorZ;
   const alongForward = relX * parkour.forwardX + relZ * parkour.forwardZ;
   let lx = relX * parkour.rightX + relZ * parkour.rightZ;
   let lz = -alongForward;
 
-  // Anything outside the South Atrium wall (z > +15.65) is strictly the Skyline Gauntlet chasm
   const inParkourCourse = alongForward > 0.15;
   const pastStartGate = alongForward > 3.9 && Math.abs(lx) < 12.5 && alongForward < 63;
 
@@ -186,13 +186,11 @@ export function resolveVerticalPhysics(
   let reachedGoal = false;
 
   if (!inParkourCourse) {
-    // Check elevated walkable surfaces (curved stair foot, grand stairs, split flights, upper galleries)
-    let bestAtriumY = 0; // Main mosaic floor & game room floors sit at y = 0
+    let bestAtriumY = 0;
 
     for (let i = 0; i < walkableSurfaces.length; i++) {
       const h = sampleWalkableSurfaceHeight(walkableSurfaces[i], feetPos.x, feetPos.z);
       if (h === null) continue;
-      // Catch player only if they are above or within step-up tolerance of this surface
       if (prevFeetY >= h - STAIR_STEP_TOLERANCE && nextFeetY <= h + 0.14 && nextVy <= 3.5) {
         if (h > bestAtriumY) {
           bestAtriumY = h;
@@ -217,7 +215,6 @@ export function resolveVerticalPhysics(
       grounded = true;
     }
   } else {
-    // 1. 3D Obstacle AABB checks (Neo Wall pillars & Headhitter overhang ceilings)
     for (let i = 0; i < obstacles.length; i++) {
       const obs = obstacles[i];
       const hitX = Math.abs(lx - obs.lx) < obs.halfW + PARKOUR_OBSTACLE_RADIUS;
@@ -250,7 +247,6 @@ export function resolveVerticalPhysics(
       }
     }
 
-    // 2. Check all parkour platforms
     let bestTopY = -Infinity;
     let bestPlatform: ParkourPlatformBox | null = null;
 
@@ -321,48 +317,93 @@ export interface ZoneProximity {
   nearbyDoor: RoomPlacement | null;
   nearTeleporter: RoomPlacement | null;
   onTeleporter: RoomPlacement | null;
+  activeUpperRoom: UpperRoomPlacement | null;
+  inSecretPassage: 'west' | 'east' | 'sanctum' | null;
+  nearSwitch: SecretSwitchSpec | null;
   nearParkourArch: boolean;
+  nearFountainGarden: boolean;
   onUpperGallery: boolean;
 }
 
 export function detectPlayerZone(
   position: THREE.Vector3,
-  layout: WorldLayout
+  layout: WorldLayout,
+  activatedSwitches?: ReadonlySet<string>
 ): ZoneProximity {
   let activeRoom: RoomPlacement | null = null;
   let nearbyDoor: RoomPlacement | null = null;
   let nearTeleporter: RoomPlacement | null = null;
   let onTeleporter: RoomPlacement | null = null;
+  let activeUpperRoom: UpperRoomPlacement | null = null;
+  let inSecretPassage: 'west' | 'east' | 'sanctum' | null = null;
+  let nearSwitch: SecretSwitchSpec | null = null;
 
   let bestDoorDist = 4.6;
 
-  for (const room of layout.rooms) {
-    const relX = position.x - room.doorX;
-    const relZ = position.z - room.doorZ;
-    const alongForward = relX * room.forwardX + relZ * room.forwardZ;
-    const alongRight = relX * room.rightX + relZ * room.rightZ;
+  if (position.y < 3.6) {
+    for (const room of layout.rooms) {
+      const relX = position.x - room.doorX;
+      const relZ = position.z - room.doorZ;
+      const alongForward = relX * room.forwardX + relZ * room.forwardZ;
+      const alongRight = relX * room.rightX + relZ * room.rightZ;
 
-    if (
-      position.y < 3.0 &&
-      alongForward > 0.2 &&
-      alongForward < room.roomDepth + 0.5 &&
-      Math.abs(alongRight) < room.roomWidth / 2 + 0.5
-    ) {
-      activeRoom = room;
+      if (
+        position.y < 3.0 &&
+        alongForward > 0.2 &&
+        alongForward < room.roomDepth + 0.5 &&
+        Math.abs(alongRight) < room.roomWidth / 2 + 0.5
+      ) {
+        activeRoom = room;
+      }
+
+      const doorDist = Math.hypot(relX, relZ);
+      if (position.y < 2.8 && doorDist < bestDoorDist && alongForward < 0.8) {
+        bestDoorDist = doorDist;
+        nearbyDoor = room;
+      }
+
+      const teleDist = Math.hypot(position.x - room.teleporterX, position.z - room.teleporterZ);
+      if (position.y < 2.5 && teleDist < 1.85) {
+        onTeleporter = room;
+        nearTeleporter = room;
+      } else if (position.y < 2.5 && teleDist < 4.2) {
+        nearTeleporter = room;
+      }
+    }
+  } else if (position.y >= 4.4) {
+    // Detect which 1st-floor room or secret passage the explorer is inside
+    for (const uRoom of layout.upperRooms) {
+      const relX = position.x - uRoom.doorX;
+      const relZ = position.z - uRoom.doorZ;
+      const alongForward = relX * uRoom.forwardX + relZ * uRoom.forwardZ;
+      const alongRight = relX * uRoom.rightX + relZ * uRoom.rightZ;
+
+      if (
+        alongForward > 0.2 &&
+        alongForward < uRoom.roomDepth + 0.2 &&
+        Math.abs(alongRight) < uRoom.roomWidth / 2 + 0.15
+      ) {
+        activeUpperRoom = uRoom;
+      }
     }
 
-    const doorDist = Math.hypot(relX, relZ);
-    if (position.y < 2.8 && doorDist < bestDoorDist && alongForward < 0.8) {
-      bestDoorDist = doorDist;
-      nearbyDoor = room;
+    if (position.x <= -20.1 && position.x >= -23.7 && Math.abs(position.z) <= 0.95) {
+      inSecretPassage = 'west';
+    } else if (position.x >= 20.1 && position.x <= 23.7 && Math.abs(position.z) <= 0.95) {
+      inSecretPassage = 'east';
+    } else if (position.x >= 28.0 && position.z >= 3.8 && position.z <= 8.6) {
+      inSecretPassage = 'sanctum';
     }
 
-    const teleDist = Math.hypot(position.x - room.teleporterX, position.z - room.teleporterZ);
-    if (position.y < 2.5 && teleDist < 1.85) {
-      onTeleporter = room;
-      nearTeleporter = room;
-    } else if (position.y < 2.5 && teleDist < 4.2) {
-      nearTeleporter = room;
+    // Closest unactivated secret switch within reach (2.75m)
+    let bestSwitchDist = 2.75;
+    for (const sw of layout.secretSwitches) {
+      if (activatedSwitches?.has(sw.id)) continue;
+      const dist = Math.hypot(position.x - sw.x, position.z - sw.z);
+      if (dist < bestSwitchDist) {
+        bestSwitchDist = dist;
+        nearSwitch = sw;
+      }
     }
   }
 
@@ -372,6 +413,12 @@ export function detectPlayerZone(
   const nearParkourArch =
     position.y < 2.8 && Math.hypot(pRelX, pRelZ) < 4.5 && pForward < 0.8;
 
+  const fountainDist = Math.hypot(
+    position.x - layout.fountainCenter.x,
+    position.z - layout.fountainCenter.y
+  );
+  const nearFountainGarden = position.y < 2.8 && fountainDist < 6.4;
+
   const onUpperGallery = position.y >= 4.4;
 
   return {
@@ -379,7 +426,11 @@ export function detectPlayerZone(
     nearbyDoor,
     nearTeleporter,
     onTeleporter,
+    activeUpperRoom,
+    inSecretPassage,
+    nearSwitch,
     nearParkourArch,
+    nearFountainGarden,
     onUpperGallery,
   };
 }

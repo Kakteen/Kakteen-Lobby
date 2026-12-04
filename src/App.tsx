@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Compass,
@@ -9,8 +10,10 @@ import {
   Flag,
   Gamepad2,
   HelpCircle,
+  KeyRound,
   RefreshCw,
   RotateCcw,
+  Sparkles,
   Trophy,
   Users,
   Volume2,
@@ -35,17 +38,34 @@ import {
 } from './engine/multiplayer';
 import { formatTimeMs } from './world/textures';
 
+const RELIC_CHECKLIST = [
+  { id: 'relic_lexicon', name: 'Gilded Lexicon', room: 'Grand Library' },
+  { id: 'relic_quill', name: 'Emerald Quill', room: 'Grand Library' },
+  { id: 'relic_blueprint', name: 'Atrium Medallion', room: 'West Passage' },
+  { id: 'relic_palette', name: 'Royal Brush', room: 'Art Gallery' },
+  { id: 'relic_astrolabe', name: 'Star Astrolabe', room: 'Observatory' },
+  { id: 'relic_comet', name: 'Astral Prism', room: 'East Passage' },
+  { id: 'relic_chalice', name: 'Sovereign Goblet', room: 'Treasury Vault' },
+  { id: 'relic_crown', name: 'Crown of Sol', room: 'Inner Sanctum' },
+] as const;
+
 export default function App() {
   const viewportRef = useRef<PortalViewportHandle | null>(null);
 
   const [hud, setHud] = useState<PortalHudSnapshot>({
     currentZoneTitle: 'Lobby Atrium',
-    currentZoneSubtitle: `${GAMES.length} Arcade Portals · Grand Staircase & Upper Gallery`,
+    currentZoneSubtitle: `${GAMES.length} Arcade Portals · Conservatory Garden & 1st Floor`,
     activeGame: null,
     nearbyPrompt: null,
+    nearbyInteractLabel: null,
     pointerLocked: false,
     teleportGame: null,
     teleportProgress: 0,
+    relicsCollected: 0,
+    totalRelics: 8,
+    goldenAura: false,
+    collectedRelicIds: [],
+    discoveryBanner: null,
     parkour: {
       inParkour: false,
       runActive: false,
@@ -80,7 +100,7 @@ export default function App() {
   const [lobbyStatus, setLobbyStatus] = useState<LobbyStatus>({
     state: 'connecting',
     playerCount: 1,
-    brokerLabel: 'EMQX WSS Relay',
+    brokerLabel: 'Atrium WebSocket Server',
   });
   const [remotePlayers, setRemotePlayers] = useState<PlayerSnapshot[]>([]);
   const [localColorHex, setLocalColorHex] = useState('#22d3ee');
@@ -220,13 +240,13 @@ export default function App() {
         games={GAMES}
         onHudChange={setHud}
         onTeleportComplete={handleTeleportComplete}
-        onPlayerPositionChange={(x, y, z, yaw, speed, grounded) =>
-          lobbyRef.current?.updateLocalState(x, y, z, yaw, speed, grounded)
+        onPlayerPositionChange={(x, y, z, yaw, speed, grounded, aura) =>
+          lobbyRef.current?.updateLocalState(x, y, z, yaw, speed, grounded, aura)
         }
       />
 
-      {/* Top-Left Minimal Zone & Highscore Badge */}
-      <header className="pointer-events-none fixed top-4 left-4 z-20 flex max-w-[85vw] flex-col gap-1 rounded-xl border border-white/12 bg-[#0B101D]/84 px-4 py-2.5 shadow-lg">
+      {/* Top-Left Minimal Zone, Gauntlet & Relic Counter */}
+      <header className="pointer-events-none fixed top-4 left-4 z-20 flex max-w-[88vw] flex-col gap-1 rounded-xl border border-white/12 bg-[#0B101D]/84 px-4 py-2.5 shadow-lg">
         <div className="flex items-center gap-2.5">
           <span
             className="h-2.5 w-2.5 shrink-0 rounded-sm"
@@ -244,13 +264,23 @@ export default function App() {
           <span className="truncate">{hud.currentZoneSubtitle}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums text-amber-300">
-            Gauntlet Highscore: {hud.parkour.highscore} pts
+            Relics {hud.relicsCollected}/{hud.totalRelics}
+          </span>
+          {hud.goldenAura && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-medium text-yellow-300">Golden Aura</span>
+            </>
+          )}
+          <span aria-hidden="true">·</span>
+          <span className="font-mono tabular-nums text-slate-300">
+            Gauntlet {hud.parkour.highscore} pts
           </span>
           {!touchMode && !hud.pointerLocked && enteredOnce && (
             <>
               <span aria-hidden="true">·</span>
               <span className="hidden text-slate-400 sm:inline">
-                Space to jump · Click to lock cursor
+                Space jump · E interact · Click to lock cursor
               </span>
             </>
           )}
@@ -477,18 +507,24 @@ export default function App() {
           </div>
 
           <p className="mt-4 border-t border-white/10 pt-3 text-[11px] leading-relaxed text-slate-400">
-            Shared public lobby synced via static {lobbyStatus.brokerLabel}. Only your display name
-            and Lobby Atrium coordinates are shared.
+            Shared public lobby synced via {lobbyStatus.brokerLabel}. Only your display name and
+            Lobby Atrium coordinates are shared.
           </p>
         </section>
       )}
 
-      {/* New Highscore or Power-Up Banner Toast */}
-      {(hud.parkour.newRecordBanner || hud.parkour.powerUpBanner) && (
+      {/* New Highscore, Power-Up, or Secret Relic Banner Toast */}
+      {(hud.discoveryBanner || hud.parkour.newRecordBanner || hud.parkour.powerUpBanner) && (
         <div className="pointer-events-none fixed inset-x-0 top-20 z-20 flex justify-center px-4">
           <div className="inline-flex items-center gap-2 rounded-xl border border-amber-400/45 bg-[#0B101D]/92 px-4 py-2 text-sm font-semibold text-amber-200 shadow-xl">
-            <Trophy className="h-4 w-4 text-amber-400" />
-            <span>{hud.parkour.newRecordBanner ?? hud.parkour.powerUpBanner}</span>
+            {hud.discoveryBanner ? (
+              <Sparkles className="h-4 w-4 text-yellow-300" />
+            ) : (
+              <Trophy className="h-4 w-4 text-amber-400" />
+            )}
+            <span>
+              {hud.discoveryBanner ?? hud.parkour.newRecordBanner ?? hud.parkour.powerUpBanner}
+            </span>
           </div>
         </div>
       )}
@@ -502,29 +538,43 @@ export default function App() {
       )}
 
       {/* Discreet First-Visit Click-to-Explore Prompt */}
-      {!enteredOnce && !hud.pointerLocked && !hud.parkour.newRecordBanner && (
-        <div className="pointer-events-none fixed inset-x-0 top-20 z-20 flex justify-center px-4">
-          <button
-            type="button"
-            onClick={handleStartExploring}
-            className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2.5 rounded-xl border border-amber-400/35 bg-[#0B101D]/88 px-5 py-2.5 text-sm font-medium text-white shadow-xl transition-colors hover:border-amber-400/70 hover:bg-[#131B2E] focus-visible:outline-2 focus-visible:outline-amber-400"
-          >
-            <Gamepad2 className="h-4 w-4 text-amber-400" />
-            <span>
-              {touchMode
-                ? 'Use touch controls to explore and jump'
-                : 'Click here or the Lobby Atrium to walk (WASD), jump (Space), and explore'}
-            </span>
-          </button>
-        </div>
-      )}
+      {!enteredOnce &&
+        !hud.pointerLocked &&
+        !hud.discoveryBanner &&
+        !hud.parkour.newRecordBanner && (
+          <div className="pointer-events-none fixed inset-x-0 top-20 z-20 flex justify-center px-4">
+            <button
+              type="button"
+              onClick={handleStartExploring}
+              className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2.5 rounded-xl border border-amber-400/35 bg-[#0B101D]/88 px-5 py-2.5 text-sm font-medium text-white shadow-xl transition-colors hover:border-amber-400/70 hover:bg-[#131B2E] focus-visible:outline-2 focus-visible:outline-amber-400"
+            >
+              <Gamepad2 className="h-4 w-4 text-amber-400" />
+              <span>
+                {touchMode
+                  ? 'Use touch controls to explore the Atrium, Garden & 1st Floor'
+                  : 'Click here or the Lobby Atrium to walk (WASD), jump (Space), and explore'}
+              </span>
+            </button>
+          </div>
+        )}
 
-      {/* Contextual Proximity Prompt */}
+      {/* Contextual Proximity Prompt + Touch Interact Button */}
       {hud.nearbyPrompt && (
         <div className="pointer-events-none fixed inset-x-0 bottom-24 z-20 flex justify-center px-4">
-          <div className="rounded-lg border border-white/15 bg-[#0B101D]/88 px-4 py-2 text-sm font-medium text-slate-100 shadow-lg">
-            {hud.nearbyPrompt}
-          </div>
+          {touchMode && hud.nearbyInteractLabel ? (
+            <button
+              type="button"
+              onClick={() => viewportRef.current?.triggerInteract()}
+              className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-amber-400/50 bg-[#0B101D]/92 px-4 py-2 text-sm font-semibold text-amber-200 shadow-lg hover:bg-[#162038]"
+            >
+              <KeyRound className="h-4 w-4 text-amber-400" />
+              <span>Tap to {hud.nearbyInteractLabel}</span>
+            </button>
+          ) : (
+            <div className="rounded-lg border border-white/15 bg-[#0B101D]/88 px-4 py-2 text-sm font-medium text-slate-100 shadow-lg">
+              {hud.nearbyPrompt}
+            </div>
+          )}
         </div>
       )}
 
@@ -538,15 +588,15 @@ export default function App() {
         />
       )}
 
-      {/* Controls Reference Popover */}
+      {/* Controls Reference & Relic Tracker Modal */}
       {showHelp && (
-        <div className="fixed bottom-24 left-1/2 z-20 w-[min(480px,92vw)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#0B101D]/92 p-5 shadow-2xl">
+        <div className="fixed bottom-24 left-1/2 z-20 max-h-[72dvh] w-[min(520px,92vw)] -translate-x-1/2 overflow-y-auto rounded-xl border border-white/15 bg-[#0B101D]/94 p-5 shadow-2xl">
           <div className="flex items-center justify-between">
             <h2
               className="text-base font-semibold text-white"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              Portal Controls & Room Directory
+              Portal Controls, Directory & 1st-Floor Relics
             </h2>
             <button
               type="button"
@@ -561,14 +611,51 @@ export default function App() {
             <div className="rounded-lg border border-white/10 bg-white/5 p-3">
               <div className="font-semibold text-white">Desktop</div>
               <p className="mt-1 leading-relaxed text-slate-300">
-                WASD / Arrows walk · Space jump · Shift sprint · R restarts Gauntlet · H toggles dock
+                WASD walk · Space jump · Shift sprint · E trigger secret switch · R restart Gauntlet
               </p>
             </div>
             <div className="rounded-lg border border-white/10 bg-white/5 p-3">
               <div className="font-semibold text-white">Mobile / Touch</div>
               <p className="mt-1 leading-relaxed text-slate-300">
-                Left thumbstick walk · Right screen look · Jump button to leap · Step on pads to teleport
+                Left thumbstick walk · Right screen look · Jump button · Tap Interact prompt near switches
               </p>
+            </div>
+          </div>
+
+          <div className="mt-3 border-t border-white/10 pt-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-amber-300">
+                1st-Floor Relic Hunt ({hud.relicsCollected}/{hud.totalRelics})
+              </span>
+              <button
+                type="button"
+                onClick={() => viewportRef.current?.resetRelicHunt()}
+                className="rounded-md border border-white/12 bg-white/5 px-2 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-white/12 hover:text-white"
+              >
+                Reset Hunt
+              </button>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs">
+              {RELIC_CHECKLIST.map((item) => {
+                const found = hud.collectedRelicIds.includes(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 ${
+                      found
+                        ? 'border-amber-400/40 bg-amber-500/12 text-amber-100'
+                        : 'border-white/8 bg-white/[0.03] text-slate-400'
+                    }`}
+                  >
+                    <span className="truncate font-medium">{item.name}</span>
+                    {found ? (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                    ) : (
+                      <span className="shrink-0 text-[10px] text-slate-500">{item.room}</span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 

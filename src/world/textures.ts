@@ -24,8 +24,20 @@ export interface TextureLibrary {
   spaceshipWall: THREE.CanvasTexture;
   stickmanFloor: THREE.CanvasTexture;
   stickmanBackdrop: THREE.CanvasTexture;
+  gardenTurf: THREE.CanvasTexture;
+  libraryWood: THREE.CanvasTexture;
+  libraryBooks: THREE.CanvasTexture;
+  galleryDamask: THREE.CanvasTexture;
+  observatoryDome: THREE.CanvasTexture;
+  vaultFloor: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   createMarqueeTexture: (game: GameEntry) => THREE.CanvasTexture;
+  createUpperRoomSignTexture: (
+    title: string,
+    subtitle: string,
+    accentColor: string
+  ) => THREE.CanvasTexture;
+  createGalleryPaintingTexture: (variant: number) => THREE.CanvasTexture;
   createParkourMarqueeTexture: () => THREE.CanvasTexture;
   createParkourLeaderboardTexture: () => DynamicSignTexture;
   dispose: () => void;
@@ -689,6 +701,273 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return { texture: tex, update };
   };
 
+  // 22. Conservatory Garden Moss & Turf
+  const gardenTurf = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#2B5335';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 650; i++) {
+      const gx = (i * 73) % 256;
+      const gy = (i * 137) % 256;
+      ctx.fillStyle = i % 3 === 0 ? '#3A6B44' : i % 3 === 1 ? '#23442B' : '#4A7C52';
+      ctx.fillRect(gx, gy, 3, 5);
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 2));
+  })();
+
+  // 23. Library Walnut Wood Paneling
+  const libraryWood = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#3B2318';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 32; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(22, 10, 4, 0.34)' : 'rgba(98, 60, 38, 0.22)';
+      ctx.fillRect(0, i * 8, 256, 4);
+    }
+    ctx.strokeStyle = '#24140D';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 236, 236);
+    return track(finalizeTexture(canvas, maxAnisotropy, 2, 2));
+  })();
+
+  // 24. Library Gilt-Spined Bookshelves
+  const libraryBooks = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#1E110B';
+    ctx.fillRect(0, 0, 512, 512);
+    const palette = ['#7F1D1D', '#1E3A5F', '#14532D', '#78350F', '#4C1D95', '#831843', '#365314'];
+    const rows = 5;
+    const rowH = 512 / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rowH;
+      let bx = 10;
+      let idx = r * 17;
+      while (bx < 496) {
+        const bw = 12 + ((idx * 13) % 14);
+        const bh = rowH - 22 - ((idx * 7) % 16);
+        const color = palette[(idx * 5 + r) % palette.length];
+        ctx.fillStyle = color;
+        ctx.fillRect(bx, y + rowH - 12 - bh, bw - 1, bh);
+        ctx.fillStyle = '#D4AF37';
+        ctx.fillRect(bx + 2, y + rowH - 12 - bh + 8, bw - 5, 2);
+        ctx.fillRect(bx + 2, y + rowH - 24, bw - 5, 2);
+        bx += bw;
+        idx++;
+      }
+      ctx.fillStyle = '#4A2B1B';
+      ctx.fillRect(0, y + rowH - 12, 512, 12);
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 2, 1));
+  })();
+
+  // 25. Art Gallery Burgundy Damask Wall
+  const galleryDamask = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#4D1B24';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = 'rgba(218, 175, 108, 0.14)';
+    ctx.lineWidth = 3;
+    for (let x = 32; x < 256; x += 64) {
+      for (let y = 32; y < 256; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, y - 22);
+        ctx.lineTo(x + 16, y);
+        ctx.lineTo(x, y + 22);
+        ctx.lineTo(x - 16, y);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 4, 2));
+  })();
+
+  // 26. Celestial Observatory Star-Dome & Golden Meridian Grid
+  const observatoryDome = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    const grad = ctx.createRadialGradient(256, 256, 30, 256, 256, 340);
+    grad.addColorStop(0, '#16254A');
+    grad.addColorStop(1, '#091126');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.strokeStyle = 'rgba(212, 175, 85, 0.25)';
+    ctx.lineWidth = 2;
+    for (const r of [75, 145, 215]) {
+      ctx.beginPath();
+      ctx.arc(256, 256, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let a = 0; a < 12; a++) {
+      const ang = (a / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(256, 256);
+      ctx.lineTo(256 + Math.cos(ang) * 250, 256 + Math.sin(ang) * 250);
+      ctx.stroke();
+    }
+    for (let s = 0; s < 160; s++) {
+      const sx = (s * 97 + 31) % 512;
+      const sy = (s * 173 + 53) % 512;
+      ctx.fillStyle = s % 7 === 0 ? '#FDE68A' : 'rgba(226, 232, 240, 0.85)';
+      ctx.fillRect(sx, sy, s % 9 === 0 ? 4 : 2, s % 9 === 0 ? 4 : 2);
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 1, 1));
+  })();
+
+  // 27. Treasury Vault Emerald-Slate Marble Inlay Floor
+  const vaultFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#151B24';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let x = 0; x < 512; x += 128) {
+      for (let y = 0; y < 512; y += 128) {
+        ctx.fillStyle = ((x + y) / 128) % 2 === 0 ? '#1C2632' : '#122923';
+        ctx.fillRect(x + 4, y + 4, 120, 120);
+        ctx.strokeStyle = 'rgba(212, 175, 55, 0.45)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x + 12, y + 12, 104, 104);
+      }
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 4));
+  })();
+
+  // 28. Classical Upper-Room Brass Doorway Plaque
+  const createUpperRoomSignTexture = (
+    title: string,
+    subtitle: string,
+    accentColor: string
+  ): THREE.CanvasTexture => {
+    const [canvas, ctx] = makeCanvas(1024, 280);
+    ctx.fillStyle = '#181410';
+    ctx.fillRect(0, 0, 1024, 280);
+    ctx.strokeStyle = '#C99E48';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, 1004, 260);
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(24, 24, 976, 232);
+
+    ctx.fillStyle = '#F5E6C8';
+    ctx.font = '700 72px "Outfit", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 512, 114, 920);
+
+    ctx.fillStyle = accentColor;
+    ctx.font = '500 32px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(subtitle, 512, 198, 900);
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  };
+
+  // 29. Curated Canvas Artworks for the 1st-Floor Art Gallery
+  const createGalleryPaintingTexture = (variant: number): THREE.CanvasTexture => {
+    const [canvas, ctx] = makeCanvas(512, 384);
+    const v = variant % 5;
+
+    if (v === 0) {
+      // Hinged Secret Blueprint of the Lobby Atrium (contains subtle passage diagram clue!)
+      ctx.fillStyle = '#0F223D';
+      ctx.fillRect(0, 0, 512, 384);
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.25)';
+      ctx.lineWidth = 2;
+      for (let x = 0; x <= 512; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 384);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= 384; y += 32) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(512, y);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#93C5FD';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(64, 52, 384, 112);
+      ctx.strokeRect(64, 220, 384, 112);
+      ctx.strokeStyle = '#FDE047';
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(210, 164, 92, 56);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#FDE047';
+      ctx.font = '600 22px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('ATRIUM WEST PASSAGE · SECRET PLAN', 256, 36);
+    } else if (v === 1) {
+      // Aegean Parthenon Sunset Landscape
+      const g = ctx.createLinearGradient(0, 0, 0, 384);
+      g.addColorStop(0, '#F59E0B');
+      g.addColorStop(0.55, '#F472B6');
+      g.addColorStop(1, '#1E3A8A');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 384);
+      ctx.fillStyle = '#FDE68A';
+      ctx.beginPath();
+      ctx.arc(360, 145, 48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(90, 210, 210, 22);
+      for (let c = 0; c < 6; c++) ctx.fillRect(102 + c * 35, 130, 14, 80);
+      ctx.beginPath();
+      ctx.moveTo(80, 130);
+      ctx.lineTo(310, 130);
+      ctx.lineTo(195, 92);
+      ctx.closePath();
+      ctx.fill();
+    } else if (v === 2) {
+      // Neon Biolab Study
+      ctx.fillStyle = '#071422';
+      ctx.fillRect(0, 0, 512, 384);
+      ctx.strokeStyle = '#22D3EE';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(256, 192, 110, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#4ADE80';
+      ctx.beginPath();
+      ctx.arc(256, 192, 64, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (v === 3) {
+      // Orbital Horizon
+      const g = ctx.createLinearGradient(0, 0, 512, 384);
+      g.addColorStop(0, '#0F172A');
+      g.addColorStop(1, '#312E81');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 384);
+      ctx.fillStyle = '#F97316';
+      ctx.beginPath();
+      ctx.arc(256, 192, 82, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.arc(276, 180, 74, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Conservatory Fountain Study
+      const g = ctx.createLinearGradient(0, 0, 0, 384);
+      g.addColorStop(0, '#BAE6FD');
+      g.addColorStop(1, '#166534');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 384);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(156, 240, 200, 44);
+      ctx.fillRect(236, 150, 40, 90);
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(256, 128, 34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  };
+
   return {
     atriumMosaic,
     atriumRusticated,
@@ -707,8 +986,16 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     spaceshipWall,
     stickmanFloor,
     stickmanBackdrop,
+    gardenTurf,
+    libraryWood,
+    libraryBooks,
+    galleryDamask,
+    observatoryDome,
+    vaultFloor,
     contactShadow,
     createMarqueeTexture,
+    createUpperRoomSignTexture,
+    createGalleryPaintingTexture,
     createParkourMarqueeTexture,
     createParkourLeaderboardTexture,
     dispose: () => {

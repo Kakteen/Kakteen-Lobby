@@ -186,6 +186,74 @@ export class PortalAudioEngine {
     });
   }
 
+  public playSecretDoor() {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const low = this.ctx.createOscillator();
+    const lowGain = this.ctx.createGain();
+    low.type = 'triangle';
+    low.frequency.setValueAtTime(92, now);
+    low.frequency.exponentialRampToValueAtTime(54, now + 0.42);
+    lowGain.gain.setValueAtTime(0.08, now);
+    lowGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    low.connect(lowGain);
+    lowGain.connect(this.ctx.destination);
+    low.start(now);
+    low.stop(now + 0.46);
+
+    [392, 493.88, 587.33].forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + 0.08 + idx * 0.055);
+      gain.gain.setValueAtTime(0.001, now + 0.08 + idx * 0.055);
+      gain.gain.linearRampToValueAtTime(0.045, now + 0.1 + idx * 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42 + idx * 0.055);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + 0.08 + idx * 0.055);
+      osc.stop(now + 0.44 + idx * 0.055);
+    });
+  }
+
+  public playRelicPickup() {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.045);
+      gain.gain.setValueAtTime(0.05, now + idx * 0.045);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.24);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + idx * 0.045);
+      osc.stop(now + idx * 0.045 + 0.25);
+    });
+  }
+
+  public playAuraUnlock() {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 987.77, 1318.51].forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.075);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.075);
+      gain.gain.linearRampToValueAtTime(0.068, now + idx * 0.075 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.075 + 0.65);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + idx * 0.075);
+      osc.stop(now + idx * 0.075 + 0.68);
+    });
+  }
+
   public dispose() {
     if (this.ctx) {
       void this.ctx.close();
