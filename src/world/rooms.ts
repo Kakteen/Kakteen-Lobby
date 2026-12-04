@@ -12,7 +12,13 @@ export interface ActiveRoomHandle {
 export interface RoomsUpdateContext {
   rooms: ActiveRoomHandle[];
   propColliders: CircleCollider[];
-  update: (elapsed: number, activeTeleportGameId: string | null, teleportProgress: number) => void;
+  update: (
+    elapsed: number,
+    activeTeleportGameId: string | null,
+    teleportProgress: number,
+    playerX: number,
+    playerZ: number
+  ) => void;
 }
 
 export interface FirstPersonVoxelSwarm {
@@ -191,7 +197,7 @@ function decorateBiolabRoom(
   roomGroup: THREE.Group,
   placement: RoomPlacement,
   textures: TextureLibrary,
-  isSoftwareGl: boolean,
+  skipTransmission: boolean,
   propColliders: CircleCollider[],
   animators: Array<(elapsed: number) => void>
 ) {
@@ -248,9 +254,9 @@ function decorateBiolabRoom(
     color: 0xa5f3fc,
     roughness: 0.08,
     metalness: 0.05,
-    transmission: isSoftwareGl ? 0 : 0.88,
+    transmission: skipTransmission ? 0 : 0.88,
     transparent: true,
-    opacity: isSoftwareGl ? 0.32 : 1.0,
+    opacity: skipTransmission ? 0.32 : 1.0,
     ior: 1.48,
     thickness: 0.4,
     depthWrite: false,
@@ -339,12 +345,6 @@ function decorateBiolabRoom(
 
     const [wx, wz] = toWorld(vx, vz);
     propColliders.push({ x: wx, z: wz, radius: 0.9 });
-
-    if (idx % 2 === 0) {
-      const vatLight = new THREE.PointLight(hue, 2.2, 8, 1.8);
-      vatLight.position.set(vx, 1.8, vz);
-      roomGroup.add(vatLight);
-    }
   });
 
   // Back-wall Holographic DNA Double Helix Console
@@ -433,11 +433,6 @@ function decorateMarioRoom(
   });
 
   buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#FACC15');
-
-  // Sunny warm overhead directional/point fill inside Mario Hall
-  const sunLight = new THREE.PointLight(0xfffbeb, 4.2, 18, 1.5);
-  sunLight.position.set(0, h - 0.8, -d / 2);
-  roomGroup.add(sunLight);
 
   const toWorld = (lx: number, lz: number): [number, number] => [
     placement.doorX + placement.rightX * lx - placement.forwardX * lz,
@@ -756,14 +751,6 @@ function decorateSpaceshipRoom(
     propColliders.push({ x: wx, z: wz, radius: 0.9 });
   });
 
-  const shipLight = new THREE.PointLight(0x818cf8, 2.8, 14, 1.8);
-  shipLight.position.set(0, 4.4, -d + 2.5);
-  roomGroup.add(shipLight);
-
-  const alertLight = new THREE.PointLight(0xf97316, 1.8, 12, 1.8);
-  alertLight.position.set(0, 4.4, -3.2);
-  roomGroup.add(alertLight);
-
   animators.push((elapsed) => {
     spaceShaderMat.uniforms.uTime.value = elapsed;
     consoleOrbs.forEach((orb, i) => {
@@ -804,11 +791,15 @@ export function buildThemedRooms(
   scene: THREE.Scene,
   layout: WorldLayout,
   textures: TextureLibrary,
-  isSoftwareGl: boolean
+  skipTransmission: boolean
 ): RoomsUpdateContext {
   const rooms: ActiveRoomHandle[] = [];
   const propColliders: CircleCollider[] = [];
-  const animators: Array<(elapsed: number) => void> = [];
+  const roomAnimators: Array<{
+    tx: number;
+    tz: number;
+    animate: (elapsed: number) => void;
+  }> = [];
 
   for (const placement of layout.rooms) {
     const roomGroup = new THREE.Group();
@@ -816,12 +807,13 @@ export function buildThemedRooms(
     roomGroup.position.set(placement.doorX, 0, placement.doorZ);
     roomGroup.rotation.y = -placement.angle;
 
+    const anims: Array<(elapsed: number) => void> = [];
     if (placement.game.theme === 'biolab') {
-      decorateBiolabRoom(roomGroup, placement, textures, isSoftwareGl, propColliders, animators);
+      decorateBiolabRoom(roomGroup, placement, textures, skipTransmission, propColliders, anims);
     } else if (placement.game.theme === 'mario') {
-      decorateMarioRoom(roomGroup, placement, textures, propColliders, animators);
+      decorateMarioRoom(roomGroup, placement, textures, propColliders, anims);
     } else if (placement.game.theme === 'spaceship') {
-      decorateSpaceshipRoom(roomGroup, placement, textures, propColliders, animators);
+      decorateSpaceshipRoom(roomGroup, placement, textures, propColliders, anims);
     } else {
       decorateArcadeFallbackRoom(roomGroup, placement);
     }
@@ -837,19 +829,62 @@ export function buildThemedRooms(
 
     scene.add(roomGroup);
     rooms.push({ placement, teleporter });
+    roomAnimators.push({
+      tx: placement.teleporterX,
+      tz: placement.teleporterZ,
+      animate: (elapsed) => {
+        for (const fn of anims) fn(elapsed);
+      },
+    });
   }
+
+  // Single dynamic room light that illuminates whichever room the player visits (cuts ~7 PointLights!)
+  const dynamicRoomLight = new THREE.PointLight(0xffffff, 0, 20, 1.5);
+  scene.add(dynamicRoomLight);
 
   return {
     rooms,
     propColliders,
-    update: (elapsed: number, activeTeleportGameId: string | null, teleportProgress: number) => {
-      for (const anim of animators) {
-        anim(elapsed);
+    update: (
+      elapsed: number,
+      activeTeleportGameId: string | null,
+      teleportProgress: number,
+      playerX: number,
+      playerZ: number
+    ) => {
+      let nearestIdx = -1;
+      let nearestDistSq = 25 * 25;
+
+      for (let i = 0; i < rooms.length; i++) {
+        const room = rooms[i];
+        const dx = playerX - room.placement.teleporterX;
+        const dz = playerZ - room.placement.teleporterZ;
+        const distSq = dx * dx + dz * dz;
+
+        if (distSq < nearestDistSq) {
+          nearestDistSq = distSq;
+          nearestIdx = i;
+        }
+
+        // Only update teleporter voxel swarms & room props when near enough to see inside
+        if (distSq < 26 * 26 || activeTeleportGameId === room.placement.game.id) {
+          roomAnimators[i].animate(elapsed);
+          const charge =
+            activeTeleportGameId === room.placement.game.id ? teleportProgress : 0;
+          room.teleporter.update(elapsed, charge);
+        }
       }
-      for (const room of rooms) {
-        const charge =
-          activeTeleportGameId === room.placement.game.id ? teleportProgress : 0;
-        room.teleporter.update(elapsed, charge);
+
+      if (nearestIdx >= 0) {
+        const active = rooms[nearestIdx].placement;
+        const themeColor =
+          active.game.theme === 'mario' ? '#FFFBEB' : active.game.accentColor;
+        dynamicRoomLight.color.set(themeColor);
+        dynamicRoomLight.position.set(active.teleporterX, 4.2, active.teleporterZ);
+        dynamicRoomLight.intensity =
+          active.game.theme === 'mario' ? 4.4 : 3.2 + teleportProgress * 2.5;
+      } else {
+        dynamicRoomLight.intensity = 0;
       }
     },
   };

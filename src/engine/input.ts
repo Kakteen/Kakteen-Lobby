@@ -18,6 +18,8 @@ export class FirstPersonInputController {
   public pitchDelta = 0;
   public isPointerLocked = false;
   public jumpBufferTimer = 0;
+  public jumpHeld = false;
+  private touchJumpHeld = false;
   private restartRequested = false;
 
   private isDragging = false;
@@ -40,6 +42,14 @@ export class FirstPersonInputController {
 
   public triggerJump() {
     this.jumpBufferTimer = 0.14;
+  }
+
+  public setTouchJump(pressed: boolean) {
+    this.touchJumpHeld = pressed;
+    this.jumpHeld = pressed || this.keys.has('Space');
+    if (pressed) {
+      this.jumpBufferTimer = 0.14;
+    }
   }
 
   public consumeRestartRequested(): boolean {
@@ -88,6 +98,7 @@ export class FirstPersonInputController {
 
     this.keys.add(e.code);
     if (e.code === 'Space') {
+      this.jumpHeld = true;
       if (!e.repeat) {
         this.jumpBufferTimer = 0.14;
       }
@@ -102,10 +113,15 @@ export class FirstPersonInputController {
 
   private handleKeyUp = (e: KeyboardEvent) => {
     this.keys.delete(e.code);
+    if (e.code === 'Space') {
+      this.jumpHeld = this.touchJumpHeld;
+    }
   };
 
   private handleBlur = () => {
     this.keys.clear();
+    this.jumpHeld = false;
+    this.touchJumpHeld = false;
     this.isDragging = false;
   };
 
@@ -177,7 +193,10 @@ export class FirstPersonInputController {
       right /= mag;
     }
 
-    const sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    // Auto-sprint on mobile when pushing virtual joystick far forward (>72%)
+    const touchSprint = this.touch.moveY > 0.72;
+    const sprint =
+      this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || touchSprint;
     return { forward, right, sprint };
   }
 

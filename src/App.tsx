@@ -60,7 +60,11 @@ export default function App() {
 
   const [touchMode, setTouchMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    return (
+      Boolean(window.matchMedia?.('(pointer: coarse)').matches) ||
+      'ontouchstart' in window ||
+      navigator.maxTouchPoints > 0
+    );
   });
   const [muted, setMuted] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -221,7 +225,7 @@ export default function App() {
     : hud.activeGame?.accentColor ?? '#F59E0B';
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#0B101D] text-slate-100">
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#0B101D] text-slate-100 select-none">
       {/* Isolated Full-Viewport 3D Scene */}
       <PortalViewport
         ref={viewportRef}
@@ -570,7 +574,7 @@ export default function App() {
         <TouchControls
           onMove={(x, y) => viewportRef.current?.setTouchMove(x, y)}
           onLook={(dx, dy) => viewportRef.current?.addTouchLook(dx, dy)}
-          onJump={() => viewportRef.current?.triggerTouchJump()}
+          onJumpChange={(pressed) => viewportRef.current?.setTouchJump(pressed)}
         />
       )}
 
@@ -671,7 +675,7 @@ export default function App() {
           )}
         </button>
 
-        <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-[#0B101D]/88 px-2.5 py-2 shadow-2xl">
+        <div className="flex max-w-[94vw] flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-white/12 bg-[#0B101D]/88 px-2.5 py-2 shadow-2xl">
           <button
             type="button"
             onClick={handleCourtyardReset}

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import type { CircleCollider, ParkourPlacement, RoomPlacement, WallSegment, WorldLayout } from '../world/layout';
-import type { ParkourPlatformBox } from '../world/parkour';
+import type { ParkourObstacleBox, ParkourPlatformBox, ParkourSurface } from '../world/parkour';
 
 const PLAYER_RADIUS = 0.55;
-const FOOT_CONTACT_RADIUS = 0.36;
+const PARKOUR_OBSTACLE_RADIUS = 0.3;
+const PLAYER_HEIGHT = 1.82;
+const FOOT_CONTACT_RADIUS = 0.28;
 
 /**
  * Resolves sliding circle-vs-capsule-wall and circle-vs-pillar collisions in XZ.
@@ -69,6 +71,9 @@ export function resolvePlayerCollisions(
 
 export interface VerticalPhysicsResult {
   grounded: boolean;
+  surface: ParkourSurface;
+  bounced: boolean;
+  headBonked: boolean;
   landedStage: number | null;
   reachedGoal: boolean;
   fellInAbyss: boolean;
@@ -77,9 +82,9 @@ export interface VerticalPhysicsResult {
 }
 
 /**
- * Resolves 3D vertical gravity, platform landings, moving platform carry,
- * and chasm fall detection across both the Courtyard/Rooms (y = 0) and the
- * Parkour Gauntlet wing.
+ * Resolves Minecraft-tuned 3D vertical gravity (-31.5 m/s^2), platform landings,
+ * slime bounce pads, packed ice surface friction state, neo-wall & headhitter obstacle collisions,
+ * moving platform carry, and chasm fall detection.
  */
 export function resolveVerticalPhysics(
   feetPos: THREE.Vector3,
@@ -88,24 +93,28 @@ export function resolveVerticalPhysics(
   dt: number,
   parkour: ParkourPlacement,
   platforms: ParkourPlatformBox[],
+  obstacles: ParkourObstacleBox[],
   gravityScale = 1
 ): { nextFeetY: number; nextVy: number; result: VerticalPhysicsResult } {
-  const GRAVITY = -22.0 * gravityScale;
+  const GRAVITY = -31.5 * gravityScale;
   let nextVy = velocityY + GRAVITY * dt;
   let nextFeetY = feetPos.y + nextVy * dt;
 
   // Project player into parkour-local coordinates:
-  // lx = along right, lz = negative outward into chasm (0 at archway, -48 at summit)
+  // lx = along right, lz = negative outward into chasm (0 at archway, -58 at summit)
   const relX = feetPos.x - parkour.doorX;
   const relZ = feetPos.z - parkour.doorZ;
   const alongForward = relX * parkour.forwardX + relZ * parkour.forwardZ;
-  const lx = relX * parkour.rightX + relZ * parkour.rightZ;
-  const lz = -alongForward;
+  let lx = relX * parkour.rightX + relZ * parkour.rightZ;
+  let lz = -alongForward;
 
-  const inParkourCourse = alongForward > 0.15 && Math.abs(lx) < 12.5 && alongForward < 59;
-  const pastStartGate = alongForward > 3.9 && Math.abs(lx) < 12.5 && alongForward < 59;
+  const inParkourCourse = alongForward > 0.15 && Math.abs(lx) < 12.5 && alongForward < 63;
+  const pastStartGate = alongForward > 3.9 && Math.abs(lx) < 12.5 && alongForward < 63;
 
   let grounded = false;
+  let surface: ParkourSurface = 'normal';
+  let bounced = false;
+  let headBonked = false;
   let landedStage: number | null = null;
   let reachedGoal = false;
 
@@ -117,7 +126,42 @@ export function resolveVerticalPhysics(
       grounded = true;
     }
   } else {
-    // Check all parkour platforms (descending or standing)
+    // 1. 3D Obstacle AABB checks (Neo Wall pillars & Headhitter overhang ceilings)
+    for (let i = 0; i < obstacles.length; i++) {
+      const obs = obstacles[i];
+      const hitX = Math.abs(lx - obs.lx) < obs.halfW + PARKOUR_OBSTACLE_RADIUS;
+      const hitZ = Math.abs(lz - obs.lz) < obs.halfD + PARKOUR_OBSTACLE_RADIUS;
+      if (!hitX || !hitZ) continue;
+
+      // Headhitter ceiling bonk if rising from underneath
+      const prevHeadY = prevFeetY + PLAYER_HEIGHT;
+      const nextHeadY = nextFeetY + PLAYER_HEIGHT;
+      if (nextVy > 0 && prevHeadY <= obs.bottomY + 0.18 && nextHeadY >= obs.bottomY) {
+        nextFeetY = obs.bottomY - PLAYER_HEIGHT;
+        nextVy = -0.8;
+        headBonked = true;
+        continue;
+      }
+
+      // Horizontal pushout if player body overlaps obstacle vertically
+      if (nextFeetY + PLAYER_HEIGHT > obs.bottomY + 0.05 && nextFeetY < obs.topY - 0.05) {
+        const penX = obs.halfW + PARKOUR_OBSTACLE_RADIUS - Math.abs(lx - obs.lx);
+        const penZ = obs.halfD + PARKOUR_OBSTACLE_RADIUS - Math.abs(lz - obs.lz);
+        let pushLx = 0;
+        let pushLz = 0;
+        if (penX < penZ) {
+          pushLx = lx >= obs.lx ? penX : -penX;
+        } else {
+          pushLz = lz >= obs.lz ? penZ : -penZ;
+        }
+        lx += pushLx;
+        lz += pushLz;
+        feetPos.x += pushLx * parkour.rightX - pushLz * parkour.forwardX;
+        feetPos.z += pushLx * parkour.rightZ - pushLz * parkour.forwardZ;
+      }
+    }
+
+    // 2. Check all parkour platforms (descending or standing)
     let bestTopY = -Infinity;
     let bestPlatform: ParkourPlatformBox | null = null;
 
@@ -127,9 +171,8 @@ export function resolveVerticalPhysics(
         Math.abs(lx - p.lx) <= p.halfW + FOOT_CONTACT_RADIUS &&
         Math.abs(lz - p.lz) <= p.halfD + FOOT_CONTACT_RADIUS
       ) {
-        // Allow landing if feet were above (with small step tolerance) and are now at/below topY
         const prevTop = p.topY - p.deltaY;
-        if (prevFeetY >= prevTop - 0.34 && nextFeetY <= p.topY + 0.09 && nextVy <= 0.6) {
+        if (prevFeetY >= prevTop - 0.3 && nextFeetY <= p.topY + 0.09 && nextVy <= 0.6) {
           if (p.topY > bestTopY) {
             bestTopY = p.topY;
             bestPlatform = p;
@@ -139,16 +182,25 @@ export function resolveVerticalPhysics(
     }
 
     if (bestPlatform) {
-      nextFeetY = bestPlatform.topY;
-      nextVy = 0;
-      grounded = true;
       landedStage = bestPlatform.stage;
       reachedGoal = bestPlatform.isGoal;
+      surface = bestPlatform.surface;
 
-      // Carry player horizontally with moving shuttle/lift platforms
-      if (bestPlatform.deltaLx !== 0 || bestPlatform.deltaLz !== 0) {
-        feetPos.x += bestPlatform.deltaLx * parkour.rightX - bestPlatform.deltaLz * parkour.forwardX;
-        feetPos.z += bestPlatform.deltaLx * parkour.rightZ - bestPlatform.deltaLz * parkour.forwardZ;
+      if (bestPlatform.surface === 'bounce') {
+        nextFeetY = bestPlatform.topY + 0.03;
+        nextVy = 14.2;
+        grounded = false;
+        bounced = true;
+      } else {
+        nextFeetY = bestPlatform.topY;
+        nextVy = 0;
+        grounded = true;
+
+        // Carry player horizontally with moving shuttle/lift platforms
+        if (bestPlatform.deltaLx !== 0 || bestPlatform.deltaLz !== 0) {
+          feetPos.x += bestPlatform.deltaLx * parkour.rightX - bestPlatform.deltaLz * parkour.forwardX;
+          feetPos.z += bestPlatform.deltaLx * parkour.rightZ - bestPlatform.deltaLz * parkour.forwardZ;
+        }
       }
     }
   }
@@ -160,6 +212,9 @@ export function resolveVerticalPhysics(
     nextVy,
     result: {
       grounded,
+      surface,
+      bounced,
+      headBonked,
       landedStage,
       reachedGoal,
       fellInAbyss,

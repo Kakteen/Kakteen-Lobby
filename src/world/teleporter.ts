@@ -157,10 +157,18 @@ export function createTeleporterPad(
   }
   group.add(voxels);
 
-  // Local pad light
-  const padLight = new THREE.PointLight(accentHex, 2.4, 11, 1.8);
-  padLight.position.y = 1.6;
-  group.add(padLight);
+  // Initialize initial voxel positions once so teleporters look populated even when far
+  for (let i = 0; i < voxelCount; i++) {
+    const s = seeds[i];
+    const rise = (s.phase / (Math.PI * 2)) % 1;
+    const r = s.radius + Math.sin(rise * Math.PI) * 0.25;
+    _dummy.position.set(Math.cos(s.angle) * r, 0.35 + rise * 3.1, Math.sin(s.angle) * r);
+    _dummy.rotation.set(s.angle, 0, rise * Math.PI);
+    _dummy.scale.setScalar(Math.max(0.01, s.scale * Math.sin(rise * Math.PI)));
+    _dummy.updateMatrix();
+    voxels.setMatrixAt(i, _dummy.matrix);
+  }
+  voxels.instanceMatrix.needsUpdate = true;
 
   return {
     group,
@@ -179,7 +187,6 @@ export function createTeleporterPad(
 
       padMat.emissiveIntensity = 1.35 + chargeProgress * 2.8 + Math.sin(elapsed * 3.0) * 0.2;
       beamMat.opacity = 0.14 + chargeProgress * 0.4;
-      padLight.intensity = 2.4 + chargeProgress * 4.5;
 
       for (let i = 0; i < voxelCount; i++) {
         const s = seeds[i];

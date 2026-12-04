@@ -374,6 +374,10 @@ export function buildTwilightCourtyard(
   twilightOrb.position.y = 2.45;
   fountain.add(twilightOrb);
 
+  const courtyardCenterLight = new THREE.PointLight(0xffb454, 4.2, 30, 1.45);
+  courtyardCenterLight.position.y = 3.2;
+  fountain.add(courtyardCenterLight);
+
   courtyardGroup.add(fountain);
 
   // 5. Perimeter Bays (Doorway Portals vs. Stone Garden Alcoves)
@@ -394,7 +398,7 @@ export function buildTwilightCourtyard(
     flatShading: true,
   });
 
-  const lanternLights: THREE.PointLight[] = [];
+  const lanternLights: THREE.PointLight[] = [courtyardCenterLight];
   const leaderboardSign = textures.createParkourLeaderboardTexture();
 
   for (const bay of layout.bays) {
@@ -516,9 +520,9 @@ export function buildTwilightCourtyard(
         bayGroup.add(bracket);
       }
 
-      // Subtle threshold stepping mat leading into the room
+      // Subtle threshold stepping mat leading into the room (clear of courtyard floor y=0)
       const runner = new THREE.Mesh(
-        new THREE.BoxGeometry(2.6, 0.03, 2.8),
+        new THREE.BoxGeometry(2.6, 0.02, 2.6),
         new THREE.MeshStandardMaterial({
           color: accent,
           roughness: 0.65,
@@ -527,7 +531,7 @@ export function buildTwilightCourtyard(
           emissiveIntensity: 0.25,
         })
       );
-      runner.position.set(0, 0.015, 0.9);
+      runner.position.set(0, 0.02, 1.1);
       bayGroup.add(runner);
 
       // Two warm lantern posts flanking the portal approach
@@ -538,12 +542,6 @@ export function buildTwilightCourtyard(
       const lanternR = buildLanternPost(textures);
       lanternR.position.set(halfDoor + 1.1, 0, 1.1);
       bayGroup.add(lanternR);
-
-      // Single PointLight illuminating the doorway & plaque
-      const doorLight = new THREE.PointLight(game.accentColor, 2.8, 12, 1.8);
-      doorLight.position.set(0, 3.6, 1.8);
-      bayGroup.add(doorLight);
-      lanternLights.push(doorLight);
     } else if (bay.isParkour) {
       const accent = new THREE.Color('#FB7185');
       const halfDoor = layout.doorOpeningWidth / 2;
@@ -631,8 +629,9 @@ export function buildTwilightCourtyard(
         bayGroup.add(bracket);
       }
 
+      // Approach runner cleanly in front of launchDeck (z = 0.25..2.35)
       const runner = new THREE.Mesh(
-        new THREE.BoxGeometry(2.6, 0.03, 2.8),
+        new THREE.BoxGeometry(2.6, 0.02, 2.1),
         new THREE.MeshStandardMaterial({
           color: accent,
           roughness: 0.65,
@@ -641,7 +640,7 @@ export function buildTwilightCourtyard(
           emissiveIntensity: 0.25,
         })
       );
-      runner.position.set(0, 0.015, 0.9);
+      runner.position.set(0, 0.02, 1.3);
       bayGroup.add(runner);
 
       // Live 3D Highscore Monument Sign right beside the Parkour Archway
@@ -680,11 +679,6 @@ export function buildTwilightCourtyard(
       const lanternR = buildLanternPost(textures);
       lanternR.position.set(halfDoor + 1.1, 0, 1.1);
       bayGroup.add(lanternR);
-
-      const doorLight = new THREE.PointLight('#FB7185', 2.8, 12, 1.8);
-      doorLight.position.set(0, 3.6, 1.8);
-      bayGroup.add(doorLight);
-      lanternLights.push(doorLight);
     } else {
       // Closed scenic garden bay: ashlar wall + bench + low-poly cypress + warm lantern
       const solidWall = new THREE.Mesh(
@@ -719,11 +713,6 @@ export function buildTwilightCourtyard(
         const lantern = buildLanternPost(textures);
         lantern.position.set(2.05, 0, 1.25);
         bayGroup.add(lantern);
-
-        const warmGlow = new THREE.PointLight(0xffa94d, 3.0, 14, 1.8);
-        warmGlow.position.set(2.05, 3.35, 1.25);
-        bayGroup.add(warmGlow);
-        lanternLights.push(warmGlow);
       }
     }
   }

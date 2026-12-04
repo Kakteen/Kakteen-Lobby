@@ -16,7 +16,7 @@ import {
   type ParkourPlacement,
   type RoomPlacement,
 } from '../world/layout';
-import { buildParkourCourse } from '../world/parkour';
+import { buildParkourCourse, type ParkourSurface } from '../world/parkour';
 import { buildThemedRooms, createFirstPersonVoxelSwarm } from '../world/rooms';
 import { createTextureLibrary } from '../world/textures';
 
@@ -62,6 +62,7 @@ export interface PortalViewportHandle {
   setTouchMove: (x: number, y: number) => void;
   addTouchLook: (dx: number, dy: number) => void;
   triggerTouchJump: () => void;
+  setTouchJump: (pressed: boolean) => void;
 }
 
 interface PortalViewportProps {
@@ -78,10 +79,10 @@ interface StoredParkourRecord {
 }
 
 const STORAGE_KEY = 'twilight_courtyard_parkour_v1';
-const EYE_HEIGHT = 1.72;
+const EYE_HEIGHT = 1.66;
 const BASE_FOV = 72;
 const TELEPORT_DURATION = 2.05;
-const JUMP_VELOCITY = 8.5;
+const JUMP_VELOCITY = 9.0;
 
 const _forwardVec = new THREE.Vector3();
 const _rightVec = new THREE.Vector3();
@@ -313,6 +314,10 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         audioRef.current?.unlock();
         controllerRef.current?.triggerJump();
       },
+      setTouchJump: (pressed: boolean) => {
+        if (pressed) audioRef.current?.unlock();
+        controllerRef.current?.setTouchJump(pressed);
+      },
     }));
 
     useEffect(() => {
@@ -331,15 +336,25 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
       })();
 
+      const isMobileDevice =
+        window.matchMedia?.('(pointer: coarse)').matches ||
+        /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
       const renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
+        antialias: !isSoftwareGl && !isMobileDevice,
+        powerPreference: isMobileDevice ? 'default' : 'high-performance',
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.12;
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.setPixelRatio(
+        isSoftwareGl
+          ? 1
+          : isMobileDevice
+          ? Math.min(window.devicePixelRatio, 1.25)
+          : Math.min(window.devicePixelRatio, 2)
+      );
+      renderer.shadowMap.enabled = !isSoftwareGl && !isMobileDevice;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.setSize(container.clientWidth, container.clientHeight);
       renderer.domElement.style.display = 'block';
@@ -366,7 +381,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       const camera = new THREE.PerspectiveCamera(
         BASE_FOV,
         container.clientWidth / Math.max(1, container.clientHeight),
-        0.1,
+        0.22,
         280
       );
 
@@ -383,7 +398,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
 
       const keyLight = new THREE.DirectionalLight(0xffcfa3, 1.35);
       keyLight.position.set(-18, 28, -22);
-      keyLight.castShadow = !isSoftwareGl;
+      keyLight.castShadow = !isSoftwareGl && !isMobileDevice;
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 90;
@@ -400,9 +415,18 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       scene.add(rimLight);
 
       const layout = buildWorldLayout(games);
-      const textures = createTextureLibrary(renderer.capabilities.getMaxAnisotropy());
+      const maxAniso = Math.min(
+        renderer.capabilities.getMaxAnisotropy(),
+        isMobileDevice ? 2 : 8
+      );
+      const textures = createTextureLibrary(maxAniso);
       const courtyardCtx = buildTwilightCourtyard(scene, layout, textures);
-      const roomsCtx = buildThemedRooms(scene, layout, textures, isSoftwareGl);
+      const roomsCtx = buildThemedRooms(
+        scene,
+        layout,
+        textures,
+        isSoftwareGl || isMobileDevice
+      );
       const parkourCtx = buildParkourCourse(scene, layout.parkour, textures);
       const fpVoxels = createFirstPersonVoxelSwarm(scene);
       const remoteAvatars = new Map<string, RemoteAvatar>();
@@ -465,6 +489,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         yaw: layout.spawnYaw,
         pitch: 0.02,
         grounded: true,
+        groundSurface: 'normal' as ParkourSurface,
         coyoteTimer: 0,
         teleportGame: null as GameEntry | null,
         teleportProgress: 0,
@@ -634,7 +659,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         sim.yaw += look.yaw;
         sim.pitch = THREE.MathUtils.clamp(sim.pitch + look.pitch, -1.28, 1.28);
 
-        // 2. Power-up timers & Horizontal Movement
+        // 2. Power-up timers & Minecraft Horizontal Movement
         if (parkourRun.speedBoostTimer > 0) {
           parkourRun.speedBoostTimer = Math.max(0, parkourRun.speedBoostTimer - dt);
         }
@@ -643,8 +668,9 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         }
 
         const axes = input.getMovementAxes();
-        const boostMult = parkourRun.speedBoostTimer > 0 ? 1.38 : 1.0;
-        const moveSpeed = (axes.sprint ? 8.8 : 7.0) * boostMult;
+        const boostMult = parkourRun.speedBoostTimer > 0 ? 1.32 : 1.0;
+        const iceBonus = sim.grounded && sim.groundSurface === 'ice' ? 1.12 : 1.0;
+        const moveSpeed = (axes.sprint ? 7.4 : 5.0) * boostMult * iceBonus;
 
         _forwardVec.set(-Math.sin(sim.yaw), 0, -Math.cos(sim.yaw));
         _rightVec.set(Math.cos(sim.yaw), 0, -Math.sin(sim.yaw));
@@ -653,12 +679,20 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           .addScaledVector(_forwardVec, axes.forward)
           .addScaledVector(_rightVec, axes.right);
 
-        if (_moveVec.lengthSq() > 1e-4) {
+        const hasMoveInput = _moveVec.lengthSq() > 1e-4;
+        if (hasMoveInput) {
           _moveVec.normalize().multiplyScalar(moveSpeed);
         }
 
         const speedScale = sim.teleportGame ? 0.55 : 1.0;
-        const accelLambda = sim.grounded ? 15 : 8.5;
+        // Slippery momentum on Packed Ice, snappy stop/go on stone, crisp strafe in air
+        const accelLambda = sim.grounded
+          ? sim.groundSurface === 'ice'
+            ? 2.0
+            : 18.0
+          : hasMoveInput
+          ? 6.2
+          : 1.6;
         sim.velocity.x = THREE.MathUtils.damp(sim.velocity.x, _moveVec.x * speedScale, accelLambda, dt);
         sim.velocity.z = THREE.MathUtils.damp(sim.velocity.z, _moveVec.z * speedScale, accelLambda, dt);
 
@@ -667,29 +701,44 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
 
         resolvePlayerCollisions(sim.feetPos, layout.walls, allPillars);
 
-        // 3. Jump Buffer, Coyote Time, Double-Jump Power-up & 3D Platform Physics
+        // 3. Minecraft Jump Buffer, Auto-Hop (hold Space/Jump), Tight Coyote & Sprint-Jump Burst
         if (input.jumpBufferTimer > 0) {
           input.jumpBufferTimer = Math.max(0, input.jumpBufferTimer - dt);
         }
         if (sim.grounded) {
-          sim.coyoteTimer = 0.11;
+          sim.coyoteTimer = 0.07;
         } else {
           sim.coyoteTimer = Math.max(0, sim.coyoteTimer - dt);
         }
 
-        if (input.jumpBufferTimer > 0 && !sim.teleportGame) {
-          if (sim.coyoteTimer > 0) {
-            sim.velocity.y = JUMP_VELOCITY;
-            sim.grounded = false;
-            sim.coyoteTimer = 0;
-            input.jumpBufferTimer = 0;
-            audio.playJump();
-          } else if (parkourRun.airJumps > 0) {
-            sim.velocity.y = JUMP_VELOCITY * 0.96;
-            parkourRun.airJumps -= 1;
-            input.jumpBufferTimer = 0;
-            audio.playPowerUp();
+        const wantsGroundJump =
+          (input.jumpBufferTimer > 0 || (input.jumpHeld && sim.grounded)) &&
+          sim.coyoteTimer > 0 &&
+          !sim.teleportGame;
+
+        if (wantsGroundJump) {
+          sim.velocity.y = JUMP_VELOCITY;
+          sim.grounded = false;
+          sim.coyoteTimer = 0;
+          input.jumpBufferTimer = 0;
+          // Minecraft Sprint-Jump horizontal impulse
+          if (axes.sprint && hasMoveInput) {
+            const sprintJumpSpeed = 8.15 * boostMult;
+            const curHoriz = Math.hypot(sim.velocity.x, sim.velocity.z);
+            if (curHoriz < sprintJumpSpeed) {
+              const dirLen = Math.hypot(_moveVec.x, _moveVec.z);
+              if (dirLen > 1e-4) {
+                sim.velocity.x = (_moveVec.x / dirLen) * sprintJumpSpeed;
+                sim.velocity.z = (_moveVec.z / dirLen) * sprintJumpSpeed;
+              }
+            }
           }
+          audio.playJump();
+        } else if (input.jumpBufferTimer > 0 && !sim.teleportGame && parkourRun.airJumps > 0) {
+          sim.velocity.y = JUMP_VELOCITY * 0.96;
+          parkourRun.airJumps -= 1;
+          input.jumpBufferTimer = 0;
+          audio.playPowerUp();
         }
 
         const gravScale = parkourRun.lowGravTimer > 0 ? 0.62 : 1.0;
@@ -701,11 +750,16 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           dt,
           layout.parkour,
           parkourCtx.platforms,
+          parkourCtx.obstacles,
           gravScale
         );
         sim.feetPos.y = vert.nextFeetY;
         sim.velocity.y = vert.nextVy;
         sim.grounded = vert.result.grounded;
+        sim.groundSurface = vert.result.surface;
+        if (vert.result.bounced) {
+          audio.playPowerUp();
+        }
 
         // 4. Parkour Run, Power-Up Pickups & Competitive Scoring Logic
         parkourRun.inCourse = vert.result.inParkourCourse;
@@ -860,7 +914,13 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
 
         // 7. Scene Animators
         courtyardCtx.update(elapsed);
-        roomsCtx.update(elapsed, sim.teleportGame?.id ?? null, sim.teleportProgress);
+        roomsCtx.update(
+          elapsed,
+          sim.teleportGame?.id ?? null,
+          sim.teleportProgress,
+          sim.feetPos.x,
+          sim.feetPos.z
+        );
         fpVoxels.update(
           camera,
           sim.teleportProgress,
