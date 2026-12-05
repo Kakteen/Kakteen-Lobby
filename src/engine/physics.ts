@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type {
+  AtriumSolidVolume,
   AtriumWalkableSurface,
+  BenchSpec,
   CircleCollider,
   ParkourPlacement,
   RoomPlacement,
@@ -15,22 +17,89 @@ const PLAYER_RADIUS = 0.55;
 const PARKOUR_OBSTACLE_RADIUS = 0.3;
 const PLAYER_HEIGHT = 1.82;
 const FOOT_CONTACT_RADIUS = 0.28;
-const STAIR_STEP_TOLERANCE = 0.58;
+const STAIR_STEP_TOLERANCE = 0.44;
+const ARCH_SPAN_MIN_X = 4.24;
+const ARCH_SPAN_MAX_X = 8.18;
+
+function clamp(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
+}
+
+function sampleSlopeWedgeY(
+  vol: Extract<AtriumSolidVolume, { kind: 'slope_wedge' }>,
+  x: number,
+  z: number
+): { bottomY: number; topY: number } {
+  const coord = vol.axis === 'z' ? z : Math.abs(x);
+  const span = vol.coordEnd - vol.coordStart;
+  const t = Math.abs(span) > 1e-5 ? clamp((coord - vol.coordStart) / span, 0, 1) : 0;
+  const topY = vol.topYStart + (vol.topYEnd - vol.topYStart) * t;
+
+  if (vol.archCrownX !== undefined && vol.archCrownY !== undefined) {
+    const u = clamp((coord - ARCH_SPAN_MIN_X) / (ARCH_SPAN_MAX_X - ARCH_SPAN_MIN_X), 0, 1);
+    const archCtrlY = 2 * (vol.archCrownY - 0.25 * (vol.bottomYStart + vol.bottomYEnd));
+    const oneMinusU = 1 - u;
+    const bottomY =
+      oneMinusU * oneMinusU * vol.bottomYStart +
+      2 * oneMinusU * u * archCtrlY +
+      u * u * vol.bottomYEnd;
+    return { bottomY, topY };
+  }
+
+  const bottomY = vol.bottomYStart + (vol.bottomYEnd - vol.bottomYStart) * t;
+  return { bottomY, topY };
+}
+
+function pushOutAABB(
+  position: THREE.Vector3,
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+  radius: number
+) {
+  const closestX = clamp(position.x, minX, maxX);
+  const closestZ = clamp(position.z, minZ, maxZ);
+  const dx = position.x - closestX;
+  const dz = position.z - closestZ;
+  const distSq = dx * dx + dz * dz;
+
+  if (distSq >= radius * radius) return;
+
+  if (distSq > 1e-8) {
+    const dist = Math.sqrt(distSq);
+    const push = radius - dist;
+    position.x += (dx / dist) * push;
+    position.z += (dz / dist) * push;
+  } else {
+    // Player center inside AABB: push along shallowest exit face
+    const dLeft = position.x - minX;
+    const dRight = maxX - position.x;
+    const dBack = position.z - minZ;
+    const dFront = maxZ - position.z;
+    const minPen = Math.min(dLeft, dRight, dBack, dFront);
+    if (minPen === dLeft) position.x = minX - radius;
+    else if (minPen === dRight) position.x = maxX + radius;
+    else if (minPen === dBack) position.z = minZ - radius;
+    else position.z = maxZ + radius;
+  }
+}
 
 /**
- * Resolves level-aware sliding circle-vs-capsule-wall and circle-vs-pillar collisions in XZ.
+ * Resolves level-aware sliding circle-vs-capsule-wall, pillar, and 3D solid stair/arch volume collisions in XZ.
  * Toggleable secret doors (`w.doorId`) are skipped when present in `openDoors`.
  */
 export function resolvePlayerCollisions(
   position: THREE.Vector3,
   walls: WallSegment[],
   pillars: CircleCollider[],
-  openDoors?: ReadonlySet<string>
+  openDoors?: ReadonlySet<string>,
+  solidVolumes: AtriumSolidVolume[] = []
 ) {
   const playerFootY = position.y;
-  const playerHeadY = position.y + 1.65;
+  const playerHeadY = position.y + 1.74;
 
-  for (let iter = 0; iter < 3; iter++) {
+  for (let iter = 0; iter < 4; iter++) {
     // 1. Capsule wall segments
     for (let i = 0; i < walls.length; i++) {
       const w = walls[i];
@@ -61,7 +130,9 @@ export function resolvePlayerCollisions(
           position.x += (dx / dist) * push;
           position.z += (dz / dist) * push;
         } else {
-          position.x += minDist;
+          const len = Math.sqrt(abLenSq);
+          position.x += (-abz / len) * minDist;
+          position.z += (abx / len) * minDist;
         }
       }
     }
@@ -88,7 +159,139 @@ export function resolvePlayerCollisions(
         }
       }
     }
+
+    // 3. Exact 3D Atrium Solid Stair, Archway, Balustrade & Deck Volumes (Zero Noclip)
+    for (let i = 0; i < solidVolumes.length; i++) {
+      const vol = solidVolumes[i];
+      const stepAllowance = vol.walkableTop ? (vol.stepUpHeight ?? 0.03) : 0.0;
+
+      if (vol.kind === 'box') {
+        if (playerHeadY <= vol.bottomY + 0.04) continue;
+        if (playerFootY >= vol.topY - stepAllowance) continue;
+        pushOutAABB(position, vol.minX, vol.maxX, vol.minZ, vol.maxZ, PLAYER_RADIUS);
+      } else if (vol.kind === 'half_cylinder') {
+        if (playerHeadY <= vol.bottomY + 0.04) continue;
+        if (playerFootY >= vol.topY - stepAllowance) continue;
+        const effRadius = vol.pushRadius ?? PLAYER_RADIUS;
+        if (position.z < vol.minZ - effRadius) continue;
+
+        const dx = position.x - vol.centerX;
+        const dz = position.z - vol.centerZ;
+        const maxR = vol.radius + effRadius;
+
+        if (position.z >= vol.minZ) {
+          const distSq = dx * dx + dz * dz;
+          if (distSq < maxR * maxR) {
+            const dist = Math.sqrt(distSq);
+            if (dist > 1e-5) {
+              const push = maxR - dist;
+              position.x += (dx / dist) * push;
+              position.z += (dz / dist) * push;
+            } else {
+              position.z = vol.centerZ + maxR;
+            }
+          }
+        } else {
+          // Flat back edge z = vol.minZ across [-radius..+radius]
+          const segMinX = vol.centerX - vol.radius;
+          const segMaxX = vol.centerX + vol.radius;
+          const cx = clamp(position.x, segMinX, segMaxX);
+          const ddx = position.x - cx;
+          const ddz = position.z - vol.minZ;
+          const dSq = ddx * ddx + ddz * ddz;
+          if (dSq < effRadius * effRadius && dSq > 1e-8) {
+            const d = Math.sqrt(dSq);
+            const push = effRadius - d;
+            position.x += (ddx / d) * push;
+            position.z += (ddz / d) * push;
+          }
+        }
+      } else {
+        // slope_wedge: evaluate height bounds at the closest point inside XZ footprint
+        const cx = clamp(position.x, vol.minX, vol.maxX);
+        const cz = clamp(position.z, vol.minZ, vol.maxZ);
+        const { bottomY, topY } = sampleSlopeWedgeY(vol, cx, cz);
+        if (playerHeadY <= bottomY + 0.04) continue;
+        if (playerFootY >= topY - stepAllowance) continue;
+        pushOutAABB(position, vol.minX, vol.maxX, vol.minZ, vol.maxZ, PLAYER_RADIUS);
+      }
+    }
   }
+}
+
+/**
+ * Advances horizontal player displacement via swept sub-steps (<= 0.12m each)
+ * so sprinting or jumping diagonally can never tunnel through stairs, rails, or piers.
+ */
+export function movePlayerWithCollisions(
+  position: THREE.Vector3,
+  dx: number,
+  dz: number,
+  walls: WallSegment[],
+  pillars: CircleCollider[],
+  openDoors?: ReadonlySet<string>,
+  solidVolumes: AtriumSolidVolume[] = []
+) {
+  const travel = Math.hypot(dx, dz);
+  const subSteps = Math.max(1, Math.min(8, Math.ceil(travel / 0.12)));
+  const stepX = dx / subSteps;
+  const stepZ = dz / subSteps;
+
+  for (let s = 0; s < subSteps; s++) {
+    position.x += stepX;
+    position.z += stepZ;
+    resolvePlayerCollisions(position, walls, pillars, openDoors, solidVolumes);
+  }
+}
+
+/**
+ * Checks if closing `doorId` would trap the player inside the door threshold;
+ * if so, smoothly nudges the player clear onto the closer side before latching shut.
+ */
+export function nudgePlayerClearOfDoors(
+  position: THREE.Vector3,
+  walls: WallSegment[],
+  closingDoorIds: ReadonlySet<string>
+): boolean {
+  let nudged = false;
+  const playerFootY = position.y;
+  const playerHeadY = position.y + 1.65;
+
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i];
+    if (!w.doorId || !closingDoorIds.has(w.doorId)) continue;
+    if (w.minY !== undefined && playerHeadY < w.minY) continue;
+    if (w.maxY !== undefined && playerFootY > w.maxY) continue;
+
+    const abx = w.bx - w.ax;
+    const abz = w.bz - w.az;
+    const abLenSq = abx * abx + abz * abz;
+    if (abLenSq < 1e-6) continue;
+
+    const apx = position.x - w.ax;
+    const apz = position.z - w.az;
+    const t = Math.max(0, Math.min(1, (apx * abx + apz * abz) / abLenSq));
+    const closestX = w.ax + abx * t;
+    const closestZ = w.az + abz * t;
+    const dx = position.x - closestX;
+    const dz = position.z - closestZ;
+    const dist = Math.hypot(dx, dz);
+    const safeDist = PLAYER_RADIUS + w.radius + 0.14;
+
+    if (dist < safeDist) {
+      if (dist > 1e-4) {
+        const push = safeDist - dist;
+        position.x += (dx / dist) * push;
+        position.z += (dz / dist) * push;
+      } else {
+        const len = Math.sqrt(abLenSq);
+        position.x += (-abz / len) * safeDist;
+        position.z += (abx / len) * safeDist;
+      }
+      nudged = true;
+    }
+  }
+  return nudged;
 }
 
 function sampleWalkableSurfaceHeight(
@@ -96,7 +299,7 @@ function sampleWalkableSurfaceHeight(
   x: number,
   z: number
 ): number | null {
-  const pad = 0.22;
+  const pad = 0.04;
   if (x < s.minX - pad || x > s.maxX + pad || z < s.minZ - pad || z > s.maxZ + pad) {
     return null;
   }
@@ -104,7 +307,7 @@ function sampleWalkableSurfaceHeight(
   if (s.kind === 'flat') {
     if (s.maxRadius !== undefined && s.centerX !== undefined && s.centerZ !== undefined) {
       const r = Math.hypot(x - s.centerX, z - s.centerZ);
-      if (r > s.maxRadius + 0.15) return null;
+      if (r > s.maxRadius + 0.04) return null;
     }
     return s.yStart;
   }
@@ -113,9 +316,9 @@ function sampleWalkableSurfaceHeight(
     const cx = s.centerX ?? 0;
     const cz = s.centerZ ?? 0;
     const r = Math.hypot(x - cx, z - cz);
-    const minR = s.minRadius ?? 2.2;
+    const minR = s.minRadius ?? 2.25;
     const maxR = s.maxRadius ?? 3.45;
-    if (r > maxR + 0.12 || z < s.minZ - 0.1) return null;
+    if (r > maxR + 0.04 || z < s.minZ - 0.04) return null;
     const t = Math.max(0, Math.min(1, (maxR - r) / (maxR - minR)));
     return s.yStart + (s.yEnd - s.yStart) * t;
   }
@@ -138,6 +341,41 @@ function sampleWalkableSurfaceHeight(
   return null;
 }
 
+function getSolidCeilingAt(
+  solidVolumes: AtriumSolidVolume[],
+  x: number,
+  z: number,
+  prevFeetY: number
+): number {
+  let lowestCeiling = Infinity;
+  const r = 0.28;
+
+  for (let i = 0; i < solidVolumes.length; i++) {
+    const vol = solidVolumes[i];
+    if (vol.kind === 'box') {
+      if (x < vol.minX - r || x > vol.maxX + r || z < vol.minZ - r || z > vol.maxZ + r) continue;
+      if (vol.bottomY > prevFeetY + 0.25 && vol.bottomY < lowestCeiling) {
+        lowestCeiling = vol.bottomY;
+      }
+    } else if (vol.kind === 'half_cylinder') {
+      if (z < vol.minZ - r) continue;
+      if (Math.hypot(x - vol.centerX, z - vol.centerZ) > vol.radius + r) continue;
+      if (vol.bottomY > prevFeetY + 0.25 && vol.bottomY < lowestCeiling) {
+        lowestCeiling = vol.bottomY;
+      }
+    } else {
+      if (x < vol.minX - r || x > vol.maxX + r || z < vol.minZ - r || z > vol.maxZ + r) continue;
+      const cx = clamp(x, vol.minX, vol.maxX);
+      const cz = clamp(z, vol.minZ, vol.maxZ);
+      const { bottomY } = sampleSlopeWedgeY(vol, cx, cz);
+      if (bottomY > prevFeetY + 0.25 && bottomY < lowestCeiling) {
+        lowestCeiling = bottomY;
+      }
+    }
+  }
+  return lowestCeiling;
+}
+
 export interface VerticalPhysicsResult {
   grounded: boolean;
   surface: ParkourSurface;
@@ -152,7 +390,8 @@ export interface VerticalPhysicsResult {
 
 /**
  * Resolves Minecraft-tuned 3D vertical gravity (-31.5 m/s^2), walkable Lobby Atrium
- * staircases & upper gallery balconies/rooms, parkour platforms, bounce/ice pads, and abyss resets.
+ * staircases & upper gallery balconies/rooms, 3D soffit/arch ceiling head-bonks,
+ * parkour platforms, bounce/ice pads, and abyss resets.
  */
 export function resolveVerticalPhysics(
   feetPos: THREE.Vector3,
@@ -163,7 +402,8 @@ export function resolveVerticalPhysics(
   walkableSurfaces: AtriumWalkableSurface[],
   platforms: ParkourPlatformBox[],
   obstacles: ParkourObstacleBox[],
-  gravityScale = 1
+  gravityScale = 1,
+  solidVolumes: AtriumSolidVolume[] = []
 ): { nextFeetY: number; nextVy: number; result: VerticalPhysicsResult } {
   const GRAVITY = -31.5 * gravityScale;
   let nextVy = velocityY + GRAVITY * dt;
@@ -175,8 +415,9 @@ export function resolveVerticalPhysics(
   let lx = relX * parkour.rightX + relZ * parkour.rightZ;
   let lz = -alongForward;
 
-  const inParkourCourse = alongForward > 0.15;
-  const pastStartGate = alongForward > 3.9 && Math.abs(lx) < 12.5 && alongForward < 63;
+  // Exclude Wardrobe Wing (x > 4.0) from Parkour Course zone!
+  const inParkourCourse = alongForward > 0.15 && Math.abs(lx) < 12.0;
+  const pastStartGate = alongForward > 3.9 && Math.abs(lx) < 11.5 && alongForward < 63;
 
   let grounded = false;
   let surface: ParkourSurface = 'normal';
@@ -186,23 +427,40 @@ export function resolveVerticalPhysics(
   let reachedGoal = false;
 
   if (!inParkourCourse) {
+    // 1. Check solid soffit/arch/deck ceiling overhead above player's feet
+    const ceilingY = getSolidCeilingAt(solidVolumes, feetPos.x, feetPos.z, prevFeetY);
+    if (Number.isFinite(ceilingY)) {
+      const nextHeadY = nextFeetY + PLAYER_HEIGHT;
+      if (nextHeadY > ceilingY) {
+        nextFeetY = Math.max(0, ceilingY - PLAYER_HEIGHT);
+        if (nextVy > 0) {
+          nextVy = -0.8;
+          headBonked = true;
+        }
+      }
+    }
+
+    // 2. Sample walkable stair/gallery floors tightly (zero upward clipping through ceilings)
     let bestAtriumY = 0;
 
     for (let i = 0; i < walkableSurfaces.length; i++) {
       const h = sampleWalkableSurfaceHeight(walkableSurfaces[i], feetPos.x, feetPos.z);
       if (h === null) continue;
-      if (prevFeetY >= h - STAIR_STEP_TOLERANCE && nextFeetY <= h + 0.14 && nextVy <= 3.5) {
+      if (Number.isFinite(ceilingY) && h + PLAYER_HEIGHT > ceilingY + 0.15 && prevFeetY + 0.5 < h) {
+        continue;
+      }
+      if (prevFeetY >= h - STAIR_STEP_TOLERANCE && nextFeetY <= h + 0.14 && nextVy <= 0.65) {
         if (h > bestAtriumY) {
           bestAtriumY = h;
         }
       }
     }
 
-    if (nextFeetY <= bestAtriumY + 0.04 && (nextVy <= 0.6 || bestAtriumY > prevFeetY)) {
+    if (nextFeetY <= bestAtriumY + 0.04 && (nextVy <= 0.65 || bestAtriumY > prevFeetY)) {
       if (nextFeetY <= bestAtriumY) {
         nextFeetY = bestAtriumY;
         nextVy = Math.max(0, nextVy);
-        if (nextVy <= 0.6) {
+        if (nextVy <= 0.65) {
           nextVy = 0;
           grounded = true;
         }
@@ -215,30 +473,71 @@ export function resolveVerticalPhysics(
       grounded = true;
     }
   } else {
+    // 1. Solid Parkour Obstacle Blocks + Full 3D Side/Underside Volumes of All Platforms
+    const solidVolumes: Array<{
+      lx: number;
+      lz: number;
+      halfW: number;
+      halfD: number;
+      bottomY: number;
+      topY: number;
+      allowStepOnTop: boolean;
+    }> = [];
+
     for (let i = 0; i < obstacles.length; i++) {
       const obs = obstacles[i];
-      const hitX = Math.abs(lx - obs.lx) < obs.halfW + PARKOUR_OBSTACLE_RADIUS;
-      const hitZ = Math.abs(lz - obs.lz) < obs.halfD + PARKOUR_OBSTACLE_RADIUS;
+      solidVolumes.push({
+        lx: obs.lx,
+        lz: obs.lz,
+        halfW: obs.halfW,
+        halfD: obs.halfD,
+        bottomY: obs.bottomY,
+        topY: obs.topY,
+        allowStepOnTop: false,
+      });
+    }
+    for (let i = 0; i < platforms.length; i++) {
+      const p = platforms[i];
+      solidVolumes.push({
+        lx: p.lx,
+        lz: p.lz,
+        halfW: p.halfW,
+        halfD: p.halfD,
+        bottomY: p.topY - p.height,
+        topY: p.topY,
+        allowStepOnTop: true,
+      });
+    }
+
+    for (let i = 0; i < solidVolumes.length; i++) {
+      const box = solidVolumes[i];
+      const hitX = Math.abs(lx - box.lx) < box.halfW + PARKOUR_OBSTACLE_RADIUS;
+      const hitZ = Math.abs(lz - box.lz) < box.halfD + PARKOUR_OBSTACLE_RADIUS;
       if (!hitX || !hitZ) continue;
 
       const prevHeadY = prevFeetY + PLAYER_HEIGHT;
       const nextHeadY = nextFeetY + PLAYER_HEIGHT;
-      if (nextVy > 0 && prevHeadY <= obs.bottomY + 0.18 && nextHeadY >= obs.bottomY) {
-        nextFeetY = obs.bottomY - PLAYER_HEIGHT;
+      if (nextVy > 0 && prevHeadY <= box.bottomY + 0.22 && nextHeadY >= box.bottomY) {
+        nextFeetY = box.bottomY - PLAYER_HEIGHT;
         nextVy = -0.8;
         headBonked = true;
         continue;
       }
 
-      if (nextFeetY + PLAYER_HEIGHT > obs.bottomY + 0.05 && nextFeetY < obs.topY - 0.05) {
-        const penX = obs.halfW + PARKOUR_OBSTACLE_RADIUS - Math.abs(lx - obs.lx);
-        const penZ = obs.halfD + PARKOUR_OBSTACLE_RADIUS - Math.abs(lz - obs.lz);
+      // Skip side push-out when landing onto or already standing cleanly on top of a platform
+      if (box.allowStepOnTop && prevFeetY >= box.topY - 0.3 && nextVy <= 0.6) {
+        continue;
+      }
+
+      if (nextFeetY + PLAYER_HEIGHT > box.bottomY + 0.06 && nextFeetY < box.topY - 0.06) {
+        const penX = box.halfW + PARKOUR_OBSTACLE_RADIUS - Math.abs(lx - box.lx);
+        const penZ = box.halfD + PARKOUR_OBSTACLE_RADIUS - Math.abs(lz - box.lz);
         let pushLx = 0;
         let pushLz = 0;
         if (penX < penZ) {
-          pushLx = lx >= obs.lx ? penX : -penX;
+          pushLx = lx >= box.lx ? penX : -penX;
         } else {
-          pushLz = lz >= obs.lz ? penZ : -penZ;
+          pushLz = lz >= box.lz ? penZ : -penZ;
         }
         lx += pushLx;
         lz += pushLz;
@@ -318,7 +617,10 @@ export interface ZoneProximity {
   nearTeleporter: RoomPlacement | null;
   onTeleporter: RoomPlacement | null;
   activeUpperRoom: UpperRoomPlacement | null;
-  inSecretPassage: 'west' | 'east' | 'sanctum' | null;
+  inSecretPassage: 'west' | 'east' | 'sanctum' | 'stair_secret' | null;
+  inWardrobe: boolean;
+  nearWardrobeMirror: boolean;
+  nearBench: BenchSpec | null;
   nearSwitch: SecretSwitchSpec | null;
   nearParkourArch: boolean;
   nearFountainGarden: boolean;
@@ -327,16 +629,18 @@ export interface ZoneProximity {
 
 export function detectPlayerZone(
   position: THREE.Vector3,
-  layout: WorldLayout,
-  activatedSwitches?: ReadonlySet<string>
+  layout: WorldLayout
 ): ZoneProximity {
   let activeRoom: RoomPlacement | null = null;
   let nearbyDoor: RoomPlacement | null = null;
   let nearTeleporter: RoomPlacement | null = null;
   let onTeleporter: RoomPlacement | null = null;
   let activeUpperRoom: UpperRoomPlacement | null = null;
-  let inSecretPassage: 'west' | 'east' | 'sanctum' | null = null;
+  let inSecretPassage: 'west' | 'east' | 'sanctum' | 'stair_secret' | null = null;
   let nearSwitch: SecretSwitchSpec | null = null;
+  let nearBench: BenchSpec | null = null;
+  let inWardrobe = false;
+  let nearWardrobeMirror = false;
 
   let bestDoorDist = 4.6;
 
@@ -370,8 +674,54 @@ export function detectPlayerZone(
         nearTeleporter = room;
       }
     }
+
+    // Wardrobe room detection (x: +14.2 .. +21.4, z: +11.82 .. +17.82)
+    if (
+      position.y < 3.4 &&
+      position.x >= layout.wardrobe.minX + 0.15 &&
+      position.x <= layout.wardrobe.maxX &&
+      position.z >= layout.wardrobe.minZ &&
+      position.z <= layout.wardrobe.maxZ
+    ) {
+      inWardrobe = true;
+      const distMannequin = Math.hypot(
+        position.x - layout.wardrobe.mannequinX,
+        position.z - layout.wardrobe.mannequinZ
+      );
+      if (distMannequin < 3.2) {
+        nearWardrobeMirror = true;
+      }
+    }
+
+    // Behind-Stairs Secret Study detection (x: -8.0..+4.4, z: -17.6..-12.4 when past -14.2)
+    if (
+      position.y < 3.5 &&
+      position.z <= -14.2 &&
+      position.z >= -17.6 &&
+      position.x >= -8.0 &&
+      position.x <= 4.4
+    ) {
+      inSecretPassage = 'stair_secret';
+    } else if (
+      position.y < 3.5 &&
+      position.z <= -12.45 &&
+      position.z >= -14.2 &&
+      position.x >= -4.4 &&
+      position.x <= 4.4
+    ) {
+      inSecretPassage = 'stair_secret';
+    }
+
+    // Nearby Lobby Fountain Bench
+    let bestBenchDist = 1.95;
+    for (const bench of layout.benches) {
+      const d = Math.hypot(position.x - bench.x, position.z - bench.z);
+      if (d < bestBenchDist) {
+        bestBenchDist = d;
+        nearBench = bench;
+      }
+    }
   } else if (position.y >= 4.4) {
-    // Detect which 1st-floor room or secret passage the explorer is inside
     for (const uRoom of layout.upperRooms) {
       const relX = position.x - uRoom.doorX;
       const relZ = position.z - uRoom.doorZ;
@@ -394,16 +744,16 @@ export function detectPlayerZone(
     } else if (position.x >= 28.0 && position.z >= 3.8 && position.z <= 8.6) {
       inSecretPassage = 'sanctum';
     }
+  }
 
-    // Closest unactivated secret switch within reach (2.75m)
-    let bestSwitchDist = 2.75;
-    for (const sw of layout.secretSwitches) {
-      if (activatedSwitches?.has(sw.id)) continue;
-      const dist = Math.hypot(position.x - sw.x, position.z - sw.z);
-      if (dist < bestSwitchDist) {
-        bestSwitchDist = dist;
-        nearSwitch = sw;
-      }
+  // Bidirectional Secret Switch check (works on ground floor for stair_secret AND 1st floor for rooms)
+  let bestSwitchDist = 2.65;
+  for (const sw of layout.secretSwitches) {
+    if (Math.abs(position.y + 1.2 - sw.y) > 2.2) continue;
+    const dist = Math.hypot(position.x - sw.x, position.z - sw.z);
+    if (dist < bestSwitchDist) {
+      bestSwitchDist = dist;
+      nearSwitch = sw;
     }
   }
 
@@ -411,7 +761,7 @@ export function detectPlayerZone(
   const pRelZ = position.z - layout.parkour.doorZ;
   const pForward = pRelX * layout.parkour.forwardX + pRelZ * layout.parkour.forwardZ;
   const nearParkourArch =
-    position.y < 2.8 && Math.hypot(pRelX, pRelZ) < 4.5 && pForward < 0.8;
+    position.y < 2.8 && Math.hypot(pRelX, pRelZ) < 4.5 && pForward < 0.8 && Math.abs(pRelX) < 5.0;
 
   const fountainDist = Math.hypot(
     position.x - layout.fountainCenter.x,
@@ -428,6 +778,9 @@ export function detectPlayerZone(
     onTeleporter,
     activeUpperRoom,
     inSecretPassage,
+    inWardrobe,
+    nearWardrobeMirror,
+    nearBench,
     nearSwitch,
     nearParkourArch,
     nearFountainGarden,

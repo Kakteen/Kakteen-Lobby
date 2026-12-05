@@ -15,6 +15,7 @@ export interface ParkourPlatformBox {
   halfW: number;
   halfD: number;
   topY: number;
+  height: number;
   surface: ParkourSurface;
   /** Movement delta since previous frame in parkour-local space (used to carry player). */
   deltaLx: number;
@@ -202,7 +203,7 @@ export function buildParkourCourse(
   const boxes: ParkourPlatformBox[] = [];
   const obstacles: ParkourObstacleBox[] = [];
 
-  // Stage 0: Launch Deck itself
+  // Stage 0: Launch Deck itself + Side Guard Parapet Wall Colliders
   boxes.push({
     id: 0,
     stage: 0,
@@ -211,12 +212,17 @@ export function buildParkourCourse(
     halfW: 3.2,
     halfD: 2.3,
     topY: 0.02,
+    height: 1.2,
     surface: 'normal',
     deltaLx: 0,
     deltaY: 0,
     deltaLz: 0,
     isGoal: false,
   });
+  obstacles.push(
+    { lx: -3.15, lz: -2.4, halfW: 0.225, halfD: 2.1, bottomY: 0, topY: 1.5 },
+    { lx: 3.15, lz: -2.4, halfW: 0.225, halfD: 2.1, bottomY: 0, topY: 1.5 }
+  );
 
   const addPlatform = (
     stage: number,
@@ -352,6 +358,21 @@ export function buildParkourCourse(
       isGoal: kind === 'goal',
     });
 
+    const actualHeight =
+      kind === 'pillar' || kind === 'post'
+        ? h
+        : kind === 'beam'
+        ? 0.35
+        : kind === 'ice'
+        ? 0.42
+        : kind === 'bounce'
+        ? 0.4
+        : kind === 'shuttle' || kind === 'lift'
+        ? 0.34
+        : kind === 'precision'
+        ? 0.3
+        : 1.4;
+
     boxes.push({
       id,
       stage,
@@ -360,6 +381,7 @@ export function buildParkourCourse(
       halfW: w / 2,
       halfD: d / 2,
       topY,
+      height: actualHeight,
       surface,
       deltaLx: 0,
       deltaY: 0,

@@ -42,6 +42,102 @@ export interface AtriumWalkableSurface {
   minRadius?: number;
 }
 
+export type AtriumSolidVolume =
+  | {
+      kind: 'box';
+      id: string;
+      minX: number;
+      maxX: number;
+      minZ: number;
+      maxZ: number;
+      bottomY: number;
+      topY: number;
+      walkableTop?: boolean;
+      stepUpHeight?: number;
+    }
+  | {
+      kind: 'half_cylinder';
+      id: string;
+      centerX: number;
+      centerZ: number;
+      radius: number;
+      /** Volume exists for z >= minZ inside the circle radius. */
+      minZ: number;
+      bottomY: number;
+      topY: number;
+      walkableTop?: boolean;
+      stepUpHeight?: number;
+      pushRadius?: number;
+    }
+  | {
+      kind: 'slope_wedge';
+      id: string;
+      axis: 'z' | 'abs_x';
+      minX: number;
+      maxX: number;
+      minZ: number;
+      maxZ: number;
+      coordStart: number;
+      coordEnd: number;
+      bottomYStart: number;
+      bottomYEnd: number;
+      topYStart: number;
+      topYEnd: number;
+      /** Optional parabolic arch ceiling override under the wing flights (blocks head-clipping). */
+      archCrownX?: number;
+      archCrownY?: number;
+      walkableTop?: boolean;
+      stepUpHeight?: number;
+    };
+
+export interface CurvedFootStepSpec {
+  index: number;
+  outerRadius: number;
+  bottomY: number;
+  topY: number;
+}
+
+export interface ImperialStairSpec {
+  footCenterX: number;
+  footCenterZ: number;
+  footMaxRadius: number;
+  footStepCount: number;
+  footStepDepth: number;
+  footTopY: number;
+  footSteps: CurvedFootStepSpec[];
+  cheekCenterX: number;
+  cheekHalfWidth: number;
+  cheekOuterX: number;
+  centralStepCount: number;
+  centralHalfWidth: number;
+  centralRun: number;
+  centralZStart: number;
+  centralZEnd: number;
+  centralYStart: number;
+  centralYEnd: number;
+  midHalfWidth: number;
+  midZFront: number;
+  midZBack: number;
+  midY: number;
+  wingWalkZFront: number;
+  wingWalkZBack: number;
+  wingStepCount: number;
+  wingXStart: number;
+  wingXEnd: number;
+  wingYStart: number;
+  wingYEnd: number;
+  soffitOffset: number;
+  archInnerPierAbsX: number;
+  archOuterPierAbsX: number;
+  archPierHalfW: number;
+  archClearMinAbsX: number;
+  archClearMaxAbsX: number;
+  archSpringInnerY: number;
+  archCrownAbsX: number;
+  archCrownY: number;
+  archSpringOuterY: number;
+}
+
 export interface RoomPlacement {
   game: GameEntry;
   bayIndex: number;
@@ -87,10 +183,38 @@ export interface UpperRoomPlacement {
   roomDepth: number;
 }
 
+export interface WardrobePlacement {
+  doorX: number;
+  doorZ: number;
+  doorWidth: number;
+  centerX: number;
+  centerZ: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  mannequinX: number;
+  mannequinZ: number;
+  approachX: number;
+  approachZ: number;
+}
+
+export interface BenchSpec {
+  id: string;
+  label: string;
+  x: number;
+  z: number;
+  seatY: number;
+  faceYaw: number;
+  exitX: number;
+  exitZ: number;
+}
+
 export interface SecretSwitchSpec {
   id: string;
-  roomId: UpperRoomTheme;
+  roomId: UpperRoomTheme | 'stair_secret';
   label: string;
+  closeLabel: string;
   x: number;
   y: number;
   z: number;
@@ -129,6 +253,7 @@ export interface ArcadeBaySlot {
   outerX: number;
   pierX: number;
   room: RoomPlacement | null;
+  isWardrobe?: boolean;
 }
 
 export interface WorldLayout {
@@ -148,9 +273,13 @@ export interface WorldLayout {
   arcadeBays: ArcadeBaySlot[];
   rooms: RoomPlacement[];
   upperRooms: UpperRoomPlacement[];
+  wardrobe: WardrobePlacement;
+  benches: BenchSpec[];
   secretSwitches: SecretSwitchSpec[];
   relics: RelicSpec[];
   parkour: ParkourPlacement;
+  stairSpec: ImperialStairSpec;
+  solidVolumes: AtriumSolidVolume[];
   walkableSurfaces: AtriumWalkableSurface[];
   walls: WallSegment[];
   pillars: CircleCollider[];
@@ -172,11 +301,12 @@ const TELEPORTER_LOCAL_Z = 7.8;
 
 /**
  * Computes the multi-level Lobby Atrium layout:
- * - Ground mosaic hall with Conservatory Garden beds & central Marble Water Fountain
+ * - Ground mosaic hall with Conservatory Garden beds, central Water Fountain, & Sittable Benches
  * - West/East arcade portal wings (Pathogenesis, Infinite Mario, GaslightTogether, Stickman2DPlatformer)
+ * - Atelier Wardrobe Dressing Room at East South bay (z = +13.4) for custom skins & accessories
+ * - Architect's Secret Study hidden behind the Grand Staircase (West Golden Vestibule secret door)
  * - Walkable curved marble staircase & split flights up to the 1st Floor (y = 5.0)
- * - Four decorated 1st-floor rooms (Grand Library, Art Gallery, Celestial Observatory, Treasury Vault),
- *   secret connecting passages, 4 hidden switches, and 8 collectible relics
+ * - Four decorated 1st-floor rooms with bidirectional auto-closing secret doors & 9 collectible relics
  * - South archway into the Skyline Gauntlet Jump & Run
  */
 export function buildWorldLayout(games: GameEntry[]): WorldLayout {
@@ -202,6 +332,23 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     }
   });
 
+  // Wardrobe Dressing Room occupies East bay slot 4 (z = +12.4, doorway shifted cleanly South to z = +13.4)
+  const wardrobe: WardrobePlacement = {
+    doorX: AISLE_OUTER_HALF_WIDTH,
+    doorZ: 13.4,
+    doorWidth: 2.8,
+    centerX: 17.8,
+    centerZ: 14.82,
+    minX: AISLE_OUTER_HALF_WIDTH,
+    maxX: 21.4,
+    minZ: 11.82,
+    maxZ: 17.82,
+    mannequinX: 19.3,
+    mannequinZ: 14.82,
+    approachX: 11.2,
+    approachZ: 13.4,
+  };
+
   // 1. West & East Ground-Floor Arcade Piers + Upper Gallery Columns
   const pierZPositions = [-15.5, -9.3, -3.1, 3.1, 9.3, 15.5];
   for (const pz of pierZPositions) {
@@ -213,7 +360,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     }
   }
 
-  // Ground-floor Game Wings & Arcade Outer Walls
+  // Ground-floor Game Wings, Wardrobe Bay & Solid Outer Walls
   for (const side of ['west', 'east'] as const) {
     const isWest = side === 'west';
     const outerX = isWest ? -AISLE_OUTER_HALF_WIDTH : AISLE_OUTER_HALF_WIDTH;
@@ -226,6 +373,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
 
     BAY_Z_CENTERS.forEach((zCenter, slotIndex) => {
       const game = slotMap.get(`${side}:${slotIndex}`) ?? null;
+      const isWardrobe = side === 'east' && slotIndex === 4;
       const zMin = zCenter - BAY_SPACING / 2;
       const zMax = zCenter + BAY_SPACING / 2;
       let roomPlacement: RoomPlacement | null = null;
@@ -242,7 +390,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
           bz: zCenter - halfDoor,
           radius: 0.32,
           minY: 0,
-          maxY: 4.3,
+          maxY: 4.65,
         });
         walls.push({
           ax: outerX,
@@ -251,7 +399,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
           bz: zMax,
           radius: 0.32,
           minY: 0,
-          maxY: 4.3,
+          maxY: 4.65,
         });
 
         const toWorld = (lx: number, lz: number): [number, number] => [
@@ -267,6 +415,12 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
         const [rr1x, rr1z] = toWorld(halfRoom, 0.25);
         const [rr2x, rr2z] = toWorld(halfRoom, ROOM_DEPTH);
         walls.push({ ax: rr1x, az: rr1z, bx: rr2x, bz: rr2z, radius: 0.35, minY: 0, maxY: 4.72 });
+
+        // Front side-return inner seal walls bridging doorway edge to side walls
+        const [flx, flz] = toWorld(-halfDoor, 0.25);
+        walls.push({ ax: flx, az: flz, bx: rl1x, bz: rl1z, radius: 0.32, minY: 0, maxY: 4.72 });
+        const [frx, frz] = toWorld(halfDoor, 0.25);
+        walls.push({ ax: frx, az: frz, bx: rr1x, bz: rr1z, radius: 0.32, minY: 0, maxY: 4.72 });
 
         walls.push({ ax: rl2x, az: rl2z, bx: rr2x, bz: rr2z, radius: 0.35, minY: 0, maxY: 4.72 });
 
@@ -291,6 +445,33 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
           roomDepth: ROOM_DEPTH,
         };
         rooms.push(roomPlacement);
+      } else if (isWardrobe) {
+        // Carved archway at z = +12.0 .. +14.8 on East South outer wall
+        const halfDoor = wardrobe.doorWidth / 2;
+        walls.push({
+          ax: outerX,
+          az: zMin,
+          bx: outerX,
+          bz: wardrobe.doorZ - halfDoor,
+          radius: 0.32,
+          minY: 0,
+          maxY: 4.65,
+        });
+        walls.push({
+          ax: outerX,
+          az: wardrobe.doorZ + halfDoor,
+          bx: outerX,
+          bz: wardrobe.maxZ,
+          radius: 0.32,
+          minY: 0,
+          maxY: 4.65,
+        });
+        // Wardrobe perimeter walls (x: +14.2 .. +21.4, z: +11.82 .. +17.82)
+        walls.push({ ax: outerX, az: wardrobe.minZ, bx: wardrobe.maxX, bz: wardrobe.minZ, radius: 0.32, minY: 0, maxY: 4.72 });
+        walls.push({ ax: wardrobe.maxX, az: wardrobe.minZ, bx: wardrobe.maxX, bz: wardrobe.maxZ, radius: 0.32, minY: 0, maxY: 4.72 });
+        walls.push({ ax: outerX, az: wardrobe.maxZ, bx: wardrobe.maxX, bz: wardrobe.maxZ, radius: 0.32, minY: 0, maxY: 4.72 });
+        // Wardrobe display mannequin pedestal collider
+        pillars.push({ x: wardrobe.mannequinX, z: wardrobe.mannequinZ, radius: 0.65, minY: 0, maxY: 3.0 });
       } else {
         // Solid ground-floor outer gallery bay wall
         walls.push({
@@ -300,7 +481,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
           bz: zMax,
           radius: 0.35,
           minY: 0,
-          maxY: 4.3,
+          maxY: 4.65,
         });
       }
 
@@ -311,6 +492,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
         outerX,
         pierX,
         room: roomPlacement,
+        isWardrobe,
       });
     });
   }
@@ -394,107 +576,164 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
   // Solid Upper Outer Wall along X = ±14.2 with carved doorways at z = -6.2 and z = +6.2
   const halfUpperDoor = DOOR_OPENING_WIDTH / 2;
   for (const outerX of [-AISLE_OUTER_HALF_WIDTH, AISLE_OUTER_HALF_WIDTH]) {
-    // North solid section: z = -15.5 .. -8.0
     walls.push({ ax: outerX, az: -HALL_HALF_LENGTH, bx: outerX, bz: -6.2 - halfUpperDoor, radius: 0.34, minY: 4.5, maxY: 11.0 });
-    // Center solid section: z = -4.4 .. +4.4
     walls.push({ ax: outerX, az: -6.2 + halfUpperDoor, bx: outerX, bz: 6.2 - halfUpperDoor, radius: 0.34, minY: 4.5, maxY: 11.0 });
-    // South solid section: z = +8.0 .. +15.5
     walls.push({ ax: outerX, az: 6.2 + halfUpperDoor, bx: outerX, bz: HALL_HALF_LENGTH, radius: 0.34, minY: 4.5, maxY: 11.0 });
   }
 
   // Upper Room Shells & Secret Passage Colliders (minY: 4.5, maxY: 10.2)
-  // West Upper Side (x: -14.2 .. -28.0)
-  // Grand Library outer perimeter (z: -11.5 .. -0.9, x: -14.2 .. -28.0)
-  walls.push({ ax: -14.4, az: -11.5, bx: -28.0, bz: -11.5, radius: 0.32, minY: 4.5, maxY: 10.2 }); // Library North
-  walls.push({ ax: -28.0, az: -11.5, bx: -28.0, bz: -0.9, radius: 0.32, minY: 4.5, maxY: 10.2 }); // Library Back
-  // Library South wall (z = -0.9) split around West Secret Passage opening (x: -23.0 .. -20.8)
-  walls.push({ ax: -14.4, az: -0.9, bx: -20.8, bz: -0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: -14.2, az: -11.5, bx: -28.0, bz: -11.5, radius: 0.32, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: -28.0, az: -11.5, bx: -28.0, bz: -0.9, radius: 0.32, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: -14.2, az: -0.9, bx: -20.8, bz: -0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
   walls.push({ ax: -23.0, az: -0.9, bx: -28.0, bz: -0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
   walls.push({ ax: -20.8, az: -0.9, bx: -23.0, bz: -0.9, radius: 0.26, minY: 4.5, maxY: 10.2, doorId: 'door_library_bookcase' });
 
-  // West Secret Passage side walls (x = -20.2 & x = -23.6, z: -0.9 .. +0.9)
-  walls.push({ ax: -20.2, az: -0.9, bx: -20.2, bz: 0.9, radius: 0.24, minY: 4.5, maxY: 10.2 });
-  walls.push({ ax: -23.6, az: -0.9, bx: -23.6, bz: 0.9, radius: 0.24, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: -20.2, az: -0.9, bx: -20.2, bz: 0.9, radius: 0.26, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: -23.6, az: -0.9, bx: -23.6, bz: 0.9, radius: 0.26, minY: 4.5, maxY: 10.2 });
 
-  // Art Gallery outer perimeter (z: +0.9 .. +11.5, x: -14.2 .. -28.0)
-  walls.push({ ax: -14.4, az: 11.5, bx: -28.0, bz: 11.5, radius: 0.32, minY: 4.5, maxY: 10.2 }); // Gallery South
-  walls.push({ ax: -28.0, az: 0.9, bx: -28.0, bz: 11.5, radius: 0.32, minY: 4.5, maxY: 10.2 }); // Gallery Back
-  // Gallery North wall (z = +0.9) split around West Secret Passage opening (x: -23.0 .. -20.8)
-  walls.push({ ax: -14.4, az: 0.9, bx: -20.8, bz: 0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: -14.2, az: 11.5, bx: -28.0, bz: 11.5, radius: 0.32, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: -28.0, az: 0.9, bx: -28.0, bz: 11.5, radius: 0.32, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: -14.2, az: 0.9, bx: -20.8, bz: 0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
   walls.push({ ax: -23.0, az: 0.9, bx: -28.0, bz: 0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
   walls.push({ ax: -20.8, az: 0.9, bx: -23.0, bz: 0.9, radius: 0.26, minY: 4.5, maxY: 10.2, doorId: 'door_gallery_painting' });
 
-  // East Upper Side (x: +14.2 .. +28.0 + Sanctum to +32.2)
-  // Celestial Observatory outer perimeter (z: -11.5 .. -0.9, x: +14.2 .. +28.0)
-  walls.push({ ax: 14.4, az: -11.5, bx: 28.0, bz: -11.5, radius: 0.32, minY: 4.5, maxY: 10.2 }); // Obs North
-  walls.push({ ax: 28.0, az: -11.5, bx: 28.0, bz: -0.9, radius: 0.32, minY: 4.5, maxY: 10.2 }); // Obs Back
-  // Obs South wall (z = -0.9) split around East Secret Passage opening (x: +20.8 .. +23.0)
-  walls.push({ ax: 14.4, az: -0.9, bx: 20.8, bz: -0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: 14.2, az: -11.5, bx: 28.0, bz: -11.5, radius: 0.32, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: 28.0, az: -11.5, bx: 28.0, bz: -0.9, radius: 0.32, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: 14.2, az: -0.9, bx: 20.8, bz: -0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
   walls.push({ ax: 23.0, az: -0.9, bx: 28.0, bz: -0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
   walls.push({ ax: 20.8, az: -0.9, bx: 23.0, bz: -0.9, radius: 0.26, minY: 4.5, maxY: 10.2, doorId: 'door_observatory_hatch' });
 
-  // East Secret Passage side walls (x = +20.2 & x = +23.6, z: -0.9 .. +0.9)
-  walls.push({ ax: 20.2, az: -0.9, bx: 20.2, bz: 0.9, radius: 0.24, minY: 4.5, maxY: 10.2 });
-  walls.push({ ax: 23.6, az: -0.9, bx: 23.6, bz: 0.9, radius: 0.24, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: 20.2, az: -0.9, bx: 20.2, bz: 0.9, radius: 0.26, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: 23.6, az: -0.9, bx: 23.6, bz: 0.9, radius: 0.26, minY: 4.5, maxY: 10.2 });
 
-  // Treasury Vault outer perimeter (z: +0.9 .. +11.5, x: +14.2 .. +28.0) + Back Strongroom (x: +28.0 .. +32.2, z: +3.9 .. +8.5)
-  walls.push({ ax: 14.4, az: 11.5, bx: 28.0, bz: 11.5, radius: 0.32, minY: 4.5, maxY: 10.2 }); // Vault South
-  // Vault North wall (z = +0.9) split around East Secret Passage opening (x: +20.8 .. +23.0)
-  walls.push({ ax: 14.4, az: 0.9, bx: 20.8, bz: 0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: 14.2, az: 11.5, bx: 28.0, bz: 11.5, radius: 0.32, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: 14.2, az: 0.9, bx: 20.8, bz: 0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
   walls.push({ ax: 23.0, az: 0.9, bx: 28.0, bz: 0.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
   walls.push({ ax: 20.8, az: 0.9, bx: 23.0, bz: 0.9, radius: 0.26, minY: 4.5, maxY: 10.2, doorId: 'door_vault_passage' });
 
-  // Vault Back wall (x = +28.0) split around Inner Strongroom Safe Door (z: +5.1 .. +7.3)
-  walls.push({ ax: 28.0, az: 0.9, bx: 28.0, bz: 5.1, radius: 0.3, minY: 4.5, maxY: 10.2 });
-  walls.push({ ax: 28.0, az: 7.3, bx: 28.0, bz: 11.5, radius: 0.3, minY: 4.5, maxY: 10.2 });
-  walls.push({ ax: 28.0, az: 5.1, bx: 28.0, bz: 7.3, radius: 0.28, minY: 4.5, maxY: 10.2, doorId: 'door_vault_safe' });
+  walls.push({ ax: 28.0, az: 0.9, bx: 28.0, bz: 4.9, radius: 0.3, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: 28.0, az: 7.5, bx: 28.0, bz: 11.5, radius: 0.3, minY: 4.5, maxY: 10.2 });
+  walls.push({ ax: 28.0, az: 4.9, bx: 28.0, bz: 7.5, radius: 0.28, minY: 4.5, maxY: 10.2, doorId: 'door_vault_safe' });
 
-  // Vault Inner Sanctum Strongroom shell (x: +28.0 .. +32.2, z: +3.9 .. +8.5)
   walls.push({ ax: 28.0, az: 3.9, bx: 32.2, bz: 3.9, radius: 0.28, minY: 4.5, maxY: 10.2 });
   walls.push({ ax: 28.0, az: 8.5, bx: 32.2, bz: 8.5, radius: 0.28, minY: 4.5, maxY: 10.2 });
   walls.push({ ax: 32.2, az: 3.9, bx: 32.2, bz: 8.5, radius: 0.3, minY: 4.5, maxY: 10.2 });
 
-  // 4 Secret Interactive Switches
+  // Bidirectional Secret Interactive Switches (front & back of every secret door)
   const secretSwitches: SecretSwitchSpec[] = [
     {
       id: 'switch_library',
       roomId: 'library',
-      label: 'Pull the tilted Emerald Codex on the Library shelf',
+      label: 'Open Secret Bookcase',
+      closeLabel: 'Close Secret Bookcase',
       x: -19.6,
       y: UPPER_GALLERY_Y + 1.25,
       z: -1.45,
       doorIds: ['door_library_bookcase'],
     },
     {
+      id: 'switch_library_inner',
+      roomId: 'library',
+      label: 'Open Library Bookcase',
+      closeLabel: 'Close Library Bookcase',
+      x: -20.6,
+      y: UPPER_GALLERY_Y + 1.25,
+      z: -0.25,
+      doorIds: ['door_library_bookcase'],
+    },
+    {
       id: 'switch_gallery',
       roomId: 'gallery',
-      label: 'Shift the crooked Atrium Blueprint painting',
+      label: 'Open Secret Mural Door',
+      closeLabel: 'Close Secret Mural Door',
       x: -24.1,
       y: UPPER_GALLERY_Y + 1.4,
       z: 1.45,
       doorIds: ['door_gallery_painting'],
     },
     {
+      id: 'switch_gallery_inner',
+      roomId: 'gallery',
+      label: 'Open Art Gallery Mural',
+      closeLabel: 'Close Art Gallery Mural',
+      x: -23.2,
+      y: UPPER_GALLERY_Y + 1.25,
+      z: 0.25,
+      doorIds: ['door_gallery_painting'],
+    },
+    {
       id: 'switch_observatory',
       roomId: 'observatory',
-      label: 'Align the Brass Orrery lever',
+      label: 'Slide Star-Chart Hatch Open',
+      closeLabel: 'Close Star-Chart Hatch',
       x: 21.9,
       y: UPPER_GALLERY_Y + 1.15,
       z: -3.25,
       doorIds: ['door_observatory_hatch'],
     },
     {
+      id: 'switch_observatory_inner',
+      roomId: 'observatory',
+      label: 'Open Star-Chart Hatch',
+      closeLabel: 'Close Star-Chart Hatch',
+      x: 20.6,
+      y: UPPER_GALLERY_Y + 1.25,
+      z: -0.25,
+      doorIds: ['door_observatory_hatch'],
+    },
+    {
       id: 'switch_vault',
       roomId: 'vault',
-      label: 'Turn the Twin Brass Vault Gear dial',
+      label: 'Open Vault Sanctum & Passage',
+      closeLabel: 'Close Vault Doors',
       x: 27.3,
       y: UPPER_GALLERY_Y + 1.3,
       z: 3.95,
       doorIds: ['door_vault_safe', 'door_vault_passage'],
     },
+    {
+      id: 'switch_vault_passage_inner',
+      roomId: 'vault',
+      label: 'Open Treasury Passage Gate',
+      closeLabel: 'Close Treasury Passage Gate',
+      x: 23.2,
+      y: UPPER_GALLERY_Y + 1.25,
+      z: 0.25,
+      doorIds: ['door_vault_passage'],
+    },
+    {
+      id: 'switch_vault_sanctum_inner',
+      roomId: 'vault',
+      label: 'Open Armored Vault Door',
+      closeLabel: 'Close Armored Vault Door',
+      x: 28.45,
+      y: UPPER_GALLERY_Y + 1.25,
+      z: 4.5,
+      doorIds: ['door_vault_safe'],
+    },
+    {
+      id: 'switch_stair_secret',
+      roomId: 'stair_secret',
+      label: 'Unlock Under-Stair Vestibule Door',
+      closeLabel: 'Close Under-Stair Door',
+      x: -8.35,
+      y: 1.45,
+      z: -11.85,
+      doorIds: ['door_stair_secret'],
+    },
+    {
+      id: 'switch_stair_secret_inner',
+      roomId: 'stair_secret',
+      label: 'Open Secret Study Exit Door',
+      closeLabel: 'Close Secret Study Exit Door',
+      x: -4.85,
+      y: 1.45,
+      z: -15.45,
+      doorIds: ['door_stair_secret'],
+    },
   ];
 
-  // 8 Collectible Relics scattered through the 4 Upper Rooms + Secret Passages & Sanctum
+  // 9 Collectible Relics (8 on 1st Floor + 1 hidden in the Behind-Stairs Secret Study)
   const relics: RelicSpec[] = [
     {
       id: 'relic_lexicon',
@@ -568,47 +807,96 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
       z: 6.2,
       color: '#FDE047',
     },
+    {
+      id: 'relic_architect',
+      name: "Architect's Compass",
+      locationLabel: 'Behind Stairs · Secret Study',
+      x: 2.6,
+      y: 1.18,
+      z: -15.35,
+      color: '#22D3EE',
+    },
   ];
 
-  // 2. North Wall (Upper Terrace Back Wall + Statue Pedestal + Ground Under-Stair Wall)
+  // 2. North Wall (Upper Terrace Back Wall + Broader Behind-Stairs Hallway + Secret Study)
   walls.push({
     ax: -AISLE_OUTER_HALF_WIDTH,
+    az: -HALL_HALF_LENGTH,
+    bx: -8.0,
+    bz: -HALL_HALF_LENGTH,
+    radius: 0.4,
+  });
+  walls.push({
+    ax: 4.4,
     az: -HALL_HALF_LENGTH,
     bx: AISLE_OUTER_HALF_WIDTH,
     bz: -HALL_HALF_LENGTH,
     radius: 0.4,
   });
+  // Keep upper-level (y >= 4.6) North wall solid across center terrace behind statue
+  walls.push({
+    ax: -8.0,
+    az: -HALL_HALF_LENGTH,
+    bx: 4.4,
+    bz: -HALL_HALF_LENGTH,
+    radius: 0.4,
+    minY: 4.6,
+  });
 
+  // Under-terrace front mask walls shifted north to z = -12.4 for a broad 2.55m behind-stairs corridor
   walls.push({
     ax: -AISLE_OUTER_HALF_WIDTH,
-    az: -11.4,
+    az: -12.4,
     bx: -8.0,
-    bz: -11.4,
+    bz: -12.4,
     radius: 0.35,
-    maxY: 4.3,
+    minY: 0,
+    maxY: 4.65,
   });
   walls.push({
     ax: -4.4,
-    az: -11.4,
+    az: -12.4,
     bx: 4.4,
-    bz: -11.4,
+    bz: -12.4,
     radius: 0.35,
-    maxY: 4.3,
+    minY: 0,
+    maxY: 4.65,
   });
   walls.push({
     ax: 8.0,
-    az: -11.4,
+    az: -12.4,
     bx: AISLE_OUTER_HALF_WIDTH,
-    bz: -11.4,
+    bz: -12.4,
     radius: 0.35,
-    maxY: 4.3,
+    minY: 0,
+    maxY: 4.65,
   });
-  for (const sx of [-6.2, 6.2]) {
-    walls.push({ ax: sx - 1.8, az: -11.4, bx: sx - 1.8, bz: -13.4, radius: 0.28, maxY: 4.3 });
-    walls.push({ ax: sx + 1.8, az: -11.4, bx: sx + 1.8, bz: -13.4, radius: 0.28, maxY: 4.3 });
-    walls.push({ ax: sx - 1.8, az: -13.4, bx: sx + 1.8, bz: -13.4, radius: 0.3, maxY: 4.3 });
-  }
 
+  // West Golden Vestibule -> Secret Corridor & Broader Behind-Stairs Secret Study (-8.0..+4.4, -12.4..-17.6)
+  walls.push({ ax: -8.0, az: -12.4, bx: -8.0, bz: -17.6, radius: 0.28, minY: 0, maxY: 4.65 });
+  walls.push({ ax: -8.0, az: -17.6, bx: 4.4, bz: -17.6, radius: 0.35, minY: 0, maxY: 4.65 });
+  walls.push({ ax: 4.4, az: -12.4, bx: 4.4, bz: -17.6, radius: 0.28, minY: 0, maxY: 4.65 });
+  walls.push({ ax: -4.4, az: -12.4, bx: -4.4, bz: -14.24, radius: 0.28, minY: 0, maxY: 4.65 });
+  walls.push({
+    ax: -8.0,
+    az: -14.24,
+    bx: -4.4,
+    bz: -14.24,
+    radius: 0.26,
+    minY: 0,
+    maxY: 4.65,
+    doorId: 'door_stair_secret',
+  });
+
+  // Inside Behind-Stairs Secret Study props (drafting table & relic pedestal)
+  pillars.push({ x: 0, z: -15.35, radius: 0.78, minY: 0, maxY: 2.2 });
+  pillars.push({ x: 2.6, z: -15.35, radius: 0.44, minY: 0, maxY: 2.2 });
+
+  // East Decorative Golden Vestibule (enclosed solid alcove at x = +6.2)
+  walls.push({ ax: 8.0, az: -12.4, bx: 8.0, bz: -14.4, radius: 0.28, minY: 0, maxY: 4.65 });
+  walls.push({ ax: 4.4, az: -14.4, bx: 8.0, bz: -14.4, radius: 0.3, minY: 0, maxY: 4.65 });
+
+  // Upper Statue Monument on North Terrace
   pillars.push({ x: 0, z: -13.8, radius: 1.75, minY: 4.3 });
   pillars.push({ x: -2.4, z: -13.2, radius: 0.45, minY: 4.3 });
   pillars.push({ x: 2.4, z: -13.2, radius: 0.45, minY: 4.3 });
@@ -617,12 +905,12 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
   const fountainCenter = new THREE.Vector2(0, 7.0);
   pillars.push({ x: fountainCenter.x, z: fountainCenter.y, radius: 2.22, minY: 0, maxY: 3.4 });
 
-  // 4 Symmetrical Parterre Garden Beds (center x = ±6.0, z = +4.4 and +9.6, width 3.3m, depth 2.3m)
+  // 4 Symmetrical Parterre Garden Beds (nudged out to x = ±6.45 for wide fountain promenade!)
   const gardenCenters: Array<[number, number]> = [
-    [-6.0, 4.4],
-    [6.0, 4.4],
-    [-6.0, 9.6],
-    [6.0, 9.6],
+    [-6.45, 4.4],
+    [6.45, 4.4],
+    [-6.45, 9.6],
+    [6.45, 9.6],
   ];
   for (const [gx, gz] of gardenCenters) {
     const hw = 1.6;
@@ -632,58 +920,443 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     walls.push({ ax: gx - hw, az: gz - hd, bx: gx - hw, bz: gz + hd, radius: 0.2, minY: 0, maxY: 2.8 });
     walls.push({ ax: gx + hw, az: gz - hd, bx: gx + hw, bz: gz + hd, radius: 0.2, minY: 0, maxY: 2.8 });
   }
-  // 2 Marble Garden Benches flanking the Fountain Crosswalk at x = ±3.4, z = 7.0
-  for (const bx of [-3.35, 3.35]) {
-    walls.push({ ax: bx, az: 6.35, bx, bz: 7.65, radius: 0.34, minY: 0, maxY: 1.4 });
+
+  // 2 Sittable Marble Garden Benches moved out to x = ±4.75, z = 7.0 (leaving 2.2m+ fountain promenade!)
+  const benches: BenchSpec[] = [
+    {
+      id: 'bench_west',
+      label: 'Sit on Marble Bench',
+      x: -4.72,
+      z: 7.0,
+      seatY: 0.48,
+      faceYaw: -Math.PI / 2,
+      exitX: -3.72,
+      exitZ: 7.0,
+    },
+    {
+      id: 'bench_east',
+      label: 'Sit on Marble Bench',
+      x: 4.72,
+      z: 7.0,
+      seatY: 0.48,
+      faceYaw: Math.PI / 2,
+      exitX: 3.72,
+      exitZ: 7.0,
+    },
+  ];
+  for (const bench of benches) {
+    walls.push({
+      ax: bench.x,
+      az: bench.z - 0.65,
+      bx: bench.x,
+      bz: bench.z + 0.65,
+      radius: 0.32,
+      minY: 0,
+      maxY: 1.4,
+    });
   }
 
-  // 3. Central Staircase & Split Upper Flights Balustrade Colliders
-  walls.push({ ax: -2.35, az: 0.1, bx: -2.35, bz: -7.2, radius: 0.25, minY: 0, maxY: 2.8 });
-  walls.push({ ax: 2.35, az: 0.1, bx: 2.35, bz: -7.2, radius: 0.25, minY: 0, maxY: 2.8 });
-  walls.push({ ax: -8.6, az: -7.2, bx: -2.35, bz: -7.2, radius: 0.25, minY: 0, maxY: 3.1 });
-  walls.push({ ax: 2.35, az: -7.2, bx: 8.6, bz: -7.2, radius: 0.25, minY: 0, maxY: 3.1 });
+  // 3. Shared Imperial Split Staircase Spec + Exact 3D Solid Volumes (Zero Noclip)
+  const footStepCount = 5;
+  const footStepDepth = 0.3;
+  const footMaxRadius = 3.45;
+  const footTopY = 0.85;
+  const footSteps: CurvedFootStepSpec[] = [];
+  for (let s = 0; s < footStepCount; s++) {
+    const outerRadius = footMaxRadius - s * footStepDepth;
+    const bottomY = (s / footStepCount) * footTopY;
+    const topY = ((s + 1) / footStepCount) * footTopY;
+    footSteps.push({ index: s, outerRadius, bottomY, topY });
+  }
 
-  walls.push({ ax: -2.38, az: 0.1, bx: -2.38, bz: -7.25, radius: 0.22, minY: 0.4, maxY: 4.3 });
-  walls.push({ ax: 2.38, az: 0.1, bx: 2.38, bz: -7.25, radius: 0.22, minY: 0.4, maxY: 4.3 });
-  walls.push({ ax: -8.6, az: -7.25, bx: -2.38, bz: -7.25, radius: 0.22, minY: 2.9, maxY: 6.1 });
-  walls.push({ ax: 2.38, az: -7.25, bx: 8.6, bz: -7.25, radius: 0.22, minY: 2.9, maxY: 6.1 });
-  walls.push({ ax: -8.6, az: -9.85, bx: 8.6, bz: -9.85, radius: 0.24, minY: 2.9, maxY: 6.1 });
+  const stairSpec: ImperialStairSpec = {
+    footCenterX: 0,
+    footCenterZ: 0,
+    footMaxRadius,
+    footStepCount,
+    footStepDepth,
+    footTopY,
+    footSteps,
+    cheekCenterX: 2.45,
+    cheekHalfWidth: 0.2,
+    cheekOuterX: 3.55,
+    centralStepCount: 14,
+    centralHalfWidth: 2.25,
+    centralRun: 7.2,
+    centralZStart: 0.0,
+    centralZEnd: -7.2,
+    centralYStart: footTopY,
+    centralYEnd: MID_LANDING_Y,
+    midHalfWidth: 3.8,
+    midZFront: -7.2,
+    midZBack: -9.85,
+    midY: MID_LANDING_Y,
+    wingWalkZFront: -7.42,
+    wingWalkZBack: -9.58,
+    wingStepCount: 10,
+    wingXStart: 3.8,
+    wingXEnd: 8.6,
+    wingYStart: MID_LANDING_Y,
+    wingYEnd: UPPER_GALLERY_Y,
+    soffitOffset: 0.3,
+    archInnerPierAbsX: 4.02,
+    archOuterPierAbsX: 8.4,
+    archPierHalfW: 0.22,
+    archClearMinAbsX: 4.24,
+    archClearMaxAbsX: 8.18,
+    archSpringInnerY: 2.38,
+    archCrownAbsX: 6.2,
+    archCrownY: 3.36,
+    archSpringOuterY: 2.75,
+  };
 
-  pillars.push({ x: -2.42, z: 0.05, radius: 0.46, minY: 0, maxY: 2.4 });
-  pillars.push({ x: 2.42, z: 0.05, radius: 0.46, minY: 0, maxY: 2.4 });
-  pillars.push({ x: -2.42, z: -7.2, radius: 0.46, minY: 2.8, maxY: 4.8 });
-  pillars.push({ x: 2.42, z: -7.2, radius: 0.46, minY: 2.8, maxY: 4.8 });
+  const solidVolumes: AtriumSolidVolume[] = [];
 
-  // Upper Gallery Balustrade Railings
-  walls.push({
-    ax: -HALL_HALF_WIDTH + 0.18,
-    az: -7.25,
-    bx: -HALL_HALF_WIDTH + 0.18,
-    bz: 12.6,
-    radius: 0.24,
-    minY: 4.5,
-    maxY: 6.1,
+  // 3A. Five solid half-cylinder curved foot steps + solid marble cheek buttresses
+  for (const fs of stairSpec.footSteps) {
+    solidVolumes.push({
+      kind: 'half_cylinder',
+      id: `stair_foot_step_${fs.index}`,
+      centerX: stairSpec.footCenterX,
+      centerZ: stairSpec.footCenterZ,
+      radius: fs.outerRadius,
+      minZ: -0.25,
+      bottomY: fs.bottomY,
+      topY: fs.topY,
+      walkableTop: true,
+      stepUpHeight: 0.42,
+      pushRadius: 0.14,
+    });
+  }
+
+  for (const side of [-1, 1]) {
+    // Solid marble cheek buttress pedestals receiving the curved step outer ends (z = -0.34..+0.28)
+    solidVolumes.push({
+      kind: 'box',
+      id: `stair_foot_buttress_${side > 0 ? 'e' : 'w'}`,
+      minX: side > 0 ? stairSpec.centralHalfWidth : -stairSpec.cheekOuterX,
+      maxX: side > 0 ? stairSpec.cheekOuterX : -stairSpec.centralHalfWidth,
+      minZ: -0.34,
+      maxZ: 0.28,
+      bottomY: 0,
+      topY: 1.18,
+      walkableTop: true,
+    });
+
+    // Central flight closed cheek wall + balustrade handrail (solid from y=0 up to rail cap!)
+    const railMinX = side > 0 ? stairSpec.cheekCenterX - stairSpec.cheekHalfWidth : -stairSpec.cheekCenterX - stairSpec.cheekHalfWidth;
+    const railMaxX = side > 0 ? stairSpec.cheekCenterX + stairSpec.cheekHalfWidth : -stairSpec.cheekCenterX + stairSpec.cheekHalfWidth;
+    solidVolumes.push({
+      kind: 'slope_wedge',
+      id: `stair_central_rail_${side > 0 ? 'e' : 'w'}`,
+      axis: 'z',
+      minX: railMinX,
+      maxX: railMaxX,
+      minZ: stairSpec.centralZEnd - 0.25,
+      maxZ: 0.28,
+      coordStart: 0.0,
+      coordEnd: stairSpec.centralZEnd,
+      bottomYStart: 0,
+      bottomYEnd: 0,
+      topYStart: stairSpec.centralYStart + 1.06,
+      topYEnd: stairSpec.centralYEnd + 1.06,
+      walkableTop: true,
+    });
+
+    // Central foot & mid-landing lamp newel pedestals
+    solidVolumes.push({
+      kind: 'box',
+      id: `stair_newel_foot_${side > 0 ? 'e' : 'w'}`,
+      minX: side * stairSpec.cheekCenterX - 0.28,
+      maxX: side * stairSpec.cheekCenterX + 0.28,
+      minZ: -0.22,
+      maxZ: 0.36,
+      bottomY: 0,
+      topY: stairSpec.centralYStart + 1.32,
+      walkableTop: true,
+    });
+    solidVolumes.push({
+      kind: 'box',
+      id: `stair_newel_mid_${side > 0 ? 'e' : 'w'}`,
+      minX: side * stairSpec.cheekCenterX - 0.28,
+      maxX: side * stairSpec.cheekCenterX + 0.28,
+      minZ: stairSpec.midZFront - 0.28,
+      maxZ: stairSpec.midZFront + 0.28,
+      bottomY: 0,
+      topY: stairSpec.midY + 1.32,
+      walkableTop: true,
+    });
+  }
+
+  // 3B. Central Flight Solid Wedge Core (y=0 up to stair slope 0.85..3.25)
+  solidVolumes.push({
+    kind: 'slope_wedge',
+    id: 'stair_central_core',
+    axis: 'z',
+    minX: -stairSpec.centralHalfWidth,
+    maxX: stairSpec.centralHalfWidth,
+    minZ: stairSpec.centralZEnd,
+    maxZ: stairSpec.centralZStart,
+    coordStart: stairSpec.centralZStart,
+    coordEnd: stairSpec.centralZEnd,
+    bottomYStart: 0,
+    bottomYEnd: 0,
+    topYStart: stairSpec.centralYStart,
+    topYEnd: stairSpec.centralYEnd,
+    walkableTop: true,
+    stepUpHeight: 0.4,
   });
-  walls.push({
-    ax: HALL_HALF_WIDTH - 0.18,
-    az: -7.25,
-    bx: HALL_HALF_WIDTH - 0.18,
-    bz: 12.6,
-    radius: 0.24,
-    minY: 4.5,
-    maxY: 6.1,
+
+  // 3C. Solid Mid-Landing Core + North Rear Masonry Wall + North Terrace Center Balustrade
+  solidVolumes.push({
+    kind: 'box',
+    id: 'stair_mid_landing_core',
+    minX: -stairSpec.midHalfWidth,
+    maxX: stairSpec.midHalfWidth,
+    minZ: stairSpec.midZBack,
+    maxZ: stairSpec.midZFront,
+    bottomY: 0,
+    topY: stairSpec.midY,
+    walkableTop: true,
+    stepUpHeight: 0.36,
   });
-  walls.push({
-    ax: -HALL_HALF_WIDTH + 0.18,
-    az: 12.6,
-    bx: HALL_HALF_WIDTH - 0.18,
-    bz: 12.6,
-    radius: 0.24,
-    minY: 4.5,
-    maxY: 6.1,
+  solidVolumes.push({
+    kind: 'box',
+    id: 'stair_mid_back_wall_and_rail',
+    minX: -stairSpec.midHalfWidth,
+    maxX: stairSpec.midHalfWidth,
+    minZ: stairSpec.midZBack - 0.2,
+    maxZ: stairSpec.wingWalkZBack,
+    bottomY: 0,
+    topY: UPPER_GALLERY_Y + 1.02,
+    walkableTop: true,
   });
-  walls.push({ ax: -11.0, az: -7.25, bx: -8.6, bz: -7.25, radius: 0.22, minY: 4.5, maxY: 6.1 });
-  walls.push({ ax: 8.6, az: -7.25, bx: 11.0, bz: -7.25, radius: 0.22, minY: 4.5, maxY: 6.1 });
+
+  // 3D. Split Wing Flights, Flush Sloped Soffits, Vaulted Under-Wing Archways & Balustrades
+  for (const side of [-1, 1]) {
+    const tag = side > 0 ? 'e' : 'w';
+    const wMinX = side > 0 ? stairSpec.wingXStart : -stairSpec.wingXEnd;
+    const wMaxX = side > 0 ? stairSpec.wingXEnd : -stairSpec.wingXStart;
+
+    // Mid-landing front connector balustrade (from ±2.45 to ±3.80 at z=-7.22)
+    solidVolumes.push({
+      kind: 'box',
+      id: `stair_mid_front_bal_${tag}`,
+      minX: side > 0 ? stairSpec.cheekCenterX : -stairSpec.wingXStart,
+      maxX: side > 0 ? stairSpec.wingXStart : -stairSpec.cheekCenterX,
+      minZ: stairSpec.wingWalkZFront,
+      maxZ: stairSpec.midZFront + 0.2,
+      bottomY: 0,
+      topY: stairSpec.midY + 1.02,
+      walkableTop: true,
+    });
+
+    // Wing walkable stair carriage wedge + vaulted arch ceiling underneath (exact barrel vault match!)
+    solidVolumes.push({
+      kind: 'slope_wedge',
+      id: `stair_wing_flight_${tag}`,
+      axis: 'abs_x',
+      minX: wMinX,
+      maxX: wMaxX,
+      minZ: stairSpec.wingWalkZBack,
+      maxZ: stairSpec.wingWalkZFront,
+      coordStart: stairSpec.wingXStart,
+      coordEnd: stairSpec.wingXEnd,
+      bottomYStart: stairSpec.archSpringInnerY,
+      bottomYEnd: stairSpec.archSpringOuterY,
+      topYStart: stairSpec.wingYStart,
+      topYEnd: stairSpec.wingYEnd,
+      archCrownX: stairSpec.archCrownAbsX,
+      archCrownY: stairSpec.archCrownY,
+      walkableTop: true,
+      stepUpHeight: 0.4,
+    });
+
+    // Under-wing vaulted arch ceiling + front sloped wing balustrade (z = -7.42..-7.00)
+    solidVolumes.push({
+      kind: 'slope_wedge',
+      id: `stair_wing_front_arch_bal_${tag}`,
+      axis: 'abs_x',
+      minX: wMinX,
+      maxX: wMaxX,
+      minZ: stairSpec.wingWalkZFront,
+      maxZ: stairSpec.midZFront + 0.2,
+      coordStart: stairSpec.wingXStart,
+      coordEnd: stairSpec.wingXEnd,
+      bottomYStart: stairSpec.archSpringInnerY,
+      bottomYEnd: stairSpec.archSpringOuterY,
+      topYStart: stairSpec.wingYStart + 1.02,
+      topYEnd: stairSpec.wingYEnd + 1.02,
+      archCrownX: stairSpec.archCrownAbsX,
+      archCrownY: stairSpec.archCrownY,
+      walkableTop: true,
+    });
+
+    // Under-wing vaulted arch ceiling + solid back spandrel + north terrace rail (z = -10.02..-9.58)
+    solidVolumes.push({
+      kind: 'slope_wedge',
+      id: `stair_wing_back_arch_wall_${tag}`,
+      axis: 'abs_x',
+      minX: wMinX,
+      maxX: wMaxX,
+      minZ: stairSpec.midZBack - 0.18,
+      maxZ: stairSpec.wingWalkZBack,
+      coordStart: stairSpec.wingXStart,
+      coordEnd: stairSpec.wingXEnd,
+      bottomYStart: stairSpec.archSpringInnerY,
+      bottomYEnd: stairSpec.archSpringOuterY,
+      topYStart: UPPER_GALLERY_Y + 1.02,
+      topYEnd: UPPER_GALLERY_Y + 1.02,
+      archCrownX: stairSpec.archCrownAbsX,
+      archCrownY: stairSpec.archCrownY,
+      walkableTop: true,
+    });
+
+    // Inner archway pier cheek wall flush with mid-landing (|x| = 3.80..4.24)
+    solidVolumes.push({
+      kind: 'box',
+      id: `stair_arch_inner_pier_${tag}`,
+      minX: side > 0 ? stairSpec.wingXStart : -stairSpec.archClearMinAbsX,
+      maxX: side > 0 ? stairSpec.archClearMinAbsX : -stairSpec.wingXStart,
+      minZ: stairSpec.midZBack - 0.18,
+      maxZ: stairSpec.midZFront + 0.2,
+      bottomY: 0,
+      topY: stairSpec.midY,
+      walkableTop: true,
+    });
+
+    // Twin outer archway piers at |x| = 8.18..8.64 (front z=-7.22 & back z=-9.80) rising into newel posts!
+    for (const [pTag, pz] of [
+      ['f', stairSpec.midZFront - 0.02],
+      ['b', stairSpec.midZBack + 0.05],
+    ] as const) {
+      solidVolumes.push({
+        kind: 'box',
+        id: `stair_arch_outer_pier_${tag}_${pTag}`,
+        minX: side > 0 ? stairSpec.archClearMaxAbsX : -stairSpec.archOuterPierAbsX - stairSpec.archPierHalfW,
+        maxX: side > 0 ? stairSpec.archOuterPierAbsX + stairSpec.archPierHalfW : -stairSpec.archClearMaxAbsX,
+        minZ: pz - 0.24,
+        maxZ: pz + 0.24,
+        bottomY: 0,
+        topY: UPPER_GALLERY_Y + 1.08,
+        walkableTop: true,
+      });
+    }
+
+    // Corner upper landing floor slab (|x| = 8.60..11.00, z = -9.80..-7.20, open underneath!)
+    solidVolumes.push({
+      kind: 'box',
+      id: `stair_corner_landing_${tag}`,
+      minX: side > 0 ? stairSpec.wingXEnd : -11.0,
+      maxX: side > 0 ? 11.0 : -stairSpec.wingXEnd,
+      minZ: -9.8,
+      maxZ: -7.2,
+      bottomY: UPPER_GALLERY_Y - 0.36,
+      topY: UPPER_GALLERY_Y,
+      walkableTop: true,
+      stepUpHeight: 0.36,
+    });
+
+    // Corner landing front balustrade (|x| = 8.60..11.00, z = -7.42..-7.02)
+    solidVolumes.push({
+      kind: 'box',
+      id: `stair_corner_front_bal_${tag}`,
+      minX: side > 0 ? stairSpec.wingXEnd : -11.0,
+      maxX: side > 0 ? 11.0 : -stairSpec.wingXEnd,
+      minZ: -7.42,
+      maxZ: -7.02,
+      bottomY: UPPER_GALLERY_Y,
+      topY: UPPER_GALLERY_Y + 1.02,
+      walkableTop: true,
+    });
+
+    // Newel posts at wing foot (±3.80, -7.22) and gallery corner (±11.00, -7.22)
+    solidVolumes.push({
+      kind: 'box',
+      id: `stair_newel_wing_foot_${tag}`,
+      minX: side * stairSpec.wingXStart - 0.25,
+      maxX: side * stairSpec.wingXStart + 0.25,
+      minZ: -7.47,
+      maxZ: -6.97,
+      bottomY: stairSpec.midY,
+      topY: stairSpec.midY + 1.12,
+      walkableTop: true,
+    });
+    solidVolumes.push({
+      kind: 'box',
+      id: `stair_newel_corner_${tag}`,
+      minX: side * 11.0 - 0.25,
+      maxX: side * 11.0 + 0.25,
+      minZ: -7.47,
+      maxZ: -6.97,
+      bottomY: UPPER_GALLERY_Y - 0.36,
+      topY: UPPER_GALLERY_Y + 1.12,
+      walkableTop: true,
+    });
+  }
+
+  // 3E. Upper Gallery Floor Slabs (underside head-bonks at y=4.64!) & Exact Balustrades
+  solidVolumes.push({
+    kind: 'box',
+    id: 'deck_north_terrace',
+    minX: -AISLE_OUTER_HALF_WIDTH,
+    maxX: AISLE_OUTER_HALF_WIDTH,
+    minZ: -HALL_HALF_LENGTH,
+    maxZ: -9.8,
+    bottomY: UPPER_GALLERY_Y - 0.36,
+    topY: UPPER_GALLERY_Y,
+    walkableTop: true,
+    stepUpHeight: 0.36,
+  });
+  solidVolumes.push({
+    kind: 'box',
+    id: 'deck_south_gallery',
+    minX: -AISLE_OUTER_HALF_WIDTH,
+    maxX: AISLE_OUTER_HALF_WIDTH,
+    minZ: 12.6,
+    maxZ: HALL_HALF_LENGTH,
+    bottomY: UPPER_GALLERY_Y - 0.36,
+    topY: UPPER_GALLERY_Y,
+    walkableTop: true,
+    stepUpHeight: 0.36,
+  });
+  solidVolumes.push({
+    kind: 'box',
+    id: 'bal_south_gallery',
+    minX: -HALL_HALF_WIDTH + 0.18,
+    maxX: HALL_HALF_WIDTH - 0.18,
+    minZ: 12.4,
+    maxZ: 12.8,
+    bottomY: UPPER_GALLERY_Y,
+    topY: UPPER_GALLERY_Y + 1.02,
+    walkableTop: true,
+  });
+  for (const side of [-1, 1]) {
+    const tag = side > 0 ? 'e' : 'w';
+    solidVolumes.push({
+      kind: 'box',
+      id: `deck_side_gallery_${tag}`,
+      minX: side > 0 ? 11.0 : -AISLE_OUTER_HALF_WIDTH,
+      maxX: side > 0 ? AISLE_OUTER_HALF_WIDTH : -11.0,
+      minZ: -9.8,
+      maxZ: 12.6,
+      bottomY: UPPER_GALLERY_Y - 0.36,
+      topY: UPPER_GALLERY_Y,
+      walkableTop: true,
+      stepUpHeight: 0.36,
+    });
+    solidVolumes.push({
+      kind: 'box',
+      id: `bal_side_gallery_${tag}`,
+      minX: side * (HALL_HALF_WIDTH - 0.2) - 0.2,
+      maxX: side * (HALL_HALF_WIDTH - 0.2) + 0.2,
+      minZ: -7.25,
+      maxZ: 12.6,
+      bottomY: UPPER_GALLERY_Y,
+      topY: UPPER_GALLERY_Y + 1.02,
+      walkableTop: true,
+    });
+  }
 
   // 4. South Wall & Skyline Gauntlet Archway (z = +HALL_HALF_LENGTH, opening toward +Z)
   const halfDoor = DOOR_OPENING_WIDTH / 2;
@@ -721,92 +1394,92 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     approachZ: HALL_HALF_LENGTH - 3.6,
   };
 
-  // 5. Walkable Multi-Level Surfaces (Stairs, Galleries, Upper Rooms, Secret Passages & Sanctum)
+  // 5. Walkable Multi-Level Surfaces (Exact Bounds Matched 1:1 to Stair Spec)
   const walkableSurfaces: AtriumWalkableSurface[] = [
     {
       id: 'stair_foot_curve',
       kind: 'radial_stairs',
-      minX: -3.5,
-      maxX: 3.5,
+      minX: -stairSpec.footMaxRadius,
+      maxX: stairSpec.footMaxRadius,
       minZ: 0.0,
-      maxZ: 3.5,
+      maxZ: stairSpec.footMaxRadius,
       yStart: 0.0,
-      yEnd: 0.85,
-      centerX: 0,
-      centerZ: 0,
-      minRadius: 2.2,
-      maxRadius: 3.45,
+      yEnd: stairSpec.footTopY,
+      centerX: stairSpec.footCenterX,
+      centerZ: stairSpec.footCenterZ,
+      minRadius: stairSpec.centralHalfWidth,
+      maxRadius: stairSpec.footMaxRadius,
     },
     {
       id: 'stair_foot_core',
       kind: 'flat',
-      minX: -2.25,
-      maxX: 2.25,
+      minX: -stairSpec.centralHalfWidth,
+      maxX: stairSpec.centralHalfWidth,
       minZ: 0.0,
-      maxZ: 2.25,
-      yStart: 0.85,
-      yEnd: 0.85,
+      maxZ: stairSpec.centralHalfWidth,
+      yStart: stairSpec.footTopY,
+      yEnd: stairSpec.footTopY,
       centerX: 0,
       centerZ: 0,
-      maxRadius: 2.25,
+      maxRadius: stairSpec.centralHalfWidth,
     },
     {
       id: 'stair_main_flight',
       kind: 'ramp_z',
-      minX: -2.25,
-      maxX: 2.25,
-      minZ: -7.2,
-      maxZ: 0.0,
-      yStart: 0.85,
-      yEnd: MID_LANDING_Y,
+      minX: -stairSpec.centralHalfWidth,
+      maxX: stairSpec.centralHalfWidth,
+      minZ: stairSpec.centralZEnd,
+      maxZ: stairSpec.centralZStart,
+      yStart: stairSpec.centralYStart,
+      yEnd: stairSpec.centralYEnd,
     },
     {
       id: 'mid_landing',
       kind: 'flat',
-      minX: -3.8,
-      maxX: 3.8,
-      minZ: -9.8,
-      maxZ: -7.2,
-      yStart: MID_LANDING_Y,
-      yEnd: MID_LANDING_Y,
+      minX: -stairSpec.midHalfWidth,
+      maxX: stairSpec.midHalfWidth,
+      minZ: stairSpec.wingWalkZBack,
+      maxZ: stairSpec.wingWalkZFront,
+      yStart: stairSpec.midY,
+      yEnd: stairSpec.midY,
     },
     {
       id: 'stair_west_wing',
       kind: 'ramp_x',
-      minX: -8.6,
-      maxX: -3.8,
-      minZ: -9.8,
-      maxZ: -7.2,
-      yStart: MID_LANDING_Y,
-      yEnd: UPPER_GALLERY_Y,
+      minX: -stairSpec.wingXEnd,
+      maxX: -stairSpec.wingXStart,
+      minZ: stairSpec.wingWalkZBack,
+      maxZ: stairSpec.wingWalkZFront,
+      yStart: stairSpec.wingYStart,
+      yEnd: stairSpec.wingYEnd,
     },
     {
       id: 'stair_east_wing',
       kind: 'ramp_x',
-      minX: 3.8,
-      maxX: 8.6,
-      minZ: -9.8,
-      maxZ: -7.2,
-      yStart: MID_LANDING_Y,
-      yEnd: UPPER_GALLERY_Y,
+      minX: stairSpec.wingXStart,
+      maxX: stairSpec.wingXEnd,
+      minZ: stairSpec.wingWalkZBack,
+      maxZ: stairSpec.wingWalkZFront,
+      yStart: stairSpec.wingYStart,
+      yEnd: stairSpec.wingYEnd,
     },
     {
       id: 'west_corner_landing',
       kind: 'flat',
-      minX: -14.2,
-      maxX: -8.6,
+      minX: -AISLE_OUTER_HALF_WIDTH,
+      maxX: -stairSpec.wingXEnd,
       minZ: -9.8,
-      maxZ: -7.2,
+      maxZ: stairSpec.wingWalkZFront,
       yStart: UPPER_GALLERY_Y,
       yEnd: UPPER_GALLERY_Y,
     },
     {
       id: 'east_corner_landing',
       kind: 'flat',
-      minX: 8.6,
-      maxX: 14.2,
+      minX: stairSpec.wingXEnd,
+      maxX: AISLE_OUTER_HALF_WIDTH,
       minZ: -9.8,
-      maxZ: -7.2,
+      maxZ: stairSpec.wingWalkZFront,
       yStart: UPPER_GALLERY_Y,
       yEnd: UPPER_GALLERY_Y,
     },
@@ -850,7 +1523,6 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
       yStart: UPPER_GALLERY_Y,
       yEnd: UPPER_GALLERY_Y,
     },
-    // Upper 1st-Floor Rooms & Secret Passages (y = 5.0)
     {
       id: 'upper_west_library',
       kind: 'flat',
@@ -940,9 +1612,13 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     arcadeBays,
     rooms,
     upperRooms,
+    wardrobe,
+    benches,
     secretSwitches,
     relics,
     parkour,
+    stairSpec,
+    solidVolumes,
     walkableSurfaces,
     walls,
     pillars,

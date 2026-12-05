@@ -6,20 +6,38 @@ import { PortalAudioEngine } from '../engine/audio';
 import { FirstPersonInputController } from '../engine/input';
 import {
   detectPlayerZone,
+  movePlayerWithCollisions,
+  nudgePlayerClearOfDoors,
   resolvePlayerCollisions,
   resolveVerticalPhysics,
 } from '../engine/physics';
 import type { PlayerSnapshot } from '../engine/multiplayer';
+import {
+  createAvatarRig,
+  DEFAULT_APPEARANCE,
+  disposeAvatarRig,
+  sanitizeBackId,
+  sanitizeHatId,
+  sanitizeSkinId,
+  type AvatarAppearance,
+  type AvatarRig,
+  type BackId,
+  type HatId,
+  type SkinId,
+} from '../world/avatar';
 import { buildLobbyAtrium } from '../world/atrium';
 import {
   buildWorldLayout,
+  type BenchSpec,
   type ParkourPlacement,
   type RoomPlacement,
+  type WardrobePlacement,
 } from '../world/layout';
 import { buildParkourCourse, type ParkourSurface } from '../world/parkour';
 import { buildThemedRooms, createFirstPersonVoxelSwarm } from '../world/rooms';
 import { createTextureLibrary } from '../world/textures';
 import { buildUpperRooms } from '../world/upperRooms';
+import { buildWardrobeRoom, type WardrobeRoomContext } from '../world/wardrobeRoom';
 
 export interface ParkourHudState {
   inParkour: boolean;
@@ -45,6 +63,10 @@ export interface PortalHudSnapshot {
   activeGame: GameEntry | null;
   nearbyPrompt: string | null;
   nearbyInteractLabel: string | null;
+  interactKind: 'switch' | 'bench' | 'wardrobe' | 'stand' | null;
+  sittingBench: boolean;
+  inWardrobe: boolean;
+  activeDoorCountdownSec: number | null;
   pointerLocked: boolean;
   teleportGame: GameEntry | null;
   teleportProgress: number;
@@ -59,7 +81,9 @@ export interface PortalHudSnapshot {
 export interface PortalViewportHandle {
   setRemotePlayers: (players: PlayerSnapshot[]) => void;
   setRemotePlayersVisible: (visible: boolean) => void;
+  setAppearance: (appearance: AvatarAppearance, playEquipSound?: boolean) => void;
   warpToGame: (gameId: string) => void;
+  warpToWardrobe: () => void;
   warpToParkour: () => void;
   restartParkourRun: () => void;
   resetToAtrium: () => void;
@@ -67,6 +91,7 @@ export interface PortalViewportHandle {
   triggerInteract: () => void;
   resetRelicHunt: () => void;
   setMuted: (muted: boolean) => void;
+  setMusicMuted: (muted: boolean) => void;
   requestLock: () => void;
   setTouchMove: (x: number, y: number) => void;
   addTouchLook: (dx: number, dy: number) => void;
@@ -76,6 +101,10 @@ export interface PortalViewportHandle {
 
 interface PortalViewportProps {
   games: GameEntry[];
+  initialAppearance?: AvatarAppearance;
+  initialMusicEnabled?: boolean;
+  localBaseColor?: number;
+  onOpenWardrobe?: () => void;
   onHudChange: (snapshot: PortalHudSnapshot) => void;
   onTeleportComplete: (game: GameEntry) => void;
   onPlayerPositionChange: (
@@ -85,7 +114,8 @@ interface PortalViewportProps {
     yaw: number,
     speed: number,
     grounded: boolean,
-    aura: boolean
+    aura: boolean,
+    sitting: boolean
   ) => void;
 }
 
@@ -96,13 +126,13 @@ interface StoredParkourRecord {
 }
 
 interface StoredRelicState {
-  switches: string[];
   relics: string[];
 }
 
 const STORAGE_KEY = 'lobby_atrium_parkour_v1';
 const LEGACY_STORAGE_KEY = 'twilight_courtyard_parkour_v1';
 const RELIC_STORAGE_KEY = 'lobby_atrium_relics_v1';
+const DOOR_AUTO_CLOSE_MS = 15_000;
 const EYE_HEIGHT = 1.66;
 const BASE_FOV = 72;
 const TELEPORT_DURATION = 2.05;
@@ -114,240 +144,82 @@ const _moveVec = new THREE.Vector3();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 interface RemoteAvatar {
-  group: THREE.Group;
-  bodyRoot: THREE.Group;
-  leftLegPivot: THREE.Group;
-  rightLegPivot: THREE.Group;
-  leftArmPivot: THREE.Group;
-  rightArmPivot: THREE.Group;
-  auraGroup: THREE.Group;
-  shadowMesh: THREE.Mesh;
-  shadowMat: THREE.MeshBasicMaterial;
+  rig: AvatarRig;
   target: THREE.Vector3;
   targetYaw: number;
   speed: number;
   grounded: boolean;
+  sitting: boolean;
   walkPhase: number;
   airBlend: number;
+  sitBlend: number;
   phaseOffset: number;
   name: string;
   color: number;
-  tagTexture: THREE.CanvasTexture;
+  skinId: SkinId;
+  hatId: HatId;
+  backId: BackId;
 }
 
 function createRemoteAvatar(player: PlayerSnapshot): RemoteAvatar {
-  const group = new THREE.Group();
-  group.name = `RemotePlayer:${player.id}`;
-
-  const color = new THREE.Color(player.color);
-  const tunicMat = new THREE.MeshStandardMaterial({
-    color,
-    emissive: color,
-    emissiveIntensity: 0.14,
-    roughness: 0.62,
+  const skinId = sanitizeSkinId(player.skinId);
+  const hatId = sanitizeHatId(player.hatId);
+  const backId = sanitizeBackId(player.backId);
+  const rig = createAvatarRig({
+    name: player.name,
+    baseColor: player.color,
+    appearance: { skinId, hatId, backId },
+    aura: Boolean(player.aura),
+    showNameplate: true,
   });
-  const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xffd7b5,
-    roughness: 0.8,
-  });
-  const slateMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.78,
-  });
-  const bootMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    roughness: 0.85,
-  });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
-  const visorMat = new THREE.MeshStandardMaterial({
-    color: 0x0b1222,
-    emissive: 0x22d3ee,
-    emissiveIntensity: 0.35,
-    roughness: 0.3,
-  });
-
-  // Dynamic ground contact shadow (mobile-safe replacement for dynamic shadow maps)
-  const shadowMat = new THREE.MeshBasicMaterial({
-    color: 0x050812,
-    transparent: true,
-    opacity: 0.42,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.38, 16), shadowMat);
-  shadowMesh.rotation.x = -Math.PI / 2;
-  shadowMesh.position.y = 0.025;
-  group.add(shadowMesh);
-
-  const bodyRoot = new THREE.Group();
-  group.add(bodyRoot);
-
-  // Articulated legs (pivoted at hip y = 0.68)
-  const makeLeg = (xOffset: number) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(xOffset, 0.68, 0);
-    const trousers = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.46, 0.22), slateMat);
-    trousers.position.set(0, -0.23, 0);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.22, 0.25), bootMat);
-    boot.position.set(0, -0.57, -0.015);
-    pivot.add(trousers, boot);
-    bodyRoot.add(pivot);
-    return pivot;
-  };
-  const leftLegPivot = makeLeg(-0.12);
-  const rightLegPivot = makeLeg(0.12);
-
-  // Blocky tunic torso + belt + explorer pack
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.64, 0.26), tunicMat);
-  torso.position.set(0, 1.0, 0);
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.09, 0.275), bootMat);
-  belt.position.set(0, 0.74, 0);
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.12), slateMat);
-  pack.position.set(0, 1.02, 0.18);
-  bodyRoot.add(torso, belt, pack);
-
-  // Articulated arms (pivoted at shoulder y = 1.26)
-  const makeArm = (xOffset: number) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(xOffset, 1.26, 0);
-    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.34, 0.18), tunicMat);
-    sleeve.position.set(0, -0.14, 0);
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.24, 0.165), skinMat);
-    hand.position.set(0, -0.42, 0);
-    pivot.add(sleeve, hand);
-    bodyRoot.add(pivot);
-    return pivot;
-  };
-  const leftArmPivot = makeArm(-0.33);
-  const rightArmPivot = makeArm(0.33);
-
-  // Blocky head + cap + directional visor/eyes facing -Z
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), skinMat);
-  head.position.set(0, 1.52, 0);
-  const crown = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.12, 0.41), slateMat);
-  crown.position.set(0, 1.68, 0);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.04), visorMat);
-  visor.position.set(0, 1.54, -0.19);
-  const eyeLeft = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.02), eyeMat);
-  eyeLeft.position.set(-0.08, 1.54, -0.205);
-  const eyeRight = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.02), eyeMat);
-  eyeRight.position.set(0.08, 1.54, -0.205);
-  bodyRoot.add(head, crown, visor, eyeLeft, eyeRight);
-
-  // Floating nameplate sprite
-  const tagCanvas = document.createElement('canvas');
-  tagCanvas.width = 256;
-  tagCanvas.height = 64;
-  const context = tagCanvas.getContext('2d');
-  if (context) {
-    context.fillStyle = 'rgba(7, 12, 25, 0.84)';
-    context.fillRect(4, 8, 248, 48);
-    context.fillStyle = `#${color.getHexString()}`;
-    context.fillRect(4, 8, 6, 48);
-    context.fillStyle = '#ffffff';
-    context.font = '600 26px sans-serif';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText(player.name.slice(0, 20), 132, 33, 222);
-  }
-  const tagTexture = new THREE.CanvasTexture(tagCanvas);
-  const tag = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: tagTexture, transparent: true, depthWrite: false })
-  );
-  tag.position.y = 2.08;
-  tag.scale.set(1.65, 0.41, 1);
-  group.add(tag);
-
-  // Golden Aura Crown Halo & Orbiting Sparkles (unlocked when all 8 relics are found)
-  const auraGroup = new THREE.Group();
-  auraGroup.position.y = 1.88;
-  const auraRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.42, 0.025, 6, 20),
-    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.88 })
-  );
-  auraRing.rotation.x = Math.PI / 2;
-  auraGroup.add(auraRing);
-  const sparkGeo = new THREE.OctahedronGeometry(0.055, 0);
-  const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  for (let s = 0; s < 4; s++) {
-    const a = (s / 4) * Math.PI * 2;
-    const spark = new THREE.Mesh(sparkGeo, sparkMat);
-    spark.position.set(Math.cos(a) * 0.48, -0.35 + (s % 2) * 0.25, Math.sin(a) * 0.48);
-    auraGroup.add(spark);
-  }
-  auraGroup.visible = Boolean(player.aura);
-  group.add(auraGroup);
-
-  group.position.set(player.x, player.y, player.z);
-  group.rotation.y = player.yaw;
+  rig.group.name = `RemotePlayer:${player.id}`;
+  rig.group.position.set(player.x, player.y, player.z);
+  rig.group.rotation.y = player.yaw;
 
   const phaseOffset =
     ([...player.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % 628) / 100;
 
   return {
-    group,
-    bodyRoot,
-    leftLegPivot,
-    rightLegPivot,
-    leftArmPivot,
-    rightArmPivot,
-    auraGroup,
-    shadowMesh,
-    shadowMat,
+    rig,
     target: new THREE.Vector3(player.x, player.y, player.z),
     targetYaw: player.yaw,
     speed: player.speed,
     grounded: player.grounded,
+    sitting: Boolean(player.sitting),
     walkPhase: phaseOffset,
     airBlend: player.grounded ? 0 : 1,
+    sitBlend: player.sitting ? 1 : 0,
     phaseOffset,
     name: player.name,
     color: player.color,
-    tagTexture,
+    skinId,
+    hatId,
+    backId,
   };
-}
-
-function disposeRemoteAvatar(avatar: RemoteAvatar): void {
-  const materials = new Set<THREE.Material>();
-  avatar.group.traverse((object) => {
-    if (!(object as THREE.Mesh).isMesh && !(object as THREE.Sprite).isSprite) return;
-    const renderable = object as THREE.Mesh | THREE.Sprite;
-    if ('geometry' in renderable && renderable.geometry) {
-      renderable.geometry.dispose();
-    }
-    const material = renderable.material;
-    if (Array.isArray(material)) {
-      material.forEach((entry) => materials.add(entry));
-    } else if (material) {
-      materials.add(material);
-    }
-  });
-  for (const material of materials) {
-    material.dispose();
-  }
-  avatar.tagTexture.dispose();
 }
 
 function loadRecord(): StoredParkourRecord {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return { highscore: 0, bestTimeMs: null, clears: 0 };
     const parsed = JSON.parse(raw) as Partial<StoredParkourRecord>;
     return {
-      highscore: typeof parsed.highscore === 'number' ? parsed.highscore : 0,
-      bestTimeMs: typeof parsed.bestTimeMs === 'number' ? parsed.bestTimeMs : null,
-      clears: typeof parsed.clears === 'number' ? parsed.clears : 0,
+      highscore: typeof parsed.highscore === 'number' && Number.isFinite(parsed.highscore) ? parsed.highscore : 0,
+      bestTimeMs:
+        typeof parsed.bestTimeMs === 'number' && Number.isFinite(parsed.bestTimeMs)
+          ? parsed.bestTimeMs
+          : null,
+      clears: typeof parsed.clears === 'number' && Number.isFinite(parsed.clears) ? parsed.clears : 0,
     };
   } catch {
     return { highscore: 0, bestTimeMs: null, clears: 0 };
   }
 }
 
-function saveRecord(rec: StoredParkourRecord) {
+function saveRecord(record: StoredParkourRecord) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(rec));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(record));
   } catch {
     // Ignore storage quota errors
   }
@@ -356,35 +228,50 @@ function saveRecord(rec: StoredParkourRecord) {
 function loadRelicState(): StoredRelicState {
   try {
     const raw = localStorage.getItem(RELIC_STORAGE_KEY);
-    if (!raw) return { switches: [], relics: [] };
+    if (!raw) return { relics: [] };
     const parsed = JSON.parse(raw) as Partial<StoredRelicState>;
     return {
-      switches: Array.isArray(parsed.switches) ? parsed.switches.filter((x) => typeof x === 'string') : [],
       relics: Array.isArray(parsed.relics) ? parsed.relics.filter((x) => typeof x === 'string') : [],
     };
   } catch {
-    return { switches: [], relics: [] };
+    return { relics: [] };
   }
 }
 
-function saveRelicState(switches: ReadonlySet<string>, relics: ReadonlySet<string>) {
+function saveRelicState(relics: ReadonlySet<string>) {
   try {
-    localStorage.setItem(
-      RELIC_STORAGE_KEY,
-      JSON.stringify({ switches: [...switches], relics: [...relics] })
-    );
+    localStorage.setItem(RELIC_STORAGE_KEY, JSON.stringify({ relics: [...relics] }));
   } catch {
     // Ignore storage quota errors
   }
 }
 
 export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewportProps>(
-  ({ games, onHudChange, onTeleportComplete, onPlayerPositionChange }, ref) => {
+  (
+    {
+      games,
+      initialAppearance = DEFAULT_APPEARANCE,
+      initialMusicEnabled = false,
+      localBaseColor = 0x22d3ee,
+      onOpenWardrobe,
+      onHudChange,
+      onTeleportComplete,
+      onPlayerPositionChange,
+    },
+    ref
+  ) => {
     const mountRef = useRef<HTMLDivElement | null>(null);
     const [webglLost, setWebglLost] = useState(false);
     const remotePlayersRef = useRef<PlayerSnapshot[]>([]);
     const remotePlayersVisibleRef = useRef(true);
+    const appearanceRef = useRef<AvatarAppearance>(initialAppearance);
+    const initialMusicEnabledRef = useRef<boolean>(initialMusicEnabled);
+    initialMusicEnabledRef.current = initialMusicEnabled;
+    const localBaseColorRef = useRef<number>(localBaseColor);
+    localBaseColorRef.current = localBaseColor;
 
+    const onOpenWardrobeRef = useRef(onOpenWardrobe);
+    onOpenWardrobeRef.current = onOpenWardrobe;
     const onHudChangeRef = useRef(onHudChange);
     onHudChangeRef.current = onHudChange;
     const onTeleportCompleteRef = useRef(onTeleportComplete);
@@ -394,18 +281,22 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
 
     const controllerRef = useRef<FirstPersonInputController | null>(null);
     const audioRef = useRef<PortalAudioEngine | null>(null);
+    const wardrobeCtxRef = useRef<WardrobeRoomContext | null>(null);
+    const hasGoldenAuraRef = useRef(false);
     const simRef = useRef<{
       feetPos: THREE.Vector3;
       velocity: THREE.Vector3;
       yaw: number;
       pitch: number;
       grounded: boolean;
+      sittingBench: BenchSpec | null;
       coyoteTimer: number;
       teleportGame: GameEntry | null;
       teleportProgress: number;
       teleportCooldown: number;
       redirectTriggered: boolean;
       rooms: RoomPlacement[];
+      wardrobe: WardrobePlacement;
       parkour: ParkourPlacement;
       spawnPos: THREE.Vector3;
       resetParkourRun: () => void;
@@ -420,11 +311,20 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       setRemotePlayersVisible: (visible: boolean) => {
         remotePlayersVisibleRef.current = visible;
       },
+      setAppearance: (appearance: AvatarAppearance, playEquipSound = false) => {
+        appearanceRef.current = appearance;
+        wardrobeCtxRef.current?.setAppearance(appearance, hasGoldenAuraRef.current);
+        if (playEquipSound) {
+          audioRef.current?.unlock();
+          audioRef.current?.playWardrobeEquip();
+        }
+      },
       warpToGame: (gameId: string) => {
         const sim = simRef.current;
         if (!sim) return;
         const room = sim.rooms.find((r) => r.game.id === gameId);
         if (!room) return;
+        sim.sittingBench = null;
         sim.feetPos.set(room.approachX, 0, room.approachZ);
         sim.velocity.set(0, 0, 0);
         sim.yaw = Math.atan2(-room.forwardX, -room.forwardZ);
@@ -436,9 +336,25 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         controllerRef.current?.resetMovement();
         audioRef.current?.unlock();
       },
+      warpToWardrobe: () => {
+        const sim = simRef.current;
+        if (!sim) return;
+        sim.sittingBench = null;
+        sim.feetPos.set(sim.wardrobe.approachX, 0, sim.wardrobe.approachZ);
+        sim.velocity.set(0, 0, 0);
+        sim.yaw = -Math.PI / 2; // Look East into Atelier Wardrobe archway
+        sim.pitch = 0.02;
+        sim.grounded = true;
+        sim.teleportGame = null;
+        sim.teleportProgress = 0;
+        sim.redirectTriggered = false;
+        controllerRef.current?.resetMovement();
+        audioRef.current?.unlock();
+      },
       warpToParkour: () => {
         const sim = simRef.current;
         if (!sim) return;
+        sim.sittingBench = null;
         sim.feetPos.set(sim.parkour.approachX, 0, sim.parkour.approachZ);
         sim.velocity.set(0, 0, 0);
         sim.yaw = Math.atan2(-sim.parkour.forwardX, -sim.parkour.forwardZ);
@@ -456,6 +372,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       resetToAtrium: () => {
         const sim = simRef.current;
         if (!sim) return;
+        sim.sittingBench = null;
         sim.feetPos.set(sim.spawnPos.x, 0, sim.spawnPos.z);
         sim.velocity.set(0, 0, 0);
         sim.yaw = 0;
@@ -495,6 +412,12 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       },
       setMuted: (muted: boolean) => {
         audioRef.current?.setMuted(muted);
+      },
+      setMusicMuted: (muted: boolean) => {
+        if (!muted) {
+          audioRef.current?.unlock();
+        }
+        audioRef.current?.setMusicMuted(muted);
       },
       requestLock: () => {
         audioRef.current?.unlock();
@@ -648,9 +571,17 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         isSoftwareGl || isMobileDevice
       );
       const parkourCtx = buildParkourCourse(scene, layout.parkour, textures);
+      const wardrobeCtx = buildWardrobeRoom(
+        scene,
+        layout,
+        textures,
+        localBaseColorRef.current,
+        isSoftwareGl || isMobileDevice
+      );
+      wardrobeCtxRef.current = wardrobeCtx;
       const fpVoxels = createFirstPersonVoxelSwarm(scene);
 
-      // Subtle orbiting Golden Aura sparkles visible around the local camera once all 8 relics are unlocked
+      // Subtle orbiting Golden Aura sparkles visible around the local camera once all 9 relics are unlocked
       const auraSparkCount = 16;
       const auraSparkMesh = new THREE.InstancedMesh(
         new THREE.OctahedronGeometry(0.032, 0),
@@ -675,24 +606,24 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         ...upperRoomsCtx.propColliders,
       ];
 
-      // Initialize 3D Highscore Monument & Persistent Easter-Egg State
+      // Initialize 3D Highscore Monument & Persistent Relic State + 15s Auto-Closing Door Deadlines
       const record = loadRecord();
       atriumCtx.updateLeaderboard(record.highscore, record.bestTimeMs, record.clears);
 
       const storedRelicState = loadRelicState();
-      const activatedSwitches = new Set<string>(storedRelicState.switches);
       const collectedRelics = new Set<string>(storedRelicState.relics);
+      hasGoldenAuraRef.current = collectedRelics.size >= layout.relics.length;
+      wardrobeCtx.setAppearance(appearanceRef.current, hasGoldenAuraRef.current);
+
+      const doorDeadlines = new Map<string, number>();
+      const activeSwitches = new Set<string>();
       const openDoors = new Set<string>();
       const syncSecretState = () => {
         openDoors.clear();
-        for (const sw of layout.secretSwitches) {
-          if (activatedSwitches.has(sw.id)) {
-            for (const doorId of sw.doorIds) {
-              openDoors.add(doorId);
-            }
-          }
+        for (const doorId of doorDeadlines.keys()) {
+          openDoors.add(doorId);
         }
-        upperRoomsCtx.setActivatedSwitches(activatedSwitches);
+        upperRoomsCtx.setDoorAndSwitchState(openDoors, activeSwitches);
         upperRoomsCtx.setCollectedRelics(collectedRelics);
       };
       syncSecretState();
@@ -702,6 +633,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       }
 
       const audio = new PortalAudioEngine();
+      audio.setMusicMuted(!initialMusicEnabledRef.current);
       audioRef.current = audio;
 
       // Parkour Run State
@@ -752,25 +684,80 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       );
 
       let nearbySwitchSpec: (typeof layout.secretSwitches)[number] | null = null;
+      let nearbyBenchSpec: BenchSpec | null = null;
+      let inWardrobeZone = false;
       let discoveryBanner: string | null = null;
       let discoveryUntilMs = 0;
 
+      const standUpFromBench = () => {
+        const bench = sim.sittingBench;
+        if (!bench) return;
+        sim.sittingBench = null;
+        sim.feetPos.set(bench.exitX, 0, bench.exitZ);
+        sim.velocity.set(0, 0, 0);
+        sim.grounded = true;
+        audio.playStandUp();
+      };
+
       const triggerInteract = () => {
-        if (!nearbySwitchSpec || activatedSwitches.has(nearbySwitchSpec.id)) return;
-        activatedSwitches.add(nearbySwitchSpec.id);
-        syncSecretState();
-        saveRelicState(activatedSwitches, collectedRelics);
-        audio.playSecretDoor();
-        discoveryBanner = `Secret Passage Opened · ${nearbySwitchSpec.label}`;
-        discoveryUntilMs = performance.now() + 3600;
-        nearbySwitchSpec = null;
+        if (sim.sittingBench) {
+          standUpFromBench();
+          return;
+        }
+        if (nearbySwitchSpec) {
+          const nowMs = performance.now();
+          const anyOpen = nearbySwitchSpec.doorIds.some((d) => doorDeadlines.has(d));
+          if (anyOpen) {
+            const closingSet = new Set(nearbySwitchSpec.doorIds);
+            nudgePlayerClearOfDoors(sim.feetPos, layout.walls, closingSet);
+            for (const d of nearbySwitchSpec.doorIds) {
+              doorDeadlines.delete(d);
+            }
+            for (const sw of layout.secretSwitches) {
+              if (!sw.doorIds.some((d) => doorDeadlines.has(d))) {
+                activeSwitches.delete(sw.id);
+              }
+            }
+            syncSecretState();
+            audio.playSecretDoor(false);
+            discoveryBanner = nearbySwitchSpec.closeLabel;
+            discoveryUntilMs = nowMs + 2400;
+          } else {
+            for (const d of nearbySwitchSpec.doorIds) {
+              doorDeadlines.set(d, nowMs + DOOR_AUTO_CLOSE_MS);
+            }
+            activeSwitches.add(nearbySwitchSpec.id);
+            syncSecretState();
+            audio.playSecretDoor(true);
+            discoveryBanner = `${nearbySwitchSpec.label} (closes in 15s)`;
+            discoveryUntilMs = nowMs + 3400;
+          }
+          return;
+        }
+        if (inWardrobeZone) {
+          input.exitPointerLock();
+          onOpenWardrobeRef.current?.();
+          return;
+        }
+        if (nearbyBenchSpec && sim.feetPos.y < 1.2) {
+          sim.sittingBench = nearbyBenchSpec;
+          sim.feetPos.set(nearbyBenchSpec.x, 0, nearbyBenchSpec.z);
+          sim.velocity.set(0, 0, 0);
+          sim.yaw = nearbyBenchSpec.faceYaw;
+          sim.pitch = 0.02;
+          sim.grounded = true;
+          audio.playSitDown();
+        }
       };
 
       const resetRelicHunt = () => {
-        activatedSwitches.clear();
+        doorDeadlines.clear();
+        activeSwitches.clear();
         collectedRelics.clear();
+        hasGoldenAuraRef.current = false;
+        wardrobeCtx.setAppearance(appearanceRef.current, false);
         syncSecretState();
-        saveRelicState(activatedSwitches, collectedRelics);
+        saveRelicState(collectedRelics);
         discoveryBanner = 'Easter Egg & Relic Hunt reset';
         discoveryUntilMs = performance.now() + 2600;
       };
@@ -782,12 +769,14 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         pitch: 0.02,
         grounded: true,
         groundSurface: 'normal' as ParkourSurface,
+        sittingBench: null as BenchSpec | null,
         coyoteTimer: 0,
         teleportGame: null as GameEntry | null,
         teleportProgress: 0,
         teleportCooldown: 0,
         redirectTriggered: false,
         rooms: layout.rooms,
+        wardrobe: layout.wardrobe,
         parkour: layout.parkour,
         spawnPos: sessionSpawnPos.clone(),
         resetParkourRun,
@@ -867,6 +856,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       let lastRoomId: string | null = null;
       let lastHudPush = 0;
       let lastPlayerSync = 0;
+      let eyeHeightBlend = EYE_HEIGHT;
 
       const lastHud: PortalHudSnapshot = {
         currentZoneTitle: 'Lobby Atrium',
@@ -874,12 +864,16 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         activeGame: null,
         nearbyPrompt: null,
         nearbyInteractLabel: null,
+        interactKind: null,
+        sittingBench: false,
+        inWardrobe: false,
+        activeDoorCountdownSec: null,
         pointerLocked: false,
         teleportGame: null,
         teleportProgress: 0,
         relicsCollected: collectedRelics.size,
         totalRelics: layout.relics.length,
-        goldenAura: collectedRelics.size >= layout.relics.length,
+        goldenAura: hasGoldenAuraRef.current,
         collectedRelicIds: [...collectedRelics],
         discoveryBanner: null,
         parkour: {
@@ -968,12 +962,37 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           resetParkourRun();
         }
 
-        // 1. Camera Look Update
+        // 1. Auto-close expired Secret Doors (15s timer) with safe threshold nudge
+        if (doorDeadlines.size > 0) {
+          const expiredDoors = new Set<string>();
+          for (const [doorId, deadline] of doorDeadlines) {
+            if (nowMs >= deadline) {
+              expiredDoors.add(doorId);
+            }
+          }
+          if (expiredDoors.size > 0) {
+            nudgePlayerClearOfDoors(sim.feetPos, layout.walls, expiredDoors);
+            for (const doorId of expiredDoors) {
+              doorDeadlines.delete(doorId);
+            }
+            for (const sw of layout.secretSwitches) {
+              if (!sw.doorIds.some((d) => doorDeadlines.has(d))) {
+                activeSwitches.delete(sw.id);
+              }
+            }
+            syncSecretState();
+            audio.playSecretDoor(false);
+            discoveryBanner = 'Secret passage sealed shut';
+            discoveryUntilMs = nowMs + 2400;
+          }
+        }
+
+        // 2. Camera Look Update
         const look = input.consumeLookDeltas();
         sim.yaw += look.yaw;
         sim.pitch = THREE.MathUtils.clamp(sim.pitch + look.pitch, -1.28, 1.28);
 
-        // 2. Power-up timers & Minecraft Horizontal Movement
+        // 3. Power-up timers & Horizontal Movement (or Seated Bench Handling)
         if (parkourRun.speedBoostTimer > 0) {
           parkourRun.speedBoostTimer = Math.max(0, parkourRun.speedBoostTimer - dt);
         }
@@ -982,6 +1001,19 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         }
 
         const axes = input.getMovementAxes();
+
+        // Stand up automatically if player moves or jumps while seated on a Marble Bench
+        if (sim.sittingBench) {
+          const wantsExit =
+            input.jumpBufferTimer > 0 ||
+            input.jumpHeld ||
+            Math.hypot(axes.forward, axes.right) > 0.35;
+          if (wantsExit) {
+            input.jumpBufferTimer = 0;
+            standUpFromBench();
+          }
+        }
+
         const boostMult = parkourRun.speedBoostTimer > 0 ? 1.32 : 1.0;
         const iceBonus = sim.grounded && sim.groundSurface === 'ice' ? 1.12 : 1.0;
         const moveSpeed = (axes.sprint ? 7.4 : 5.0) * boostMult * iceBonus;
@@ -1003,6 +1035,9 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           input.resetMovement();
           sim.velocity.x = 0;
           sim.velocity.z = 0;
+        } else if (sim.sittingBench) {
+          sim.velocity.set(0, 0, 0);
+          sim.feetPos.set(sim.sittingBench.x, 0, sim.sittingBench.z);
         } else {
           // Slippery momentum on Packed Ice, snappy stop/go on stone, crisp strafe in air
           const accelLambda = sim.grounded
@@ -1015,13 +1050,18 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           sim.velocity.x = THREE.MathUtils.damp(sim.velocity.x, _moveVec.x, accelLambda, dt);
           sim.velocity.z = THREE.MathUtils.damp(sim.velocity.z, _moveVec.z, accelLambda, dt);
 
-          sim.feetPos.x += sim.velocity.x * dt;
-          sim.feetPos.z += sim.velocity.z * dt;
-
-          resolvePlayerCollisions(sim.feetPos, layout.walls, allPillars, openDoors);
+          movePlayerWithCollisions(
+            sim.feetPos,
+            sim.velocity.x * dt,
+            sim.velocity.z * dt,
+            layout.walls,
+            allPillars,
+            openDoors,
+            layout.solidVolumes
+          );
         }
 
-        // 3. Minecraft Jump Buffer, Auto-Hop (hold Space/Jump), Tight Coyote & Sprint-Jump Burst
+        // 4. Jump Buffer & Vertical Physics
         if (input.jumpBufferTimer > 0) {
           input.jumpBufferTimer = Math.max(0, input.jumpBufferTimer - dt);
         }
@@ -1032,6 +1072,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         }
 
         const wantsGroundJump =
+          !sim.sittingBench &&
           (input.jumpBufferTimer > 0 || (input.jumpHeld && sim.grounded)) &&
           sim.coyoteTimer > 0 &&
           !sim.teleportGame;
@@ -1041,7 +1082,6 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           sim.grounded = false;
           sim.coyoteTimer = 0;
           input.jumpBufferTimer = 0;
-          // Minecraft Sprint-Jump horizontal impulse
           if (axes.sprint && hasMoveInput) {
             const sprintJumpSpeed = 8.15 * boostMult;
             const curHoriz = Math.hypot(sim.velocity.x, sim.velocity.z);
@@ -1054,147 +1094,185 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
             }
           }
           audio.playJump();
-        } else if (input.jumpBufferTimer > 0 && !sim.teleportGame && parkourRun.airJumps > 0) {
+        } else if (
+          !sim.sittingBench &&
+          input.jumpBufferTimer > 0 &&
+          !sim.teleportGame &&
+          parkourRun.airJumps > 0
+        ) {
           sim.velocity.y = JUMP_VELOCITY * 0.96;
           parkourRun.airJumps -= 1;
           input.jumpBufferTimer = 0;
           audio.playPowerUp();
         }
 
-        const gravScale = parkourRun.lowGravTimer > 0 ? 0.62 : 1.0;
-        const prevFeetY = sim.feetPos.y;
-        const vert = resolveVerticalPhysics(
-          sim.feetPos,
-          prevFeetY,
-          sim.velocity.y,
-          dt,
-          layout.parkour,
-          layout.walkableSurfaces,
-          parkourCtx.platforms,
-          parkourCtx.obstacles,
-          gravScale
-        );
-        sim.feetPos.y = vert.nextFeetY;
-        sim.velocity.y = vert.nextVy;
-        sim.grounded = vert.result.grounded;
-        sim.groundSurface = vert.result.surface;
-        if (vert.result.bounced) {
-          audio.playPowerUp();
-        }
+        if (sim.sittingBench) {
+          sim.feetPos.y = 0;
+          sim.velocity.y = 0;
+          sim.grounded = true;
+          sim.groundSurface = 'normal';
+        } else {
+          const gravScale = parkourRun.lowGravTimer > 0 ? 0.62 : 1.0;
+          const prevFeetY = sim.feetPos.y;
+          const vert = resolveVerticalPhysics(
+            sim.feetPos,
+            prevFeetY,
+            sim.velocity.y,
+            dt,
+            layout.parkour,
+            layout.walkableSurfaces,
+            parkourCtx.platforms,
+            parkourCtx.obstacles,
+            gravScale,
+            layout.solidVolumes
+          );
+          sim.feetPos.y = vert.nextFeetY;
+          sim.velocity.y = vert.nextVy;
+          sim.grounded = vert.result.grounded;
+          sim.groundSurface = vert.result.surface;
+          if (!vert.result.inParkourCourse) {
+            resolvePlayerCollisions(sim.feetPos, layout.walls, allPillars, openDoors, layout.solidVolumes);
+          }
+          if (vert.result.bounced) {
+            audio.playPowerUp();
+          }
 
-        // 4. Parkour Run, Power-Up Pickups & Competitive Scoring Logic
-        parkourRun.inCourse = vert.result.inParkourCourse;
-        if (parkourRun.inCourse) {
-          // Check collectible power-ups
-          const pRelX = sim.feetPos.x - layout.parkour.doorX;
-          const pRelZ = sim.feetPos.z - layout.parkour.doorZ;
-          const localX = pRelX * layout.parkour.rightX + pRelZ * layout.parkour.rightZ;
-          const localZ = -(pRelX * layout.parkour.forwardX + pRelZ * layout.parkour.forwardZ);
+          parkourRun.inCourse = vert.result.inParkourCourse;
+          if (parkourRun.inCourse) {
+            const pRelX = sim.feetPos.x - layout.parkour.doorX;
+            const pRelZ = sim.feetPos.z - layout.parkour.doorZ;
+            const localX = pRelX * layout.parkour.rightX + pRelZ * layout.parkour.rightZ;
+            const localZ = -(pRelX * layout.parkour.forwardX + pRelZ * layout.parkour.forwardZ);
 
-          for (const pu of parkourCtx.powerUps) {
-            if (pu.collected) continue;
-            if (
-              Math.hypot(localX - pu.lx, localZ - pu.lz) < 1.15 &&
-              Math.abs(sim.feetPos.y + 0.9 - pu.y) < 1.5
-            ) {
-              parkourCtx.collectPowerUp(pu.id);
-              audio.playPowerUp();
-              parkourRun.bonusPoints += 50;
-              if (pu.type === 'speed') {
-                parkourRun.speedBoostTimer = 5.0;
-                parkourRun.pickupBanner = '+50 PTS · Speed Surge (5s)';
-              } else if (pu.type === 'double_jump') {
-                parkourRun.airJumps = Math.min(2, parkourRun.airJumps + 1);
-                parkourRun.pickupBanner = '+50 PTS · Air Jump Ready';
-              } else {
-                parkourRun.lowGravTimer = 5.5;
-                parkourRun.pickupBanner = '+50 PTS · Feather Float (5.5s)';
+            for (const pu of parkourCtx.powerUps) {
+              if (pu.collected) continue;
+              if (
+                Math.hypot(localX - pu.lx, localZ - pu.lz) < 1.15 &&
+                Math.abs(sim.feetPos.y + 0.9 - pu.y) < 1.5
+              ) {
+                parkourCtx.collectPowerUp(pu.id);
+                audio.playPowerUp();
+                parkourRun.bonusPoints += 50;
+                if (pu.type === 'speed') {
+                  parkourRun.speedBoostTimer = 5.0;
+                  parkourRun.pickupBanner = '+50 PTS · Speed Surge (5s)';
+                } else if (pu.type === 'double_jump') {
+                  parkourRun.airJumps = Math.min(2, parkourRun.airJumps + 1);
+                  parkourRun.pickupBanner = '+50 PTS · Air Jump Ready';
+                } else {
+                  parkourRun.lowGravTimer = 5.5;
+                  parkourRun.pickupBanner = '+50 PTS · Feather Float (5.5s)';
+                }
+                parkourRun.pickupUntilMs = nowMs + 2400;
               }
-              parkourRun.pickupUntilMs = nowMs + 2400;
             }
-          }
 
-          if (vert.result.pastStartGate && !parkourRun.active && !parkourRun.finished) {
-            parkourRun.active = true;
-            parkourRun.startTimeMs = nowMs;
-            parkourRun.elapsedMs = 0;
-            parkourRun.maxStage = 0;
-            parkourRun.currentStage = 0;
-            parkourRun.bonusPoints = 0;
-          }
+            if (vert.result.pastStartGate && !parkourRun.active && !parkourRun.finished) {
+              parkourRun.active = true;
+              parkourRun.startTimeMs = nowMs;
+              parkourRun.elapsedMs = 0;
+              parkourRun.maxStage = 0;
+              parkourRun.currentStage = 0;
+              parkourRun.bonusPoints = 0;
+            }
 
-          if (parkourRun.active && !parkourRun.finished) {
-            parkourRun.elapsedMs = nowMs - parkourRun.startTimeMs;
-            if (vert.result.landedStage !== null) {
-              parkourRun.currentStage = vert.result.landedStage;
-              if (vert.result.landedStage > parkourRun.maxStage) {
-                parkourRun.maxStage = vert.result.landedStage;
-                parkourRun.lastScore = parkourRun.maxStage * 100 + parkourRun.bonusPoints;
-                if (!vert.result.reachedGoal) {
-                  audio.playCheckpoint(parkourRun.maxStage);
+            if (parkourRun.active && !parkourRun.finished) {
+              parkourRun.elapsedMs = nowMs - parkourRun.startTimeMs;
+              if (vert.result.landedStage !== null) {
+                parkourRun.currentStage = vert.result.landedStage;
+                if (vert.result.landedStage > parkourRun.maxStage) {
+                  parkourRun.maxStage = vert.result.landedStage;
+                  parkourRun.lastScore = parkourRun.maxStage * 100 + parkourRun.bonusPoints;
+                  if (!vert.result.reachedGoal) {
+                    audio.playCheckpoint(parkourRun.maxStage);
+                  }
                 }
               }
-            }
 
-            if (vert.result.reachedGoal) {
-              parkourRun.finished = true;
-              parkourRun.active = false;
-              const clearSec = Math.max(4, parkourRun.elapsedMs / 1000);
-              const speedBonus = Math.round(60000 / clearSec);
-              const totalScore =
-                parkourCtx.totalStages * 100 + parkourRun.bonusPoints + speedBonus;
-              parkourRun.lastScore = totalScore;
-              audio.playVictoryFanfare();
-              commitHighscore(totalScore, parkourRun.elapsedMs);
-            }
-          }
-
-          if (vert.result.fellInAbyss) {
-            audio.playFall();
-            const partialScore = parkourRun.maxStage * 100 + parkourRun.bonusPoints;
-            if (partialScore > 0) {
-              commitHighscore(partialScore, null);
-            }
-            resetParkourRun();
-          }
-        } else {
-          const partialScore = parkourRun.maxStage * 100 + parkourRun.bonusPoints;
-          if (parkourRun.active && partialScore > 0) {
-            commitHighscore(partialScore, null);
-          }
-          parkourRun.active = false;
-          parkourRun.finished = false;
-          parkourRun.currentStage = 0;
-          parkourRun.speedBoostTimer = 0;
-          parkourRun.lowGravTimer = 0;
-          parkourRun.airJumps = 0;
-        }
-
-        // 5. Relic Proximity Pickup, Zone & Teleporter Detection
-        if (sim.feetPos.y >= 4.2) {
-          for (const relic of layout.relics) {
-            if (collectedRelics.has(relic.id)) continue;
-            if (Math.hypot(sim.feetPos.x - relic.x, sim.feetPos.z - relic.z) < 1.38) {
-              collectedRelics.add(relic.id);
-              upperRoomsCtx.setCollectedRelics(collectedRelics);
-              saveRelicState(activatedSwitches, collectedRelics);
-              if (collectedRelics.size >= layout.relics.length) {
-                audio.playAuraUnlock();
-                discoveryBanner = `All ${layout.relics.length} Relics Found · Golden Aura Unlocked!`;
-                discoveryUntilMs = nowMs + 5000;
-              } else {
-                audio.playRelicPickup();
-                discoveryBanner = `Found ${relic.name} (${collectedRelics.size}/${layout.relics.length})`;
-                discoveryUntilMs = nowMs + 3400;
+              if (vert.result.reachedGoal) {
+                parkourRun.finished = true;
+                parkourRun.active = false;
+                const clearSec = Math.max(4, parkourRun.elapsedMs / 1000);
+                const speedBonus = Math.round(60000 / clearSec);
+                const totalScore =
+                  parkourCtx.totalStages * 100 + parkourRun.bonusPoints + speedBonus;
+                parkourRun.lastScore = totalScore;
+                audio.playVictoryFanfare();
+                commitHighscore(totalScore, parkourRun.elapsedMs);
               }
             }
+
+            if (vert.result.fellInAbyss) {
+              audio.playFall();
+              const partialScore = parkourRun.maxStage * 100 + parkourRun.bonusPoints;
+              if (partialScore > 0) {
+                commitHighscore(partialScore, null);
+              }
+              resetParkourRun();
+            }
+          } else {
+            const partialScore = parkourRun.maxStage * 100 + parkourRun.bonusPoints;
+            if (parkourRun.active && partialScore > 0) {
+              commitHighscore(partialScore, null);
+            }
+            parkourRun.active = false;
+            parkourRun.finished = false;
+            parkourRun.currentStage = 0;
+            parkourRun.speedBoostTimer = 0;
+            parkourRun.lowGravTimer = 0;
+            parkourRun.airJumps = 0;
           }
         }
 
-        const zone = detectPlayerZone(sim.feetPos, layout, activatedSwitches);
-        nearbySwitchSpec = zone.nearSwitch;
+        // 5. 3D Relic Proximity Pickup (1st Floor + Behind-Stairs Study), Zone & Teleporter Detection
+        for (const relic of layout.relics) {
+          if (collectedRelics.has(relic.id)) continue;
+          const dist3D = Math.hypot(
+            sim.feetPos.x - relic.x,
+            sim.feetPos.y + 0.9 - relic.y,
+            sim.feetPos.z - relic.z
+          );
+          if (dist3D < 1.55) {
+            collectedRelics.add(relic.id);
+            upperRoomsCtx.setCollectedRelics(collectedRelics);
+            saveRelicState(collectedRelics);
+            const unlockedAura = collectedRelics.size >= layout.relics.length;
+            hasGoldenAuraRef.current = unlockedAura;
+            wardrobeCtx.setAppearance(appearanceRef.current, unlockedAura);
+            if (unlockedAura) {
+              audio.playAuraUnlock();
+              discoveryBanner = `All ${layout.relics.length} Relics Found · Golden Aura Unlocked!`;
+              discoveryUntilMs = nowMs + 5000;
+            } else {
+              audio.playRelicPickup();
+              discoveryBanner = `Found ${relic.name} (${collectedRelics.size}/${layout.relics.length})`;
+              discoveryUntilMs = nowMs + 3400;
+            }
+          }
+        }
 
-        const currentRoomId = zone.activeRoom?.game.id ?? zone.activeUpperRoom?.id ?? null;
+        const zone = detectPlayerZone(sim.feetPos, layout);
+        nearbySwitchSpec = zone.nearSwitch;
+        nearbyBenchSpec = zone.nearBench;
+        inWardrobeZone = zone.inWardrobe;
+
+        // Spatial water fountain ambient audio
+        const fountainDist = Math.hypot(
+          sim.feetPos.x - layout.fountainCenter.x,
+          sim.feetPos.z - layout.fountainCenter.y
+        );
+        const canHearFountain =
+          sim.feetPos.y < 3.6 &&
+          !parkourRun.inCourse &&
+          !zone.activeRoom &&
+          !zone.inWardrobe &&
+          zone.inSecretPassage !== 'stair_secret';
+        audio.updateFountainProximity(fountainDist, canHearFountain);
+
+        const currentRoomId =
+          zone.activeRoom?.game.id ??
+          zone.activeUpperRoom?.id ??
+          (zone.inWardrobe ? 'wardrobe' : zone.inSecretPassage === 'stair_secret' ? 'stair_secret' : null);
         if (currentRoomId !== lastRoomId) {
           if (currentRoomId !== null) {
             audio.playRoomChime();
@@ -1231,22 +1309,40 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           }
         }
 
-        // 6. Camera Transform, Head Bob & Voxelization FOV Warp
+        // 6. Camera Transform, Seated Eye Height, Surface-Aware Footsteps & Voxelization FOV
         const horizSpeed = Math.hypot(sim.velocity.x, sim.velocity.z);
-        if (sim.grounded && horizSpeed > 0.4 && !prefersReducedMotion) {
+        if (!sim.sittingBench && sim.grounded && horizSpeed > 0.4 && !prefersReducedMotion) {
           walkPhase += dt * horizSpeed * 1.45;
           const stepCycle = Math.floor(walkPhase / Math.PI);
           if (stepCycle !== lastStepCycle) {
             lastStepCycle = stepCycle;
-            audio.playFootstep(currentRoomId !== null || parkourRun.inCourse);
+            const stepMat =
+              sim.groundSurface === 'ice'
+                ? 'ice'
+                : parkourRun.inCourse
+                ? 'gauntlet'
+                : zone.activeRoom
+                ? 'arcade'
+                : zone.inWardrobe ||
+                  zone.activeUpperRoom?.id === 'library' ||
+                  zone.inSecretPassage === 'stair_secret'
+                ? 'wood'
+                : zone.inSecretPassage === 'west' ||
+                  zone.inSecretPassage === 'east' ||
+                  zone.inSecretPassage === 'sanctum'
+                ? 'stone'
+                : 'marble';
+            audio.playFootstep(stepMat);
           }
         }
+        const targetEyeHeight = sim.sittingBench ? sim.sittingBench.seatY + 0.88 : EYE_HEIGHT;
+        eyeHeightBlend = THREE.MathUtils.damp(eyeHeightBlend, targetEyeHeight, 11, dt);
         const bobOffset =
-          !prefersReducedMotion && sim.grounded && horizSpeed > 0.4
+          !sim.sittingBench && !prefersReducedMotion && sim.grounded && horizSpeed > 0.4
             ? Math.sin(walkPhase * 2) * 0.038 * Math.min(1, horizSpeed / 5)
             : 0;
 
-        camera.position.set(sim.feetPos.x, sim.feetPos.y + EYE_HEIGHT + bobOffset, sim.feetPos.z);
+        camera.position.set(sim.feetPos.x, sim.feetPos.y + eyeHeightBlend + bobOffset, sim.feetPos.z);
         _euler.set(sim.pitch, sim.yaw, 0, 'YXZ');
         camera.quaternion.setFromEuler(_euler);
 
@@ -1271,6 +1367,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           sim.feetPos.z
         );
         upperRoomsCtx.update(elapsed, dt, sim.feetPos);
+        wardrobeCtx.update(elapsed, sim.feetPos);
         fpVoxels.update(
           camera,
           sim.teleportProgress,
@@ -1306,7 +1403,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
             sim.yaw,
             horizSpeed,
             sim.grounded,
-            hasGoldenAura
+            hasGoldenAura,
+            sim.sittingBench !== null
           );
         }
 
@@ -1315,37 +1413,49 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         const airInterp = 1 - Math.exp(-14 * dt);
         for (const player of remotePlayersRef.current) {
           remoteIds.add(player.id);
+          const nextSkin = sanitizeSkinId(player.skinId);
+          const nextHat = sanitizeHatId(player.hatId);
+          const nextBack = sanitizeBackId(player.backId);
           let avatar = remoteAvatars.get(player.id);
-          if (!avatar || avatar.name !== player.name || avatar.color !== player.color) {
+          if (
+            !avatar ||
+            avatar.name !== player.name ||
+            avatar.color !== player.color ||
+            avatar.skinId !== nextSkin ||
+            avatar.hatId !== nextHat ||
+            avatar.backId !== nextBack
+          ) {
             if (avatar) {
-              scene.remove(avatar.group);
-              disposeRemoteAvatar(avatar);
+              scene.remove(avatar.rig.group);
+              disposeAvatarRig(avatar.rig);
             }
             avatar = createRemoteAvatar(player);
             remoteAvatars.set(player.id, avatar);
-            scene.add(avatar.group);
+            scene.add(avatar.rig.group);
           }
           avatar.target.set(player.x, player.y, player.z);
           avatar.targetYaw = player.yaw;
           avatar.speed = player.speed;
           avatar.grounded = player.grounded;
-          avatar.auraGroup.visible = Boolean(player.aura);
-          if (avatar.auraGroup.visible) {
-            avatar.auraGroup.rotation.y = elapsed * 1.45 + avatar.phaseOffset;
+          avatar.sitting = Boolean(player.sitting);
+          avatar.rig.auraGroup.visible = Boolean(player.aura);
+          if (avatar.rig.auraGroup.visible) {
+            avatar.rig.auraGroup.rotation.y = elapsed * 1.45 + avatar.phaseOffset;
           }
-          avatar.group.visible = remotePlayersVisibleRef.current;
+          avatar.rig.group.visible = remotePlayersVisibleRef.current;
 
-          avatar.group.position.lerp(avatar.target, interpolation);
+          avatar.rig.group.position.lerp(avatar.target, interpolation);
           const yawDelta = Math.atan2(
-            Math.sin(avatar.targetYaw - avatar.group.rotation.y),
-            Math.cos(avatar.targetYaw - avatar.group.rotation.y)
+            Math.sin(avatar.targetYaw - avatar.rig.group.rotation.y),
+            Math.cos(avatar.targetYaw - avatar.rig.group.rotation.y)
           );
-          avatar.group.rotation.y += yawDelta * interpolation;
+          avatar.rig.group.rotation.y += yawDelta * interpolation;
 
-          // Animate blocky walking legs/arms & airborne jump pose
-          avatar.airBlend += ((avatar.grounded ? 0 : 1) - avatar.airBlend) * airInterp;
-          const walkBlend = avatar.grounded ? Math.min(1, avatar.speed / 4.2) : 0;
-          if (avatar.grounded && avatar.speed > 0.25) {
+          // Animate seated bench pose, blocky walking, or airborne jump pose
+          avatar.sitBlend += ((avatar.sitting ? 1 : 0) - avatar.sitBlend) * airInterp;
+          avatar.airBlend += ((!avatar.sitting && !avatar.grounded ? 1 : 0) - avatar.airBlend) * airInterp;
+          const walkBlend = !avatar.sitting && avatar.grounded ? Math.min(1, avatar.speed / 4.2) : 0;
+          if (!avatar.sitting && avatar.grounded && avatar.speed > 0.25) {
             avatar.walkPhase += dt * (4.2 + avatar.speed * 1.3);
           }
 
@@ -1356,42 +1466,34 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           const walkArmR = -walkArmL;
           const idleSway = (1 - walkBlend) * Math.sin(elapsed * 1.9 + avatar.phaseOffset) * 0.035;
 
-          const jumpLegL = 0.58;
-          const jumpLegR = -0.46;
-          const jumpArmL = -0.95;
-          const jumpArmR = -0.68;
+          const baseLegL = THREE.MathUtils.lerp(walkLegL, 0.58, avatar.airBlend);
+          const baseLegR = THREE.MathUtils.lerp(walkLegR, -0.46, avatar.airBlend);
+          const baseArmL = THREE.MathUtils.lerp(walkArmL + idleSway, -0.95, avatar.airBlend);
+          const baseArmR = THREE.MathUtils.lerp(walkArmR - idleSway, -0.68, avatar.airBlend);
 
-          avatar.leftLegPivot.rotation.x = THREE.MathUtils.lerp(walkLegL, jumpLegL, avatar.airBlend);
-          avatar.rightLegPivot.rotation.x = THREE.MathUtils.lerp(walkLegR, jumpLegR, avatar.airBlend);
-          avatar.leftArmPivot.rotation.x = THREE.MathUtils.lerp(
-            walkArmL + idleSway,
-            jumpArmL,
-            avatar.airBlend
-          );
-          avatar.rightArmPivot.rotation.x = THREE.MathUtils.lerp(
-            walkArmR - idleSway,
-            jumpArmR,
-            avatar.airBlend
-          );
-          avatar.leftArmPivot.rotation.z = THREE.MathUtils.lerp(-0.04, -0.25, avatar.airBlend);
-          avatar.rightArmPivot.rotation.z = THREE.MathUtils.lerp(0.04, 0.25, avatar.airBlend);
+          avatar.rig.leftLegPivot.rotation.x = THREE.MathUtils.lerp(baseLegL, 1.42, avatar.sitBlend);
+          avatar.rig.rightLegPivot.rotation.x = THREE.MathUtils.lerp(baseLegR, 1.42, avatar.sitBlend);
+          avatar.rig.leftArmPivot.rotation.x = THREE.MathUtils.lerp(baseArmL, 0.32, avatar.sitBlend);
+          avatar.rig.rightArmPivot.rotation.x = THREE.MathUtils.lerp(baseArmR, 0.32, avatar.sitBlend);
+          avatar.rig.leftArmPivot.rotation.z = THREE.MathUtils.lerp(-0.04, -0.25, avatar.airBlend);
+          avatar.rig.rightArmPivot.rotation.z = THREE.MathUtils.lerp(0.04, 0.25, avatar.airBlend);
 
-          avatar.bodyRoot.position.y =
-            Math.abs(Math.cos(avatar.walkPhase)) * 0.045 * walkBlend * (1 - avatar.airBlend);
-          avatar.bodyRoot.rotation.x = THREE.MathUtils.lerp(
-            walkBlend * 0.04,
-            0.08,
-            avatar.airBlend
+          const walkBob = Math.abs(Math.cos(avatar.walkPhase)) * 0.045 * walkBlend * (1 - avatar.airBlend);
+          avatar.rig.bodyRoot.position.y = THREE.MathUtils.lerp(walkBob, -0.22, avatar.sitBlend);
+          avatar.rig.bodyRoot.rotation.x = THREE.MathUtils.lerp(
+            THREE.MathUtils.lerp(walkBlend * 0.04, 0.08, avatar.airBlend),
+            -0.06,
+            avatar.sitBlend
           );
 
           const shadowScale = 1 - avatar.airBlend * 0.42;
-          avatar.shadowMesh.scale.set(shadowScale, shadowScale, 1);
-          avatar.shadowMat.opacity = 0.42 * (1 - avatar.airBlend * 0.68);
+          avatar.rig.shadowMesh.scale.set(shadowScale, shadowScale, 1);
+          avatar.rig.shadowMat.opacity = 0.42 * (1 - avatar.airBlend * 0.68);
         }
         for (const [id, avatar] of remoteAvatars) {
           if (!remoteIds.has(id)) {
-            scene.remove(avatar.group);
-            disposeRemoteAvatar(avatar);
+            scene.remove(avatar.rig.group);
+            disposeAvatarRig(avatar.rig);
             remoteAvatars.delete(id);
           }
         }
@@ -1410,6 +1512,10 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           ? 'Skyline Gauntlet'
           : zone.activeRoom
           ? zone.activeRoom.game.title
+          : zone.inWardrobe
+          ? 'Atelier Wardrobe'
+          : zone.inSecretPassage === 'stair_secret'
+          ? "Architect's Secret Study"
           : zone.inSecretPassage === 'sanctum'
           ? 'Treasury Inner Sanctum'
           : zone.inSecretPassage === 'west'
@@ -1427,6 +1533,10 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           ? `Hard Jump & Run · Stage ${parkourRun.currentStage}/${parkourCtx.totalStages}`
           : zone.activeRoom
           ? `${zone.activeRoom.game.wingCode} · ${zone.activeRoom.game.subtitle}`
+          : zone.inWardrobe
+          ? 'Customization Salon · Skins, Hats & Back Gear'
+          : zone.inSecretPassage === 'stair_secret'
+          ? 'Hidden Room Behind the Grand Staircase'
           : zone.inSecretPassage === 'sanctum'
           ? 'Hidden Vault Strongroom · Crown Sanctuary'
           : zone.inSecretPassage === 'west'
@@ -1438,14 +1548,42 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           : zone.onUpperGallery
           ? '4 Chambers: Library, Art Gallery, Observatory & Vault'
           : zone.nearFountainGarden
-          ? 'Three-Tier Marble Fountain & Parterre Beds'
-          : `${games.length} Arcade Portals · Conservatory Garden & 1st Floor`;
+          ? 'Three-Tier Marble Fountain, Benches & Parterre Beds'
+          : `${games.length} Arcade Portals · Wardrobe, Garden & 1st Floor`;
 
-        const nearbyInteractLabel =
-          !sim.teleportGame && zone.nearSwitch ? zone.nearSwitch.label : null;
+        // Nearest open door countdown timer
+        let activeDoorCountdownSec: number | null = null;
+        let interactKind: PortalHudSnapshot['interactKind'] = null;
+        let nearbyInteractLabel: string | null = null;
+
+        if (!sim.teleportGame) {
+          if (sim.sittingBench) {
+            interactKind = 'stand';
+            nearbyInteractLabel = 'Stand Up';
+          } else if (zone.nearSwitch) {
+            interactKind = 'switch';
+            const openDeadline = zone.nearSwitch.doorIds
+              .map((d) => doorDeadlines.get(d))
+              .find((val): val is number => val !== undefined);
+            if (openDeadline !== undefined) {
+              activeDoorCountdownSec = Math.max(1, Math.ceil((openDeadline - nowMs) / 1000));
+              nearbyInteractLabel = `${zone.nearSwitch.closeLabel} (${activeDoorCountdownSec}s)`;
+            } else {
+              nearbyInteractLabel = zone.nearSwitch.label;
+            }
+          } else if (zone.inWardrobe) {
+            interactKind = 'wardrobe';
+            nearbyInteractLabel = 'Customize Skin & Accessories';
+          } else if (zone.nearBench && sim.feetPos.y < 1.2) {
+            interactKind = 'bench';
+            nearbyInteractLabel = zone.nearBench.label;
+          }
+        }
 
         const nextPrompt = sim.teleportGame
           ? null
+          : sim.sittingBench
+          ? 'Seated on Marble Bench · Look around · Press E, Space, or Move to Stand Up'
           : nearbyInteractLabel
           ? `Press E to ${nearbyInteractLabel}`
           : zone.nearTeleporter
@@ -1463,6 +1601,10 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           lastHud.currentZoneTitle !== nextTitle ||
           lastHud.nearbyPrompt !== nextPrompt ||
           lastHud.nearbyInteractLabel !== nearbyInteractLabel ||
+          lastHud.interactKind !== interactKind ||
+          lastHud.sittingBench !== (sim.sittingBench !== null) ||
+          lastHud.inWardrobe !== zone.inWardrobe ||
+          lastHud.activeDoorCountdownSec !== activeDoorCountdownSec ||
           lastHud.pointerLocked !== input.isPointerLocked ||
           lastHud.teleportGame?.id !== sim.teleportGame?.id ||
           lastHud.relicsCollected !== collectedRelics.size ||
@@ -1486,6 +1628,10 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           lastHud.activeGame = zone.activeRoom?.game ?? null;
           lastHud.nearbyPrompt = nextPrompt;
           lastHud.nearbyInteractLabel = nearbyInteractLabel;
+          lastHud.interactKind = interactKind;
+          lastHud.sittingBench = sim.sittingBench !== null;
+          lastHud.inWardrobe = zone.inWardrobe;
+          lastHud.activeDoorCountdownSec = activeDoorCountdownSec;
           lastHud.pointerLocked = input.isPointerLocked;
           lastHud.teleportGame = sim.teleportGame;
           lastHud.teleportProgress = sim.teleportProgress;
@@ -1542,12 +1688,14 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         input.dispose();
         timer.dispose();
         audio.dispose();
+        wardrobeCtx.dispose();
+        wardrobeCtxRef.current = null;
         fpVoxels.dispose();
         textures.dispose();
         envRT.dispose();
         for (const avatar of remoteAvatars.values()) {
-          scene.remove(avatar.group);
-          disposeRemoteAvatar(avatar);
+          scene.remove(avatar.rig.group);
+          disposeAvatarRig(avatar.rig);
         }
         remoteAvatars.clear();
 

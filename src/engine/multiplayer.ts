@@ -1,3 +1,14 @@
+import {
+  loadSavedAppearance,
+  sanitizeBackId,
+  sanitizeHatId,
+  sanitizeSkinId,
+  type AvatarAppearance,
+  type BackId,
+  type HatId,
+  type SkinId,
+} from '../world/avatar';
+
 export interface PlayerSnapshot {
   id: string;
   name: string;
@@ -9,6 +20,10 @@ export interface PlayerSnapshot {
   speed: number;
   grounded: boolean;
   aura?: boolean;
+  skinId?: SkinId;
+  hatId?: HatId;
+  backId?: BackId;
+  sitting?: boolean;
 }
 
 export type LobbyConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'offline';
@@ -248,6 +263,10 @@ function validateRemoteSnapshot(raw: unknown): PlayerSnapshot | null {
   const speed = typeof p.speed === 'number' && Number.isFinite(p.speed) ? clamp(p.speed, 0, 18) : 0;
   const grounded = typeof p.grounded === 'boolean' ? p.grounded : true;
   const aura = typeof p.aura === 'boolean' ? p.aura : false;
+  const sitting = typeof p.sitting === 'boolean' ? p.sitting : false;
+  const skinId = sanitizeSkinId(p.skinId);
+  const hatId = sanitizeHatId(p.hatId);
+  const backId = sanitizeBackId(p.backId);
   const name = sanitizeName(p.name) || 'Wanderer';
 
   return {
@@ -261,6 +280,10 @@ function validateRemoteSnapshot(raw: unknown): PlayerSnapshot | null {
     speed,
     grounded,
     aura,
+    skinId,
+    hatId,
+    backId,
+    sitting,
   };
 }
 
@@ -289,7 +312,8 @@ export class PublicLobbyController {
   constructor(
     private readonly onPlayersChange: (players: PlayerSnapshot[]) => void,
     private readonly onStatusChange: (status: LobbyStatus) => void,
-    initialName = loadSavedPlayerName()
+    initialName = loadSavedPlayerName(),
+    initialAppearance = loadSavedAppearance()
   ) {
     const id = createSessionId();
     const hash = [...id].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 0);
@@ -304,6 +328,10 @@ export class PublicLobbyController {
       speed: 0,
       grounded: true,
       aura: false,
+      skinId: sanitizeSkinId(initialAppearance.skinId),
+      hatId: sanitizeHatId(initialAppearance.hatId),
+      backId: sanitizeBackId(initialAppearance.backId),
+      sitting: false,
     };
 
     if (typeof BroadcastChannel !== 'undefined') {
@@ -331,6 +359,21 @@ export class PublicLobbyController {
     const clean = sanitizeName(name) || 'Wanderer';
     if (clean === this.localPlayer.name) return;
     this.localPlayer = { ...this.localPlayer, name: clean };
+    this.sendLocalState(true);
+  }
+
+  public setAppearance(appearance: AvatarAppearance): void {
+    const skinId = sanitizeSkinId(appearance.skinId);
+    const hatId = sanitizeHatId(appearance.hatId);
+    const backId = sanitizeBackId(appearance.backId);
+    if (
+      skinId === this.localPlayer.skinId &&
+      hatId === this.localPlayer.hatId &&
+      backId === this.localPlayer.backId
+    ) {
+      return;
+    }
+    this.localPlayer = { ...this.localPlayer, skinId, hatId, backId };
     this.sendLocalState(true);
   }
 
@@ -374,7 +417,8 @@ export class PublicLobbyController {
     yaw: number,
     speed: number,
     grounded: boolean,
-    aura = false
+    aura = false,
+    sitting = false
   ): void {
     this.localPlayer = {
       ...this.localPlayer,
@@ -385,11 +429,12 @@ export class PublicLobbyController {
       speed: Math.round(speed * 100) / 100,
       grounded,
       aura,
+      sitting,
     };
     if (!this.desiredConnected) return;
 
     const now = performance.now();
-    const sig = `${this.localPlayer.x}|${this.localPlayer.y}|${this.localPlayer.z}|${Math.round(yaw * 50)}|${grounded ? 1 : 0}|${aura ? 1 : 0}|${speed > 0.25 ? Math.round(speed * 2) : 0}`;
+    const sig = `${this.localPlayer.x}|${this.localPlayer.y}|${this.localPlayer.z}|${Math.round(yaw * 50)}|${grounded ? 1 : 0}|${aura ? 1 : 0}|${sitting ? 1 : 0}|${speed > 0.25 ? Math.round(speed * 2) : 0}`;
     const moved = sig !== this.lastSentSignature;
 
     if ((moved && now - this.lastSentAt >= MOVE_INTERVAL_MS) || now - this.lastSentAt >= HEARTBEAT_MS) {

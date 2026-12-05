@@ -613,10 +613,10 @@ export function buildLobbyAtrium(
   const flowerColors = [0xf472b6, 0xfbbf24, 0xfef3c7, 0xc084fc];
 
   const bedCenters: Array<[number, number]> = [
-    [-6.0, 4.4],
-    [6.0, 4.4],
-    [-6.0, 9.6],
-    [6.0, 9.6],
+    [-6.45, 4.4],
+    [6.45, 4.4],
+    [-6.45, 9.6],
+    [6.45, 9.6],
   ];
 
   bedCenters.forEach(([bx, bz], bedIdx) => {
@@ -696,10 +696,11 @@ export function buildLobbyAtrium(
     gardenGroup.add(bed);
   });
 
-  // 2 Carved Marble Garden Benches flanking the Fountain Plaza (x = ±3.35, z = 7.0)
-  for (const side of [-1, 1]) {
+  // 2 Sittable Carved Marble Garden Benches positioned along the wide Fountain Promenade (x = ±4.72, z = 7.0)
+  for (const benchSpec of layout.benches) {
+    const side = benchSpec.x < 0 ? -1 : 1;
     const bench = new THREE.Group();
-    bench.position.set(side * 3.35, 0, fcz);
+    bench.position.set(benchSpec.x, 0, benchSpec.z);
     addContactShadow(bench, textures, 0.95, 0.34, 0.016);
 
     const legF = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.44, 0.18), marbleMat);
@@ -707,151 +708,317 @@ export function buildLobbyAtrium(
     const legB = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.44, 0.18), marbleMat);
     legB.position.set(0, 0.22, 0.52);
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 1.42), marbleMat);
-    seat.position.set(0, 0.48, 0);
+    seat.position.set(0, benchSpec.seatY, 0);
     seat.castShadow = true;
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 1.36), marbleMat);
-    back.position.set(side * 0.22, 0.72, 0);
+    back.position.set(side * 0.22, benchSpec.seatY + 0.24, 0);
     bench.add(legF, legB, seat, back);
     gardenGroup.add(bench);
   }
 
   atriumGroup.add(gardenGroup);
 
-  // 3. Monumental Grand Central Marble Staircase + Curved Bottom Steps + Open Turned Balustrades
+  // 3. Remade Watertight Monumental Imperial Marble Staircase + Vaulted Under-Wing Archways
   const stairsGroup = new THREE.Group();
+  const sSpec = layout.stairSpec;
 
-  // 5 Curved Semi-Circular Bottom Steps projecting toward South (+Z) with non-coplanar staggered Z backs
-  for (let s = 0; s < 5; s++) {
-    const r = 3.45 - s * 0.3;
-    const h = (s + 1) * 0.17;
-    const zBackStagger = -0.024 * (5 - s); // avoids exact z=0 coplanar face fighting between steps & central flight
-    const stepGeo = new THREE.CylinderGeometry(r, r, h, 28, 1, false, -Math.PI / 2, Math.PI);
+  // 3A. Five Watertight Stacked Semi-Circular Foot Tiers (tucked cleanly into carved flank buttresses)
+  for (const fs of sSpec.footSteps) {
+    const r = fs.outerRadius;
+    const h = fs.topY - fs.bottomY;
+    const stepShape = new THREE.Shape();
+    stepShape.moveTo(r, 0.25);
+    stepShape.lineTo(-r, 0.25);
+    stepShape.lineTo(-r, 0);
+    stepShape.absarc(0, 0, r, Math.PI, Math.PI * 2, false);
+    stepShape.lineTo(r, 0.25);
+    stepShape.closePath();
+
+    const stepGeo = new THREE.ExtrudeGeometry(stepShape, {
+      depth: h,
+      bevelEnabled: false,
+      curveSegments: 36,
+    });
+    stepGeo.rotateX(-Math.PI / 2);
+
     const stepMesh = new THREE.Mesh(stepGeo, marbleMat);
-    stepMesh.position.set(0, h / 2, zBackStagger);
+    stepMesh.position.set(0, fs.bottomY, 0);
     stepMesh.receiveShadow = true;
     stepMesh.castShadow = true;
     stairsGroup.add(stepMesh);
 
-    const nosingGeo = new THREE.TorusGeometry(r, 0.036, 6, 28, Math.PI);
+    const nosingGeo = new THREE.TorusGeometry(r - 0.008, 0.032, 8, 36, Math.PI);
     const nosing = new THREE.Mesh(nosingGeo, marbleMat);
     nosing.rotation.x = Math.PI / 2;
-    nosing.position.set(0, h - 0.02, zBackStagger);
+    nosing.position.set(0, fs.topY - 0.024, 0);
     stairsGroup.add(nosing);
   }
 
-  // Central Flight (14 crisp marble steps from y=0.85..3.25 across z=0..-7.2)
-  const centralSteps = 14;
-  const flightRun = 7.2;
-  const flightRise = layout.midLandingY - 0.85;
-  for (let i = 0; i < centralSteps; i++) {
-    const stepD = flightRun / centralSteps;
-    const stepH = ((i + 1) / centralSteps) * flightRise + 0.85;
-    const step = new THREE.Mesh(
-      new THREE.BoxGeometry(4.5, stepH, stepD + 0.04),
+  // Carved Marble Flank Cheek Buttresses & Decorative Urns receiving the outer ends of all curved steps
+  for (const side of [-1, 1]) {
+    const buttressW = sSpec.cheekOuterX - sSpec.centralHalfWidth;
+    const buttressX = side * (sSpec.centralHalfWidth + buttressW / 2);
+    const buttress = new THREE.Mesh(
+      new THREE.BoxGeometry(buttressW, 1.12, 0.62),
       marbleMat
     );
-    step.position.set(0, stepH / 2, -(i + 0.5) * stepD);
-    step.receiveShadow = true;
-    step.castShadow = true;
-    stairsGroup.add(step);
+    buttress.position.set(buttressX, 0.56, -0.03);
+    buttress.castShadow = true;
+    buttress.receiveShadow = true;
+    stairsGroup.add(buttress);
+
+    const buttressCap = new THREE.Mesh(
+      new THREE.BoxGeometry(buttressW + 0.08, 0.1, 0.7),
+      marbleMat
+    );
+    buttressCap.position.set(buttressX, 1.16, -0.03);
+    stairsGroup.add(buttressCap);
+
+    // Sculpted brass finial urn on outer buttress shoulder
+    const urnBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.14, 12), marbleMat);
+    urnBase.position.set(side * 3.16, 1.28, -0.03);
+    const urnBowl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), brassMat);
+    urnBowl.scale.set(1, 1.2, 1);
+    urnBowl.position.set(side * 3.16, 1.48, -0.03);
+    stairsGroup.add(urnBase, urnBowl);
   }
 
-  // Open Sloped Carved Marble Stair Balustrades flanking the central flight
-  const railSlopeAngle = Math.atan2(flightRise, flightRun);
-  const railLen = Math.hypot(flightRun, flightRise);
-  const centralBalusterGeo = new THREE.CylinderGeometry(0.062, 0.082, 0.72, 8);
+  // 3B. Central Flight — Watertight Solid Stepped Core (ExtrudeGeometry from y=0 up to 14 treads)
+  const centralRise = sSpec.centralYEnd - sSpec.centralYStart;
+  const centralStepD = sSpec.centralRun / sSpec.centralStepCount;
+  const centralStepH = centralRise / sSpec.centralStepCount;
+  const centralProfile = new THREE.Shape();
+  centralProfile.moveTo(0, 0);
+  centralProfile.lineTo(sSpec.centralRun, 0);
+  centralProfile.lineTo(sSpec.centralRun, sSpec.centralYEnd);
+  for (let i = sSpec.centralStepCount - 1; i >= 0; i--) {
+    const uStart = i * centralStepD;
+    const vTop = sSpec.centralYStart + (i + 1) * centralStepH;
+    const vBot = sSpec.centralYStart + i * centralStepH;
+    centralProfile.lineTo(uStart, vTop);
+    centralProfile.lineTo(uStart, vBot);
+  }
+  centralProfile.closePath();
+
+  const centralCoreGeo = new THREE.ExtrudeGeometry(centralProfile, {
+    depth: sSpec.centralHalfWidth * 2,
+    bevelEnabled: false,
+  });
+  centralCoreGeo.translate(0, 0, -sSpec.centralHalfWidth);
+  centralCoreGeo.rotateY(Math.PI / 2);
+  const centralCoreMesh = new THREE.Mesh(centralCoreGeo, marbleMat);
+  centralCoreMesh.castShadow = true;
+  centralCoreMesh.receiveShadow = true;
+  stairsGroup.add(centralCoreMesh);
+
+  // Subtle bullnose step nosing trims along the 14 central treads
+  const centralNosingGeo = new THREE.BoxGeometry(sSpec.centralHalfWidth * 2 - 0.04, 0.045, 0.06);
+  const centralNosings = new THREE.InstancedMesh(centralNosingGeo, marbleMat, sSpec.centralStepCount);
+  const cnDummy = new THREE.Object3D();
+  for (let i = 0; i < sSpec.centralStepCount; i++) {
+    cnDummy.position.set(0, sSpec.centralYStart + (i + 1) * centralStepH - 0.02, -i * centralStepD);
+    cnDummy.updateMatrix();
+    centralNosings.setMatrixAt(i, cnDummy.matrix);
+  }
+  centralNosings.computeBoundingSphere();
+  stairsGroup.add(centralNosings);
+
+  // 3C. Closed Sloped Marble Cheek Walls & Turned Balustrades flanking the central flight
+  const railSlopeAngle = Math.atan2(centralRise, sSpec.centralRun);
+  const railLen = Math.hypot(sSpec.centralRun, centralRise);
+  const centralBalusterGeo = new THREE.CylinderGeometry(0.062, 0.082, 0.72, 10);
   const centralBalusterCount = 14;
 
-  for (const side of [-1, 1]) {
-    // Sloped bottom stringer curb
-    const stringer = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.24, railLen + 0.3),
-      marbleMat
-    );
-    stringer.position.set(side * 2.42, 0.85 + flightRise / 2 + 0.02, -flightRun / 2);
-    stringer.rotation.x = railSlopeAngle;
-    stringer.castShadow = true;
-    stairsGroup.add(stringer);
+  const cheekShape = new THREE.Shape();
+  cheekShape.moveTo(-0.28, 0);
+  cheekShape.lineTo(sSpec.centralRun + 0.15, 0);
+  cheekShape.lineTo(sSpec.centralRun + 0.15, sSpec.centralYEnd + 0.16);
+  cheekShape.lineTo(0, sSpec.centralYStart + 0.16);
+  cheekShape.lineTo(-0.28, sSpec.centralYStart + 0.16);
+  cheekShape.closePath();
+  const cheekGeo = new THREE.ExtrudeGeometry(cheekShape, {
+    depth: sSpec.cheekHalfWidth * 2,
+    bevelEnabled: false,
+  });
+  cheekGeo.translate(0, 0, -sSpec.cheekHalfWidth);
+  cheekGeo.rotateY(Math.PI / 2);
 
-    // Molded sloped top handrail
+  for (const side of [-1, 1]) {
+    const cheekMesh = new THREE.Mesh(cheekGeo, marbleMat);
+    cheekMesh.position.set(side * sSpec.cheekCenterX, 0, 0);
+    cheekMesh.castShadow = true;
+    cheekMesh.receiveShadow = true;
+    stairsGroup.add(cheekMesh);
+
     const topHandrail = new THREE.Mesh(
-      new THREE.BoxGeometry(0.38, 0.16, railLen + 0.34),
+      new THREE.BoxGeometry(0.4, 0.16, railLen),
       marbleMat
     );
-    topHandrail.position.set(side * 2.42, 0.85 + flightRise / 2 + 0.82, -flightRun / 2);
+    topHandrail.position.set(
+      side * sSpec.cheekCenterX,
+      sSpec.centralYStart + centralRise / 2 + 0.9,
+      -sSpec.centralRun / 2
+    );
     topHandrail.rotation.x = railSlopeAngle;
     topHandrail.castShadow = true;
     stairsGroup.add(topHandrail);
 
-    // Vertical turned balusters stepping cleanly up the slope
     const balusters = new THREE.InstancedMesh(centralBalusterGeo, marbleMat, centralBalusterCount);
     const bDummy = new THREE.Object3D();
     for (let i = 0; i < centralBalusterCount; i++) {
       const t = (i + 0.5) / centralBalusterCount;
-      bDummy.position.set(side * 2.42, 0.85 + t * flightRise + 0.42, -t * flightRun);
+      bDummy.position.set(
+        side * sSpec.cheekCenterX,
+        sSpec.centralYStart + t * centralRise + 0.5,
+        -t * sSpec.centralRun
+      );
       bDummy.updateMatrix();
       balusters.setMatrixAt(i, bDummy.matrix);
     }
     balusters.computeBoundingSphere();
     stairsGroup.add(balusters);
 
-    // Bottom newel globe lamp (z = 0.08) & Top-of-main-flight globe lamp (z = -7.22)
     const bottomLamp = buildGlobePedestalLamp(marbleMat, brassMat, globeGlowMat);
-    bottomLamp.position.set(side * 2.42, 0.82, 0.08);
+    bottomLamp.position.set(side * sSpec.cheekCenterX, sSpec.centralYStart + 0.08, 0.08);
     stairsGroup.add(bottomLamp);
 
     const midLamp = buildGlobePedestalLamp(marbleMat, brassMat, globeGlowMat);
-    midLamp.position.set(side * 2.42, layout.midLandingY, -7.22);
+    midLamp.position.set(side * sSpec.cheekCenterX, sSpec.midY, -7.22);
     stairsGroup.add(midLamp);
   }
 
-  // Mid-Landing Solid Deck + Carved Stone Molded Cornice Band (x=-3.8..3.8, z=-9.8..-7.2)
+  // 3D. Solid Mid-Landing Core & Full-Height Rear Limestone Wall (seals cleanly to y = 5.0!)
+  const midDepth = sSpec.midZFront - sSpec.midZBack;
+  const midZCenter = (sSpec.midZFront + sSpec.midZBack) / 2;
   const midLandingDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(7.6, layout.midLandingY, 2.6),
+    new THREE.BoxGeometry(sSpec.midHalfWidth * 2, sSpec.midY, midDepth),
     marbleMat
   );
-  midLandingDeck.position.set(0, layout.midLandingY / 2, -8.5);
+  midLandingDeck.position.set(0, sSpec.midY / 2, midZCenter);
   midLandingDeck.receiveShadow = true;
   midLandingDeck.castShadow = true;
   stairsGroup.add(midLandingDeck);
 
-  // Split West & East Upper Stair Flights (x = ±3.8 -> ±8.6, y = 3.25 -> 5.0)
-  const wingSteps = 10;
-  const wingRun = 4.8;
-  const wingRise = layout.upperGalleryY - layout.midLandingY;
+  // Full-height stone rear wall behind central mid-landing (y = 0 .. 5.00, z = -9.82)
+  const backMidWall = new THREE.Mesh(
+    new THREE.BoxGeometry(sSpec.midHalfWidth * 2, layout.upperGalleryY, 0.42),
+    upperStoneMat
+  );
+  backMidWall.position.set(0, layout.upperGalleryY / 2, -9.82);
+  backMidWall.receiveShadow = true;
+  backMidWall.castShadow = true;
+  stairsGroup.add(backMidWall);
+
+  // Framed marble frieze molding on mid-landing rear wall (facing +Z) & ground corridor face (facing -Z)
+  const midBackCornice = new THREE.Mesh(
+    new THREE.BoxGeometry(sSpec.midHalfWidth * 2 - 0.1, 0.22, 0.52),
+    marbleMat
+  );
+  midBackCornice.position.set(0, layout.upperGalleryY - 0.14, -9.82);
+  stairsGroup.add(midBackCornice);
+
+  // Helper to build a square carved marble newel post capping rail junctions cleanly
+  const buildNewelPost = (x: number, yBase: number, z: number, height = 1.04) => {
+    const post = new THREE.Group();
+    post.position.set(x, yBase, z);
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.46, height, 0.46), marbleMat);
+    shaft.position.y = height / 2;
+    shaft.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.54), marbleMat);
+    cap.position.y = height + 0.05;
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), brassMat);
+    finial.position.y = height + 0.2;
+    post.add(shaft, cap, finial);
+    stairsGroup.add(post);
+  };
+
+  // 3E. Split Wing Flights (Watertight Extruded Carriage + Flush Sloped Soffit) & Vaulted Stone Archways
+  const wingRun = sSpec.wingXEnd - sSpec.wingXStart;
+  const wingRise = sSpec.wingYEnd - sSpec.wingYStart;
   const wingAngle = Math.atan2(wingRise, wingRun);
   const wingLen = Math.hypot(wingRun, wingRise);
-  const wingBalusterGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.7, 8);
-  const wingBalusterCount = 9;
+  const wingBalusterGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.72, 10);
+  const wingBalusterCount = 10;
+  const wingStepW = wingRun / sSpec.wingStepCount;
+  const wingStepH = wingRise / sSpec.wingStepCount;
+  const wingWalkDepth = sSpec.wingWalkZFront - sSpec.wingWalkZBack; // 2.16m clear walk lane
+  const wingWalkZMid = (sSpec.wingWalkZFront + sSpec.wingWalkZBack) / 2; // -8.50
+
+  // Exact quadratic Bezier control Y so arch midpoint at |x|=6.20 hits sSpec.archCrownY = 3.36m
+  const archCtrlY =
+    2 * (sSpec.archCrownY - 0.25 * (sSpec.archSpringInnerY + sSpec.archSpringOuterY));
 
   for (const side of [-1, 1]) {
-    for (let i = 0; i < wingSteps; i++) {
-      const stepW = wingRun / wingSteps;
-      const stepH = layout.midLandingY + ((i + 1) / wingSteps) * wingRise;
-      const step = new THREE.Mesh(
-        new THREE.BoxGeometry(stepW + 0.04, stepH, 2.6),
-        marbleMat
-      );
-      step.position.set(side * (3.8 + (i + 0.5) * stepW), stepH / 2, -8.5);
-      step.receiveShadow = true;
-      step.castShadow = true;
-      stairsGroup.add(step);
+    // 1. Watertight Extruded Wing Stair Carriage (10 treads on top, straight flush soffit on bottom!)
+    const wingShape = new THREE.Shape();
+    if (side === 1) {
+      wingShape.moveTo(sSpec.wingXStart, sSpec.wingYStart - sSpec.soffitOffset);
+      wingShape.lineTo(sSpec.wingXEnd, sSpec.wingYEnd - sSpec.soffitOffset);
+      wingShape.lineTo(sSpec.wingXEnd, sSpec.wingYEnd);
+      for (let i = sSpec.wingStepCount - 1; i >= 0; i--) {
+        const xLeft = sSpec.wingXStart + i * wingStepW;
+        const yTop = sSpec.wingYStart + (i + 1) * wingStepH;
+        const yBot = sSpec.wingYStart + i * wingStepH;
+        wingShape.lineTo(xLeft, yTop);
+        wingShape.lineTo(xLeft, yBot);
+      }
+      wingShape.closePath();
+    } else {
+      wingShape.moveTo(-sSpec.wingXEnd, sSpec.wingYEnd - sSpec.soffitOffset);
+      wingShape.lineTo(-sSpec.wingXStart, sSpec.wingYStart - sSpec.soffitOffset);
+      wingShape.lineTo(-sSpec.wingXStart, sSpec.wingYStart);
+      for (let i = 0; i < sSpec.wingStepCount; i++) {
+        const xRight = -(sSpec.wingXStart + (i + 1) * wingStepW);
+        const yBot = sSpec.wingYStart + i * wingStepH;
+        const yTop = sSpec.wingYStart + (i + 1) * wingStepH;
+        wingShape.lineTo(xRight, yBot);
+        wingShape.lineTo(xRight, yTop);
+      }
+      wingShape.lineTo(-sSpec.wingXEnd, sSpec.wingYEnd);
+      wingShape.closePath();
     }
 
-    // Open sloped marble balustrade along front edge of each split wing stair (z = -7.22)
-    const wingStringer = new THREE.Mesh(
-      new THREE.BoxGeometry(wingLen + 0.3, 0.24, 0.34),
-      marbleMat
-    );
-    wingStringer.position.set(side * 6.2, layout.midLandingY + wingRise / 2 + 0.04, -7.22);
-    wingStringer.rotation.z = side * wingAngle;
-    stairsGroup.add(wingStringer);
+    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+      depth: wingWalkDepth + 0.04,
+      bevelEnabled: false,
+    });
+    wingGeo.translate(0, 0, -(wingWalkDepth + 0.04) / 2);
+    const wingMesh = new THREE.Mesh(wingGeo, marbleMat);
+    wingMesh.position.set(0, 0, wingWalkZMid);
+    wingMesh.castShadow = true;
+    wingMesh.receiveShadow = true;
+    stairsGroup.add(wingMesh);
+
+    // 2. Front Closed Sloped Stringer Carriage (z = -7.22) + Balusters + Handrail
+    const frontStringerShape = new THREE.Shape();
+    if (side === 1) {
+      frontStringerShape.moveTo(sSpec.wingXStart, sSpec.wingYStart - sSpec.soffitOffset);
+      frontStringerShape.lineTo(sSpec.wingXEnd, sSpec.wingYEnd - sSpec.soffitOffset);
+      frontStringerShape.lineTo(sSpec.wingXEnd, sSpec.wingYEnd + 0.14);
+      frontStringerShape.lineTo(sSpec.wingXStart, sSpec.wingYStart + 0.14);
+      frontStringerShape.closePath();
+    } else {
+      frontStringerShape.moveTo(-sSpec.wingXEnd, sSpec.wingYEnd - sSpec.soffitOffset);
+      frontStringerShape.lineTo(-sSpec.wingXStart, sSpec.wingYStart - sSpec.soffitOffset);
+      frontStringerShape.lineTo(-sSpec.wingXStart, sSpec.wingYStart + 0.14);
+      frontStringerShape.lineTo(-sSpec.wingXEnd, sSpec.wingYEnd + 0.14);
+      frontStringerShape.closePath();
+    }
+    const frontStringerGeo = new THREE.ExtrudeGeometry(frontStringerShape, {
+      depth: 0.36,
+      bevelEnabled: false,
+    });
+    frontStringerGeo.translate(0, 0, -0.18);
+    const frontStringerMesh = new THREE.Mesh(frontStringerGeo, marbleMat);
+    frontStringerMesh.position.set(0, 0, -7.22);
+    frontStringerMesh.castShadow = true;
+    stairsGroup.add(frontStringerMesh);
 
     const wingTopRail = new THREE.Mesh(
-      new THREE.BoxGeometry(wingLen + 0.34, 0.16, 0.36),
+      new THREE.BoxGeometry(wingLen, 0.16, 0.38),
       marbleMat
     );
-    wingTopRail.position.set(side * 6.2, layout.midLandingY + wingRise / 2 + 0.84, -7.22);
+    wingTopRail.position.set(side * 6.2, sSpec.wingYStart + wingRise / 2 + 0.9, -7.22);
     wingTopRail.rotation.z = side * wingAngle;
     wingTopRail.castShadow = true;
     stairsGroup.add(wingTopRail);
@@ -861,8 +1028,8 @@ export function buildLobbyAtrium(
     for (let i = 0; i < wingBalusterCount; i++) {
       const t = (i + 0.5) / wingBalusterCount;
       wDummy.position.set(
-        side * (3.8 + t * wingRun),
-        layout.midLandingY + t * wingRise + 0.44,
+        side * (sSpec.wingXStart + t * wingRun),
+        sSpec.wingYStart + t * wingRise + 0.5,
         -7.22
       );
       wDummy.updateMatrix();
@@ -871,16 +1038,184 @@ export function buildLobbyAtrium(
     wingBalusters.computeBoundingSphere();
     stairsGroup.add(wingBalusters);
 
-    // Molded under-stair recessed arch trim on the visible front fascia of the split wing masonry
-    const underSpandrel = new THREE.Mesh(
-      createArchWallGeometry(3.8, 1.45, 0.22, 2.6, 0.12),
+    // 3. Mid-landing Front Connector Balustrade & Newel Posts
+    const midConnector = buildBalustradeSegment(1.36, marbleMat, 0.98);
+    midConnector.position.set(side * 3.12, sSpec.midY, -7.22);
+    stairsGroup.add(midConnector);
+
+    buildNewelPost(side * sSpec.wingXStart, sSpec.midY, -7.22, 1.0);
+    buildNewelPost(side * sSpec.wingXEnd, sSpec.wingYEnd, -7.22, 1.0);
+    buildNewelPost(side * 11.0, sSpec.wingYEnd, -7.22, 1.0);
+    buildNewelPost(side * sSpec.wingXEnd, sSpec.wingYEnd, -9.8, 1.0);
+
+    // 4. Grounded Archway Piers + Capitals + Full-Depth Vaulted Stone Archways Underneath Wings!
+    // Inner pier wall flush with mid-landing (|x|=3.80..4.24, full depth z=-9.98..-7.04)
+    const innerPier = new THREE.Mesh(
+      new THREE.BoxGeometry(0.44, sSpec.midY, 2.94),
       upperStoneMat
     );
-    underSpandrel.position.set(side * 6.1, 1.85, -7.12);
-    stairsGroup.add(underSpandrel);
+    innerPier.position.set(side * sSpec.archInnerPierAbsX, sSpec.midY / 2, -8.51);
+    innerPier.castShadow = true;
+    innerPier.receiveShadow = true;
+    stairsGroup.add(innerPier);
+
+    const innerPierBase = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.34, 3.06), marbleMat);
+    innerPierBase.position.set(side * sSpec.archInnerPierAbsX, 0.17, -8.51);
+    const innerImpost = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 3.08), marbleMat);
+    innerImpost.position.set(side * sSpec.archInnerPierAbsX, sSpec.archSpringInnerY - 0.06, -8.51);
+    stairsGroup.add(innerPierBase, innerImpost);
+
+    // Twin Outer Piers at |x| = 8.40 (front z=-7.22, back z=-9.80) rising cleanly from y=0 to y=5.00
+    for (const pz of [-7.22, -9.8]) {
+      const oPier = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, layout.upperGalleryY, 0.46),
+        upperStoneMat
+      );
+      oPier.position.set(side * sSpec.archOuterPierAbsX, layout.upperGalleryY / 2, pz);
+      oPier.castShadow = true;
+      oPier.receiveShadow = true;
+      const oBase = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.34, 0.58), marbleMat);
+      oBase.position.set(side * sSpec.archOuterPierAbsX, 0.17, pz);
+      const oImpost = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.18, 0.58), marbleMat);
+      oImpost.position.set(side * sSpec.archOuterPierAbsX, sSpec.archSpringOuterY - 0.06, pz);
+      stairsGroup.add(oPier, oBase, oImpost);
+    }
+
+    // Front Arch Spandrel (joins front arch curve seamlessly up into sloped stair carriage)
+    const frontArchShape = new THREE.Shape();
+    if (side === 1) {
+      frontArchShape.moveTo(sSpec.archClearMinAbsX - 0.04, sSpec.archSpringInnerY);
+      frontArchShape.quadraticCurveTo(
+        sSpec.archCrownAbsX,
+        archCtrlY,
+        sSpec.archClearMaxAbsX + 0.04,
+        sSpec.archSpringOuterY
+      );
+      frontArchShape.lineTo(sSpec.archClearMaxAbsX + 0.04, sSpec.wingYEnd - 0.12);
+      frontArchShape.lineTo(sSpec.archClearMinAbsX - 0.04, sSpec.wingYStart + 0.16);
+      frontArchShape.closePath();
+    } else {
+      frontArchShape.moveTo(-sSpec.archClearMaxAbsX - 0.04, sSpec.archSpringOuterY);
+      frontArchShape.quadraticCurveTo(
+        -sSpec.archCrownAbsX,
+        archCtrlY,
+        -sSpec.archClearMinAbsX + 0.04,
+        sSpec.archSpringInnerY
+      );
+      frontArchShape.lineTo(-sSpec.archClearMinAbsX + 0.04, sSpec.wingYStart + 0.16);
+      frontArchShape.lineTo(-sSpec.archClearMaxAbsX - 0.04, sSpec.wingYEnd - 0.12);
+      frontArchShape.closePath();
+    }
+    const frontArchGeo = new THREE.ExtrudeGeometry(frontArchShape, {
+      depth: 0.34,
+      bevelEnabled: false,
+      curveSegments: 24,
+    });
+    frontArchGeo.translate(0, 0, -0.17);
+    const frontArchMesh = new THREE.Mesh(frontArchGeo, upperStoneMat);
+    frontArchMesh.position.set(0, 0, -7.22);
+    frontArchMesh.castShadow = true;
+    frontArchMesh.receiveShadow = true;
+    stairsGroup.add(frontArchMesh);
+
+    // Back Arch Spandrel Curtain (z = -9.80, fills cleanly up to y=5.00 so northBal never floats!)
+    const backArchShape = new THREE.Shape();
+    if (side === 1) {
+      backArchShape.moveTo(sSpec.archClearMinAbsX - 0.04, sSpec.archSpringInnerY);
+      backArchShape.quadraticCurveTo(
+        sSpec.archCrownAbsX,
+        archCtrlY,
+        sSpec.archClearMaxAbsX + 0.04,
+        sSpec.archSpringOuterY
+      );
+      backArchShape.lineTo(sSpec.archClearMaxAbsX + 0.04, layout.upperGalleryY);
+      backArchShape.lineTo(sSpec.archClearMinAbsX - 0.04, layout.upperGalleryY);
+      backArchShape.closePath();
+    } else {
+      backArchShape.moveTo(-sSpec.archClearMaxAbsX - 0.04, sSpec.archSpringOuterY);
+      backArchShape.quadraticCurveTo(
+        -sSpec.archCrownAbsX,
+        archCtrlY,
+        -sSpec.archClearMinAbsX + 0.04,
+        sSpec.archSpringInnerY
+      );
+      backArchShape.lineTo(-sSpec.archClearMinAbsX + 0.04, layout.upperGalleryY);
+      backArchShape.lineTo(-sSpec.archClearMaxAbsX - 0.04, layout.upperGalleryY);
+      backArchShape.closePath();
+    }
+    const backArchGeo = new THREE.ExtrudeGeometry(backArchShape, {
+      depth: 0.38,
+      bevelEnabled: false,
+      curveSegments: 24,
+    });
+    backArchGeo.translate(0, 0, -0.19);
+    const backArchMesh = new THREE.Mesh(backArchGeo, upperStoneMat);
+    backArchMesh.position.set(0, 0, -9.8);
+    backArchMesh.castShadow = true;
+    backArchMesh.receiveShadow = true;
+    stairsGroup.add(backArchMesh);
+
+    // Back small corner triangle at inner pier top (|x|=3.80..4.24, y=3.25..5.00, z=-9.80)
+    const innerBackCorner = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, layout.upperGalleryY - sSpec.midY, 0.38),
+      upperStoneMat
+    );
+    innerBackCorner.position.set(
+      side * sSpec.archInnerPierAbsX,
+      sSpec.midY + (layout.upperGalleryY - sSpec.midY) / 2,
+      -9.8
+    );
+    stairsGroup.add(innerBackCorner);
+
+    // Smooth Barrel Vault Ceiling connecting Front Arch (-7.38) to Back Arch (-9.62) underneath wing!
+    const vaultThickness = 0.14;
+    const vaultShape = new THREE.Shape();
+    if (side === 1) {
+      vaultShape.moveTo(sSpec.archClearMinAbsX - 0.02, sSpec.archSpringInnerY);
+      vaultShape.quadraticCurveTo(
+        sSpec.archCrownAbsX,
+        archCtrlY,
+        sSpec.archClearMaxAbsX + 0.02,
+        sSpec.archSpringOuterY
+      );
+      vaultShape.lineTo(sSpec.archClearMaxAbsX + 0.02, sSpec.archSpringOuterY + vaultThickness);
+      vaultShape.quadraticCurveTo(
+        sSpec.archCrownAbsX,
+        archCtrlY + vaultThickness,
+        sSpec.archClearMinAbsX - 0.02,
+        sSpec.archSpringInnerY + vaultThickness
+      );
+      vaultShape.closePath();
+    } else {
+      vaultShape.moveTo(-sSpec.archClearMaxAbsX - 0.02, sSpec.archSpringOuterY);
+      vaultShape.quadraticCurveTo(
+        -sSpec.archCrownAbsX,
+        archCtrlY,
+        -sSpec.archClearMinAbsX + 0.02,
+        sSpec.archSpringInnerY
+      );
+      vaultShape.lineTo(-sSpec.archClearMinAbsX + 0.02, sSpec.archSpringInnerY + vaultThickness);
+      vaultShape.quadraticCurveTo(
+        -sSpec.archCrownAbsX,
+        archCtrlY + vaultThickness,
+        -sSpec.archClearMaxAbsX - 0.02,
+        sSpec.archSpringOuterY + vaultThickness
+      );
+      vaultShape.closePath();
+    }
+    const vaultGeo = new THREE.ExtrudeGeometry(vaultShape, {
+      depth: wingWalkDepth + 0.04,
+      bevelEnabled: false,
+      curveSegments: 24,
+    });
+    vaultGeo.translate(0, 0, -(wingWalkDepth + 0.04) / 2);
+    const vaultMesh = new THREE.Mesh(vaultGeo, marbleMat);
+    vaultMesh.position.set(0, 0, wingWalkZMid);
+    vaultMesh.receiveShadow = true;
+    stairsGroup.add(vaultMesh);
   }
 
-  // Corner Upper Landing Pads (x = ±8.6..11.0, z = -9.8..-7.2, trimmed cleanly so zero face overlap with sideDeck)
+  // 3F. Corner Upper Landing Pads (|x| = 8.6..11.0, z = -9.8..-7.2)
   for (const side of [-1, 1]) {
     const cornerSupport = new THREE.Mesh(
       new THREE.BoxGeometry(2.4, 0.36, 2.6),
@@ -890,97 +1225,111 @@ export function buildLobbyAtrium(
     cornerSupport.receiveShadow = true;
     stairsGroup.add(cornerSupport);
 
-    const wingFrontBal = buildBalustradeSegment(2.4, marbleMat, 0.96);
-    wingFrontBal.position.set(side * 9.8, layout.upperGalleryY, -7.24);
+    const wingFrontBal = buildBalustradeSegment(2.4, marbleMat, 0.98);
+    wingFrontBal.position.set(side * 9.8, layout.upperGalleryY, -7.22);
     stairsGroup.add(wingFrontBal);
   }
 
   atriumGroup.add(stairsGroup);
 
-  // 4. North Under-Terrace Wall & Twin Classical Golden Arched Vestibules (x = ±6.2)
-  const northUnderWall = new THREE.Mesh(
-    new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 - 0.6, layout.upperGalleryY - 0.38, 0.45),
+  // 4. North Under-Terrace Wall & Twin Classical Golden Arched Vestibules (shifted to z = -12.4 for a broad 2.55m hallway!)
+  // East side (+4.4 .. +13.9) is a closed decorative wall; West side (-8.0 .. +4.4) opens behind stairs into the Secret Study!
+  const underWallH = layout.upperGalleryY - 0.34; // 4.66m flush to terrace deck underside
+  const northUnderWallEast = new THREE.Mesh(
+    new THREE.BoxGeometry(9.6, underWallH, 0.45),
     rusticatedMat
   );
-  northUnderWall.position.set(0, (layout.upperGalleryY - 0.38) / 2, -13.6);
-  atriumGroup.add(northUnderWall);
+  northUnderWallEast.position.set(9.2, underWallH / 2, -14.45);
+  atriumGroup.add(northUnderWallEast);
 
-  // Solid front mask walls between the twin vestibule openings & central stairs
-  const underMaskCenter = new THREE.Mesh(new THREE.BoxGeometry(8.8, layout.upperGalleryY - 0.38, 0.44), rusticatedMat);
-  underMaskCenter.position.set(0, (layout.upperGalleryY - 0.38) / 2, -11.4);
+  // Solid front mask walls between the twin vestibule openings & central stairs (at z = -12.4)
+  const underMaskCenter = new THREE.Mesh(new THREE.BoxGeometry(8.8, underWallH, 0.44), rusticatedMat);
+  underMaskCenter.position.set(0, underWallH / 2, -12.4);
   atriumGroup.add(underMaskCenter);
   for (const side of [-1, 1]) {
     const underMaskOuter = new THREE.Mesh(
-      new THREE.BoxGeometry(layout.aisleOuterHalfWidth - 8.2, layout.upperGalleryY - 0.38, 0.44),
+      new THREE.BoxGeometry(layout.aisleOuterHalfWidth - 8.2, underWallH, 0.44),
       rusticatedMat
     );
-    underMaskOuter.position.set(side * (8.0 + (layout.aisleOuterHalfWidth - 8.2) / 2), (layout.upperGalleryY - 0.38) / 2, -11.4);
+    underMaskOuter.position.set(
+      side * (8.0 + (layout.aisleOuterHalfWidth - 8.2) / 2),
+      underWallH / 2,
+      -12.4
+    );
     atriumGroup.add(underMaskOuter);
 
-    // Glowing Classical Golden Vestibule Niche at x = ±6.2 with archivolt & pedimented doorway
+    // Vestibule side return masonry walls enclosing the alcove neatly to z = -14.45
+    const vestReturnOuter = new THREE.Mesh(new THREE.BoxGeometry(0.28, underWallH, 2.2), rusticatedMat);
+    vestReturnOuter.position.set(side * 8.0, underWallH / 2, -13.4);
+    atriumGroup.add(vestReturnOuter);
+
+    // Glowing Classical Golden Vestibule Niche Archway at x = ±6.2, z = -12.4
     const vestArch = new THREE.Mesh(
-      createArchWallGeometry(3.6, layout.upperGalleryY - 0.38, 0.44, 3.1, 3.1),
+      createArchWallGeometry(3.6, underWallH, 0.44, 3.04, 2.65),
       rusticatedMat
     );
-    vestArch.position.set(side * 6.2, 0, -11.4);
+    vestArch.position.set(side * 6.2, 0, -12.4);
     atriumGroup.add(vestArch);
 
     const vestArchivolt = new THREE.Mesh(
-      new THREE.TorusGeometry(1.58, 0.1, 8, 22, Math.PI),
+      new THREE.TorusGeometry(1.52, 0.1, 8, 22, Math.PI),
       marbleMat
     );
-    vestArchivolt.position.set(side * 6.2, 3.1, -11.12);
+    vestArchivolt.position.set(side * 6.2, 2.65, -12.14);
     atriumGroup.add(vestArchivolt);
 
     const vestKeystone = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.24), marbleMat);
-    vestKeystone.position.set(side * 6.2, 4.5, -11.12);
+    vestKeystone.position.set(side * 6.2, 4.22, -12.14);
     atriumGroup.add(vestKeystone);
 
-    const vestGlowBack = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 4.3),
-      new THREE.MeshStandardMaterial({
-        color: 0xe6c373,
-        emissive: 0xd99b38,
-        emissiveIntensity: 0.48,
-        roughness: 0.5,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      })
-    );
-    vestGlowBack.position.set(side * 6.2, 2.15, -13.32);
-    atriumGroup.add(vestGlowBack);
+    // Keep solid ornamental backdrop ONLY on East vestibule (side === 1); West vestibule (side === -1) hosts the sliding secret door!
+    if (side === 1) {
+      const vestGlowBack = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 4.4),
+        new THREE.MeshStandardMaterial({
+          color: 0xe6c373,
+          emissive: 0xd99b38,
+          emissiveIntensity: 0.45,
+          roughness: 0.5,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
+      );
+      vestGlowBack.position.set(side * 6.2, 2.2, -14.21);
+      atriumGroup.add(vestGlowBack);
 
-    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 3.25, 0.14), ironMat);
-    doorFrame.position.set(side * 6.2, 1.625, -13.24);
-    atriumGroup.add(doorFrame);
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 3.25, 0.14), ironMat);
+      doorFrame.position.set(side * 6.2, 1.625, -14.16);
+      atriumGroup.add(doorFrame);
 
-    const doorPedimentCap = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.22, 0.26), marbleMat);
-    doorPedimentCap.position.set(side * 6.2, 3.35, -13.2);
-    atriumGroup.add(doorPedimentCap);
+      const doorPedimentCap = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.22, 0.26), marbleMat);
+      doorPedimentCap.position.set(side * 6.2, 3.35, -14.12);
+      atriumGroup.add(doorPedimentCap);
 
-    const doorGlass = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.8, 2.8),
-      new THREE.MeshStandardMaterial({
-        color: 0xffe4a3,
-        emissive: 0xffb84d,
-        emissiveIntensity: 0.65,
-        roughness: 0.25,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      })
-    );
-    doorGlass.position.set(side * 6.2, 1.6, -13.15);
-    atriumGroup.add(doorGlass);
+      const doorGlass = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.8, 2.8),
+        new THREE.MeshStandardMaterial({
+          color: 0xffe4a3,
+          emissive: 0xffb84d,
+          emissiveIntensity: 0.65,
+          roughness: 0.25,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        })
+      );
+      doorGlass.position.set(side * 6.2, 1.6, -14.07);
+      atriumGroup.add(doorGlass);
 
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.8, 0.08), ironMat);
-    mullion.position.set(side * 6.2, 1.6, -13.1);
-    atriumGroup.add(mullion);
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.8, 0.08), ironMat);
+      mullion.position.set(side * 6.2, 1.6, -14.02);
+      atriumGroup.add(mullion);
+    }
   }
 
   // 5. Ground-Floor Rusticated Arcade Colonnades & Outer Game Portal Bays (West & East)
-  const groundArchGeo = createArchWallGeometry(layout.baySpacing, 2.15, 0.86, 4.5, 0.22);
+  const groundArchGeo = createArchWallGeometry(layout.baySpacing, 2.54, 0.86, 4.5, 0.25);
   const groundArchivoltGeo = new THREE.TorusGeometry(2.28, 0.11, 8, 24, Math.PI);
   const corniceBandGeo = new THREE.BoxGeometry(0.95, 0.36, layout.hallHalfLength * 2 - 0.62);
   const corbelGeo = new THREE.BoxGeometry(0.28, 0.24, 0.18);
@@ -1161,6 +1510,82 @@ export function buildLobbyAtrium(
         );
         runner.position.set(0, 0.016, 1.65);
         bayGroup.add(runner);
+      } else if (bay.isWardrobe) {
+        // Atelier Wardrobe Dressing Room Archway on East South bay (doorZ = 13.4 -> localX = +1.0)
+        const wCenterLocal = layout.wardrobe.doorZ - bay.zCenter;
+        const wHalfDoor = layout.wardrobe.doorWidth / 2;
+        const leftSpan = wCenterLocal - wHalfDoor + layout.baySpacing / 2;
+        const rightSpan = layout.baySpacing / 2 - (wCenterLocal + wHalfDoor);
+
+        if (leftSpan > 0.05) {
+          const wallL = new THREE.Mesh(new THREE.BoxGeometry(leftSpan, 4.66, 0.45), rusticatedMat);
+          wallL.position.set(-layout.baySpacing / 2 + leftSpan / 2, 2.33, 0);
+          bayGroup.add(wallL);
+        }
+        if (rightSpan > 0.05) {
+          const wallR = new THREE.Mesh(new THREE.BoxGeometry(rightSpan, 4.66, 0.45), rusticatedMat);
+          wallR.position.set(layout.baySpacing / 2 - rightSpan / 2, 2.33, 0);
+          bayGroup.add(wallR);
+        }
+
+        const headerW = new THREE.Mesh(
+          new THREE.BoxGeometry(layout.wardrobe.doorWidth + 0.3, 1.44, 0.48),
+          rusticatedMat
+        );
+        headerW.position.set(wCenterLocal, 3.94, 0);
+        bayGroup.add(headerW);
+
+        const goldTrimMat = new THREE.MeshStandardMaterial({
+          color: 0xd99b26,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 0.55,
+          roughness: 0.28,
+          metalness: 0.78,
+        });
+        const wJambL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.22, 0.54), goldTrimMat);
+        wJambL.position.set(wCenterLocal - wHalfDoor + 0.05, 1.61, 0);
+        const wJambR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.22, 0.54), goldTrimMat);
+        wJambR.position.set(wCenterLocal + wHalfDoor - 0.05, 1.61, 0);
+        const wHeadBar = new THREE.Mesh(
+          new THREE.BoxGeometry(layout.wardrobe.doorWidth, 0.18, 0.54),
+          goldTrimMat
+        );
+        wHeadBar.position.set(wCenterLocal, 3.22, 0);
+        bayGroup.add(wJambL, wJambR, wHeadBar);
+
+        const wMarqueeTex = textures.createWardrobeMarqueeTexture();
+        const wMarqueeFaceMat = new THREE.MeshStandardMaterial({
+          map: wMarqueeTex,
+          emissiveMap: wMarqueeTex,
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.9,
+          roughness: 0.28,
+        });
+        const wMarquee = new THREE.Mesh(new THREE.BoxGeometry(3.55, 1.04, 0.18), [
+          brassMat,
+          brassMat,
+          brassMat,
+          brassMat,
+          wMarqueeFaceMat,
+          brassMat,
+        ]);
+        wMarquee.position.set(wCenterLocal, 3.92, 0.36);
+        bayGroup.add(wMarquee);
+
+        const wRunner = new THREE.Mesh(
+          new THREE.BoxGeometry(2.2, 0.025, 3.0),
+          new THREE.MeshStandardMaterial({
+            color: 0xf59e0b,
+            emissive: 0xb45309,
+            emissiveIntensity: 0.28,
+            roughness: 0.55,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
+          })
+        );
+        wRunner.position.set(wCenterLocal, 0.016, 1.55);
+        bayGroup.add(wRunner);
       } else {
         // Scenic Arcade Wall Bay with golden sunburst fanlight lunette & framed directory plaque
         const solidWall = new THREE.Mesh(
@@ -1338,7 +1763,7 @@ export function buildLobbyAtrium(
     }
 
     // Second-Story Corinthian Marble Columns, Archivolts & Arches along x = ±11.2
-    const upperArchGeo = createArchWallGeometry(layout.baySpacing, 2.25, 0.72, 4.7, 0.1);
+    const upperArchGeo = createArchWallGeometry(layout.baySpacing, 2.5, 0.72, 4.7, 0.1);
     const upperArchivoltGeo = new THREE.TorusGeometry(2.38, 0.09, 8, 22, Math.PI);
     const triforiumColGeo = new THREE.CylinderGeometry(0.11, 0.13, 1.75, 8);
 
@@ -1422,12 +1847,12 @@ export function buildLobbyAtrium(
     }
   }
 
-  // North Upper Gallery Terrace (z = -15.5 .. -9.8, y = 5.0) + Justice Statue Monument
+  // North Upper Gallery Terrace (z = -15.5 .. -9.82, y = 5.0) + Justice Statue Monument
   const northTerraceDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.2, 0.36, 5.7),
+    new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.2, 0.36, 5.68),
     upperDeckMat
   );
-  northTerraceDeck.position.set(0, layout.upperGalleryY - 0.18, -12.65);
+  northTerraceDeck.position.set(0, layout.upperGalleryY - 0.18, -12.66);
   northTerraceDeck.receiveShadow = true;
   atriumGroup.add(northTerraceDeck);
 
@@ -1492,7 +1917,7 @@ export function buildLobbyAtrium(
   southBal.position.set(0, layout.upperGalleryY, 12.6);
   atriumGroup.add(southBal);
 
-  // South outer wall with 3.6m central opening for Skyline Gauntlet
+  // South outer wall with 3.6m central opening for Skyline Gauntlet + Sealed Masonry Portal Lintel
   const halfDoor = layout.doorOpeningWidth / 2;
   const southSegW = layout.aisleOuterHalfWidth - halfDoor;
   for (const side of [-1, 1]) {
@@ -1503,17 +1928,130 @@ export function buildLobbyAtrium(
     sWall.position.set(side * (halfDoor + southSegW / 2), 2.32, layout.hallHalfLength);
     atriumGroup.add(sWall);
 
-    // Upper colonnade columns on South gallery
+    // Upper colonnade columns on South gallery (interior)
     const sCol = buildCorinthianColumn(4.0, 0.34, roseMarbleMat, marbleMat);
     sCol.position.set(side * 5.2, layout.upperGalleryY, 12.8);
     atriumGroup.add(sCol);
   }
+
+  // Seal masonry wall above the South Gauntlet doorway (y = 3.25 .. 5.00) so no gap shows from outside!
+  const southPortalLintel = new THREE.Mesh(
+    new THREE.BoxGeometry(layout.doorOpeningWidth + 0.5, 1.75, 0.56),
+    rusticatedMat
+  );
+  southPortalLintel.position.set(0, 4.125, layout.hallHalfLength);
+  atriumGroup.add(southPortalLintel);
+
   const southUpperHeader = new THREE.Mesh(
     new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.3, 9.0, 0.55),
     upperStoneMat
   );
   southUpperHeader.position.set(0, 9.5, layout.hallHalfLength);
   atriumGroup.add(southUpperHeader);
+
+  // Monumental Neo-Renaissance / Classical Parthenon Temple Portico Exterior (South Facade z = +15.78..+16.3)
+  const southExtZ = layout.hallHalfLength + 0.28;
+  const extWindowMat = new THREE.MeshStandardMaterial({
+    color: 0xf7e7c4,
+    emissive: 0xffc66e,
+    emissiveIntensity: 0.45,
+    roughness: 0.25,
+  });
+
+  // Ground-floor exterior marble belt cornice, flanking doorway pilasters & portico pediment over Gauntlet arch
+  const extBeltCornice = new THREE.Mesh(
+    new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.6, 0.42, 0.65),
+    marbleMat
+  );
+  extBeltCornice.position.set(0, 4.96, southExtZ + 0.1);
+  atriumGroup.add(extBeltCornice);
+
+  const extDoorArchitrave = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.32, 0.45), marbleMat);
+  extDoorArchitrave.position.set(0, 3.45, southExtZ + 0.14);
+  atriumGroup.add(extDoorArchitrave);
+
+  const extPortalPedimentShape = new THREE.Shape();
+  extPortalPedimentShape.moveTo(-2.45, 0);
+  extPortalPedimentShape.lineTo(2.45, 0);
+  extPortalPedimentShape.lineTo(0, 0.95);
+  extPortalPedimentShape.closePath();
+  const extPortalPed = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(extPortalPedimentShape, { depth: 0.42, bevelEnabled: false }),
+    marbleMat
+  );
+  extPortalPed.position.set(0, 3.61, southExtZ - 0.05);
+  atriumGroup.add(extPortalPed);
+
+  // Ground & Upper South Temple Facade Columns, Arched Clerestory Windows, Entablature & Grand Triangular Pediment
+  for (const cx of [-13.5, -10.8, -7.2, -3.6, 3.6, 7.2, 10.8, 13.5]) {
+    const groundPilaster = new THREE.Mesh(new THREE.BoxGeometry(0.68, 4.76, 0.36), marbleMat);
+    groundPilaster.position.set(cx, 2.38, southExtZ + 0.08);
+    atriumGroup.add(groundPilaster);
+  }
+  for (const sx of [-9.0, -5.4, 5.4, 9.0]) {
+    const extSconce = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), sconceGlowMat);
+    extSconce.position.set(sx, 2.85, southExtZ + 0.25);
+    const panelFrame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.5, 0.14), marbleMat);
+    panelFrame.position.set(sx, 2.1, southExtZ + 0.04);
+    atriumGroup.add(extSconce, panelFrame);
+  }
+
+  for (const ux of [-11.2, -7.6, -3.8, 3.8, 7.6, 11.2]) {
+    const uCol = buildCorinthianColumn(6.0, 0.36, roseMarbleMat, marbleMat);
+    uCol.position.set(ux, 5.08, southExtZ + 0.26);
+    atriumGroup.add(uCol);
+  }
+
+  // Grand Palladian central window + 4 arched clerestory windows across upper South facade
+  for (const [wx, wWidth, wHeight] of [
+    [-9.4, 1.85, 3.2],
+    [-5.7, 1.85, 3.2],
+    [0, 3.1, 3.9],
+    [5.7, 1.85, 3.2],
+    [9.4, 1.85, 3.2],
+  ] as Array<[number, number, number]>) {
+    const wFrame = new THREE.Mesh(new THREE.BoxGeometry(wWidth + 0.36, wHeight + 0.32, 0.24), marbleMat);
+    wFrame.position.set(wx, 7.85, southExtZ + 0.08);
+    const wGlass = new THREE.Mesh(new THREE.PlaneGeometry(wWidth, wHeight), extWindowMat);
+    wGlass.position.set(wx, 7.85, southExtZ + 0.21);
+    const wArch = new THREE.Mesh(
+      new THREE.TorusGeometry(wWidth / 2, 0.11, 8, 18, Math.PI),
+      marbleMat
+    );
+    wArch.position.set(wx, 7.85 + wHeight / 2, southExtZ + 0.2);
+    atriumGroup.add(wFrame, wGlass, wArch);
+  }
+
+  // Upper Temple Entablature Cornice (y = 11.18) & Roof Cornice (y = 13.95)
+  const extUpperFrieze = new THREE.Mesh(
+    new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.7, 0.52, 0.78),
+    marbleMat
+  );
+  extUpperFrieze.position.set(0, 11.22, southExtZ + 0.14);
+  const extRoofCornice = new THREE.Mesh(
+    new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.9, 0.44, 0.86),
+    marbleMat
+  );
+  extRoofCornice.position.set(0, 13.98, southExtZ + 0.18);
+  atriumGroup.add(extUpperFrieze, extRoofCornice);
+
+  // Monumental Triangular Classical Temple Pediment crowning the South Skyline Roofline (y = 14.2 .. 17.55)
+  const southPedShape = new THREE.Shape();
+  southPedShape.moveTo(-11.8, 0);
+  southPedShape.lineTo(11.8, 0);
+  southPedShape.lineTo(0, 3.35);
+  southPedShape.closePath();
+  const southPedMesh = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(southPedShape, { depth: 0.72, bevelEnabled: false }),
+    marbleMat
+  );
+  southPedMesh.position.set(0, 14.12, southExtZ - 0.18);
+  atriumGroup.add(southPedMesh);
+
+  const southPedCrest = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.18, 22), crestMat);
+  southPedCrest.rotation.x = Math.PI / 2;
+  southPedCrest.position.set(0, 15.48, southExtZ + 0.56);
+  atriumGroup.add(southPedCrest);
 
   // Skyline Gauntlet Archway Frame & Highscore Monument at South Entrance (facing -Z into hall)
   const parkourGroup = new THREE.Group();
@@ -1658,15 +2196,16 @@ export function buildLobbyAtrium(
     skylightGroup.add(endSkylight);
   }
 
-  // Transverse Dark Wrought-Iron Roof Trusses (spanning X across the hall)
+  // Transverse Dark Wrought-Iron Roof Trusses (inset cleanly inside North & South gables so zero tips poke outside roof)
   for (let pz = -15.2; pz <= 15.3; pz += layout.baySpacing) {
-    const centerBeam = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.34, 0.28), ironMat);
-    centerBeam.position.set(0, 17.15, pz);
+    const clampedPz = Math.max(-14.65, Math.min(14.65, pz));
+    const centerBeam = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.32, 0.28), ironMat);
+    centerBeam.position.set(0, 17.12, clampedPz);
     skylightGroup.add(centerBeam);
 
     for (const side of [-1, 1]) {
-      const slopeBeam = new THREE.Mesh(new THREE.BoxGeometry(slopeLen + 0.4, 0.34, 0.28), ironMat);
-      slopeBeam.position.set(side * (layout.hallHalfWidth - slopeSpan / 2), 15.52, pz);
+      const slopeBeam = new THREE.Mesh(new THREE.BoxGeometry(slopeLen + 0.2, 0.32, 0.28), ironMat);
+      slopeBeam.position.set(side * (layout.hallHalfWidth - slopeSpan / 2), 15.5, clampedPz);
       slopeBeam.rotation.z = -side * slopeAngle;
       skylightGroup.add(slopeBeam);
     }
@@ -1701,10 +2240,10 @@ export function buildLobbyAtrium(
     skylightGroup.add(struts);
 
     for (const sz of [-1, 1]) {
-      const p1 = new THREE.Vector3(sx * 11.1, 14.05, sz * 15.1);
-      const p2 = new THREE.Vector3(sx * 5.4, 17.15, sz * 9.3);
+      const p1 = new THREE.Vector3(sx * 11.0, 14.05, sz * 14.65);
+      const p2 = new THREE.Vector3(sx * 5.4, 17.12, sz * 9.3);
       const diagLen = p1.distanceTo(p2);
-      const hipBeam = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, diagLen), ironMat);
+      const hipBeam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, diagLen), ironMat);
       hipBeam.position.copy(p1).add(p2).multiplyScalar(0.5);
       hipBeam.lookAt(p2);
       skylightGroup.add(hipBeam);

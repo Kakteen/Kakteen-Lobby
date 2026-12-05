@@ -15,7 +15,24 @@ interface PlayerSnapshot {
   speed: number;
   grounded: boolean;
   aura: boolean;
+  skinId: string;
+  hatId: string;
+  backId: string;
+  sitting: boolean;
 }
+
+const VALID_SKIN_IDS = new Set([
+  'classic',
+  'golden',
+  'marble',
+  'obsidian',
+  'emerald',
+  'crimson',
+  'cyber',
+  'pastel',
+]);
+const VALID_HAT_IDS = new Set(['none', 'crown', 'wizard', 'laurel', 'visor', 'astronaut']);
+const VALID_BACK_IDS = new Set(['none', 'cape', 'wings', 'jetpack', 'scrollpack']);
 
 interface ActivePeer {
   socket: WebSocket;
@@ -75,6 +92,10 @@ function validateSnapshot(raw: unknown): PlayerSnapshot | null {
     typeof p.speed === 'number' && Number.isFinite(p.speed) ? clamp(p.speed, 0, 18) : 0;
   const grounded = typeof p.grounded === 'boolean' ? p.grounded : true;
   const aura = typeof p.aura === 'boolean' ? p.aura : false;
+  const sitting = typeof p.sitting === 'boolean' ? p.sitting : false;
+  const skinId = typeof p.skinId === 'string' && VALID_SKIN_IDS.has(p.skinId) ? p.skinId : 'classic';
+  const hatId = typeof p.hatId === 'string' && VALID_HAT_IDS.has(p.hatId) ? p.hatId : 'none';
+  const backId = typeof p.backId === 'string' && VALID_BACK_IDS.has(p.backId) ? p.backId : 'none';
   const name = sanitizeName(p.name) || 'Wanderer';
 
   return {
@@ -88,6 +109,10 @@ function validateSnapshot(raw: unknown): PlayerSnapshot | null {
     speed: Math.round(speed * 100) / 100,
     grounded,
     aura,
+    skinId,
+    hatId,
+    backId,
+    sitting,
   };
 }
 
@@ -105,7 +130,7 @@ async function startServer() {
   // Authoritative Lobby WebSocket Server on /ws/lobby
   const wss = new WebSocketServer({
     noServer: true,
-    maxPayload: 2048,
+    maxPayload: 4096,
   });
 
   const peers = new Map<string, ActivePeer>();

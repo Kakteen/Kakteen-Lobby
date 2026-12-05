@@ -118,7 +118,9 @@ function buildRoomShell(
   floorMat: THREE.Material,
   wallMat: THREE.Material,
   ceilingMat: THREE.Material,
-  trimColorHex: string
+  trimColorHex: string,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
 ) {
   // Floor (offset +0.025 on Y + polygonOffset to prevent Z-fighting with Lobby Atrium floor)
   floorMat.polygonOffset = true;
@@ -153,6 +155,20 @@ function buildRoomShell(
   backWall.position.set(0, height / 2, -depth);
   backWall.receiveShadow = true;
   roomGroup.add(backWall);
+
+  // Exterior Neo-Renaissance Travertine Cladding & Roof Cornice (matches main Atrium facade from outside)
+  const extDepth = depth - 0.12;
+  const extCenterZ = -0.22 - extDepth / 2;
+  const extSideGeo = new THREE.BoxGeometry(0.18, height + 0.18, extDepth + 0.16);
+  const extLeft = new THREE.Mesh(extSideGeo, extStoneMat);
+  extLeft.position.set(-width / 2 - 0.24, (height + 0.18) / 2, extCenterZ);
+  const extRight = new THREE.Mesh(extSideGeo, extStoneMat);
+  extRight.position.set(width / 2 + 0.24, (height + 0.18) / 2, extCenterZ);
+  const extBack = new THREE.Mesh(new THREE.BoxGeometry(width + 0.66, height + 0.18, 0.2), extStoneMat);
+  extBack.position.set(0, (height + 0.18) / 2, -depth - 0.26);
+  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.72, 0.24, extDepth + 0.32), extTrimMat);
+  extRoof.position.set(0, height + 0.14, extCenterZ - 0.06);
+  roomGroup.add(extLeft, extRight, extBack, extRoof);
 
   // Inner front doorway surround walls (connecting doorway gap to room corners)
   const wingSide = (width - doorOpeningWidth) / 2;
@@ -202,7 +218,9 @@ function decorateBiolabRoom(
   textures: TextureLibrary,
   skipTransmission: boolean,
   propColliders: CircleCollider[],
-  animators: Array<(elapsed: number) => void>
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
 ) {
   const w = placement.roomWidth;
   const d = placement.roomDepth;
@@ -224,7 +242,7 @@ function decorateBiolabRoom(
     metalness: 0.5,
   });
 
-  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#22D3EE');
+  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#22D3EE', extStoneMat, extTrimMat);
 
   // Overhead neon ceiling ribs
   const ribMat = new THREE.MeshStandardMaterial({
@@ -347,7 +365,7 @@ function decorateBiolabRoom(
     roomGroup.add(vat);
 
     const [wx, wz] = toWorld(vx, vz);
-    propColliders.push({ x: wx, z: wz, radius: 0.9 });
+    propColliders.push({ x: wx, z: wz, radius: 0.9, minY: 0, maxY: 4.5 });
   });
 
   // Back-wall Holographic DNA Double Helix Console
@@ -395,7 +413,7 @@ function decorateBiolabRoom(
   roomGroup.add(dnaConsole);
 
   const [dx, dz] = toWorld(0, -d + 1.45);
-  propColliders.push({ x: dx, z: dz, radius: 1.1 });
+  propColliders.push({ x: dx, z: dz, radius: 1.1, minY: 0, maxY: 4.5 });
 
   animators.push((elapsed) => {
     specimens.forEach((sp, i) => {
@@ -412,7 +430,9 @@ function decorateMarioRoom(
   placement: RoomPlacement,
   textures: TextureLibrary,
   propColliders: CircleCollider[],
-  animators: Array<(elapsed: number) => void>
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
 ) {
   const w = placement.roomWidth;
   const d = placement.roomDepth;
@@ -435,7 +455,7 @@ function decorateMarioRoom(
     roughness: 0.9,
   });
 
-  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#FACC15');
+  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#FACC15', extStoneMat, extTrimMat);
 
   const toWorld = (lx: number, lz: number): [number, number] => [
     placement.doorX + placement.rightX * lx - placement.forwardX * lz,
@@ -482,7 +502,7 @@ function decorateMarioRoom(
 
     roomGroup.add(pipe);
     const [wx, wz] = toWorld(px, pz);
-    propColliders.push({ x: wx, z: wz, radius: 0.85 });
+    propColliders.push({ x: wx, z: wz, radius: 0.85, minY: 0, maxY: 4.5 });
   });
 
   // Floating Question Blocks & Brick Clusters along upper flanks
@@ -583,7 +603,7 @@ function decorateMarioRoom(
 
   roomGroup.add(castleGroup);
   const [cwX, cwZ] = toWorld(0, -d + 1.2);
-  propColliders.push({ x: cwX, z: cwZ, radius: 1.25 });
+  propColliders.push({ x: cwX, z: cwZ, radius: 1.25, minY: 0, maxY: 4.5 });
 
   animators.push((elapsed) => {
     qBlocks.forEach((qb, i) => {
@@ -602,7 +622,9 @@ function decorateSpaceshipRoom(
   placement: RoomPlacement,
   textures: TextureLibrary,
   propColliders: CircleCollider[],
-  animators: Array<(elapsed: number) => void>
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
 ) {
   const w = placement.roomWidth;
   const d = placement.roomDepth;
@@ -624,7 +646,7 @@ function decorateSpaceshipRoom(
     metalness: 0.82,
   });
 
-  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#818CF8');
+  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#818CF8', extStoneMat, extTrimMat);
 
   const hullMat = new THREE.MeshStandardMaterial({
     color: 0x29334b,
@@ -751,7 +773,7 @@ function decorateSpaceshipRoom(
 
     roomGroup.add(pod);
     const [wx, wz] = toWorld(cx, cz);
-    propColliders.push({ x: wx, z: wz, radius: 0.9 });
+    propColliders.push({ x: wx, z: wz, radius: 0.9, minY: 0, maxY: 4.5 });
   });
 
   animators.push((elapsed) => {
@@ -878,7 +900,9 @@ function decorateStickmanRoom(
   placement: RoomPlacement,
   textures: TextureLibrary,
   propColliders: CircleCollider[],
-  animators: Array<(elapsed: number) => void>
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
 ) {
   const w = placement.roomWidth;
   const d = placement.roomDepth;
@@ -900,7 +924,7 @@ function decorateStickmanRoom(
     metalness: 0.3,
   });
 
-  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#6EE7B7');
+  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#6EE7B7', extStoneMat, extTrimMat);
 
   // Overhead dark-slate ribs & mint neon ceiling bars
   const ribMat = new THREE.MeshStandardMaterial({
@@ -960,14 +984,14 @@ function decorateStickmanRoom(
   roomGroup.add(heroStar);
 
   const [hlx, hlz] = toWorld(-3.45, -4.1);
-  propColliders.push({ x: hlx, z: hlz, radius: 1.15 });
+  propColliders.push({ x: hlx, z: hlz, radius: 1.15, minY: 0, maxY: 4.5 });
 
   // Grounded Right Launch Platform
   const rightLow = buildStickmanPlatform(2.1, 0.88, 1.7, platBodyMat, platMintMat, platDashMat);
   rightLow.position.set(3.55, 0, -4.1);
   roomGroup.add(rightLow);
   const [rlx, rlz] = toWorld(3.55, -4.1);
-  propColliders.push({ x: rlx, z: rlz, radius: 1.05 });
+  propColliders.push({ x: rlx, z: rlz, radius: 1.05, minY: 0, maxY: 4.5 });
 
   // Floating Stepped Platforms rising along left & right walls
   const floatingSpecs: Array<[number, number, number, number, number, number]> = [
@@ -1003,7 +1027,7 @@ function decorateStickmanRoom(
   roomGroup.add(goalDeck);
 
   const [gx, gz] = toWorld(0, -d + 1.45);
-  propColliders.push({ x: gx, z: gz, radius: 1.35 });
+  propColliders.push({ x: gx, z: gz, radius: 1.35, minY: 0, maxY: 4.5 });
 
   const goalPole = new THREE.Mesh(
     new THREE.CylinderGeometry(0.055, 0.065, 2.75, 10),
@@ -1054,7 +1078,9 @@ function decorateStickmanRoom(
 /** Fallback Theme for any future custom games added to games.ts */
 function decorateArcadeFallbackRoom(
   roomGroup: THREE.Group,
-  placement: RoomPlacement
+  placement: RoomPlacement,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
 ) {
   const w = placement.roomWidth;
   const d = placement.roomDepth;
@@ -1075,7 +1101,19 @@ function decorateArcadeFallbackRoom(
     roughness: 0.7,
   });
 
-  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, placement.game.accentColor);
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    3.6,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    placement.game.accentColor,
+    extStoneMat,
+    extTrimMat
+  );
 }
 
 export function buildThemedRooms(
@@ -1092,6 +1130,17 @@ export function buildThemedRooms(
     animate: (elapsed: number) => void;
   }> = [];
 
+  const extStoneMat = new THREE.MeshStandardMaterial({
+    map: textures.atriumUpperStone,
+    roughness: 0.68,
+    metalness: 0.04,
+  });
+  const extTrimMat = new THREE.MeshStandardMaterial({
+    map: textures.atriumMarble,
+    roughness: 0.36,
+    metalness: 0.06,
+  });
+
   for (const placement of layout.rooms) {
     const roomGroup = new THREE.Group();
     roomGroup.name = `Room_${placement.game.id}`;
@@ -1100,15 +1149,48 @@ export function buildThemedRooms(
 
     const anims: Array<(elapsed: number) => void> = [];
     if (placement.game.theme === 'biolab') {
-      decorateBiolabRoom(roomGroup, placement, textures, skipTransmission, propColliders, anims);
+      decorateBiolabRoom(
+        roomGroup,
+        placement,
+        textures,
+        skipTransmission,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
     } else if (placement.game.theme === 'mario') {
-      decorateMarioRoom(roomGroup, placement, textures, propColliders, anims);
+      decorateMarioRoom(
+        roomGroup,
+        placement,
+        textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
     } else if (placement.game.theme === 'spaceship') {
-      decorateSpaceshipRoom(roomGroup, placement, textures, propColliders, anims);
+      decorateSpaceshipRoom(
+        roomGroup,
+        placement,
+        textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
     } else if (placement.game.theme === 'stickman') {
-      decorateStickmanRoom(roomGroup, placement, textures, propColliders, anims);
+      decorateStickmanRoom(
+        roomGroup,
+        placement,
+        textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
     } else {
-      decorateArcadeFallbackRoom(roomGroup, placement);
+      decorateArcadeFallbackRoom(roomGroup, placement, extStoneMat, extTrimMat);
     }
 
     // Center Teleporter Pad in every room at local (0, 0, -7.8)

@@ -31,15 +31,18 @@ interface CollectibleRelicMesh {
 
 export interface UpperRoomsContext {
   propColliders: CircleCollider[];
-  setActivatedSwitches: (switchIds: ReadonlySet<string>) => void;
+  setDoorAndSwitchState: (
+    openDoors: ReadonlySet<string>,
+    activeSwitches: ReadonlySet<string>
+  ) => void;
   setCollectedRelics: (relicIds: ReadonlySet<string>) => void;
   update: (elapsed: number, dt: number, playerPos: THREE.Vector3) => void;
 }
 
 /**
  * Builds the 4 decorated 1st-floor chambers (Grand Library, Art Gallery, Celestial Observatory,
- * Treasury Vault + Inner Sanctum), secret connecting stone passages, interactive switches,
- * animated hidden doors, and 8 collectible relics.
+ * Treasury Vault + Inner Sanctum), the Behind-Stairs Architect's Secret Study, secret connecting
+ * stone passages, bidirectional switches, animated hidden doors, and 9 collectible relics.
  */
 export function buildUpperRooms(
   scene: THREE.Scene,
@@ -675,10 +678,10 @@ export function buildUpperRooms(
     addWallBox(25.5, Y0 + 2.28, 0.9, 5.0, 4.56, 0.28, vaultWallMat);
     addWallBox(21.9, Y0 + 3.9, 0.9, 2.2, 1.32, 0.28, vaultWallMat);
 
-    // Back wall at x = +28.0 split around Inner Strongroom Safe Door (z = +5.1 .. +7.3)
-    addWallBox(28.0, Y0 + 2.28, 3.0, 0.34, 4.56, 4.2, vaultWallMat);
-    addWallBox(28.0, Y0 + 2.28, 9.4, 0.34, 4.56, 4.2, vaultWallMat);
-    addWallBox(28.0, Y0 + 3.9, 6.2, 0.34, 1.32, 2.2, vaultWallMat);
+    // Back wall at x = +28.0 split around Inner Strongroom Safe Door (z = +4.9 .. +7.5)
+    addWallBox(28.0, Y0 + 2.28, 2.9, 0.34, 4.56, 4.0, vaultWallMat);
+    addWallBox(28.0, Y0 + 2.28, 9.5, 0.34, 4.56, 4.0, vaultWallMat);
+    addWallBox(28.0, Y0 + 3.9, 6.2, 0.34, 1.32, 2.6, vaultWallMat);
 
     // Brass Wall Rib Pilasters inside Vault
     for (const vx of [17.5, 22.0, 26.5]) {
@@ -730,17 +733,17 @@ export function buildUpperRooms(
     addChamberLantern(24.5, Y0 + 3.4, 8.8, 0x34d399);
     addChamberLantern(30.2, Y0 + 3.4, 6.2, 0xfde047);
 
-    // SECRET CIRCULAR BANK VAULT DOOR (door_vault_safe: x = 28.0, z = 5.1..7.3)
+    // SECRET CIRCULAR BANK VAULT DOOR (door_vault_safe: x = 28.0, z = 4.9..7.5)
     const safePivot = new THREE.Group();
-    safePivot.position.set(28.0, Y0, 7.3);
-    const safeSlab = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.22, 2.2), darkIronMat);
-    safeSlab.position.set(0, 1.61, -1.1);
-    const safeWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.42, 20), brassMat);
+    safePivot.position.set(28.0, Y0, 7.5);
+    const safeSlab = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.22, 2.6), darkIronMat);
+    safeSlab.position.set(0, 1.61, -1.3);
+    const safeWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.42, 20), brassMat);
     safeWheel.rotation.z = Math.PI / 2;
-    safeWheel.position.set(-0.08, 1.65, -1.1);
-    const safeInner = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.05, 8, 16), darkIronMat);
+    safeWheel.position.set(-0.08, 1.65, -1.3);
+    const safeInner = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 8, 16), darkIronMat);
     safeInner.rotation.y = Math.PI / 2;
-    safeInner.position.set(-0.31, 1.65, -1.1);
+    safeInner.position.set(-0.31, 1.65, -1.3);
     safePivot.add(safeSlab, safeWheel, safeInner);
     root.add(safePivot);
     animatedDoors.push({
@@ -808,6 +811,58 @@ export function buildUpperRooms(
     });
   }
 
+  // Helper to mount a visible brass wall-lever switch on the reverse side of any secret door
+  const mountInnerWallLever = (
+    id: string,
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    colorHex: number
+  ) => {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    group.rotation.y = rotY;
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 0.08), darkIronMat);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.32, 8), brassMat);
+    arm.position.set(0, 0.08, 0.14);
+    arm.rotation.x = 0.65;
+    const mat = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      emissive: colorHex,
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+    });
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), mat);
+    knob.position.set(0, 0.2, 0.22);
+    const halo = new THREE.Mesh(
+      new THREE.RingGeometry(0.14, 0.19, 16),
+      new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide })
+    );
+    halo.position.set(0, 0, 0.06);
+    group.add(plate, arm, knob, halo);
+    root.add(group);
+    animatedSwitches.set(id, {
+      id,
+      group,
+      indicatorMat: mat,
+      haloMesh: halo,
+      activated: false,
+      onAnimate: (prog, elapsed) => {
+        arm.rotation.x = THREE.MathUtils.lerp(0.65, -0.65, prog);
+        knob.position.y = THREE.MathUtils.lerp(0.2, -0.16, prog);
+        halo.rotation.z = elapsed * 1.4;
+      },
+    });
+  };
+
+  // Reverse-side switches for all 1st-floor secret doors so players can close or reopen from either side
+  mountInnerWallLever('switch_library_inner', -20.34, Y0 + 1.25, -0.25, -Math.PI / 2, 0x34d399);
+  mountInnerWallLever('switch_gallery_inner', -23.46, Y0 + 1.25, 0.25, Math.PI / 2, 0xfde047);
+  mountInnerWallLever('switch_observatory_inner', 20.34, Y0 + 1.25, -0.25, Math.PI / 2, 0x60a5fa);
+  mountInnerWallLever('switch_vault_passage_inner', 23.46, Y0 + 1.25, 0.25, -Math.PI / 2, 0x34d399);
+  mountInnerWallLever('switch_vault_sanctum_inner', 28.45, Y0 + 1.25, 4.04, 0, 0xfde047);
+
   // ============================================================================
   // 5. SECRET CONNECTING PASSAGES (West: x=-23.6..-20.2, East: x=+20.2..+23.6, z=-0.9..+0.9)
   // ============================================================================
@@ -825,7 +880,154 @@ export function buildUpperRooms(
   }
 
   // ============================================================================
-  // 6. 8 COLLECTIBLE RELICS
+  // 5B. BEHIND-STAIRS ARCHITECT'S SECRET STUDY (x = -8.0..+4.4, z = -12.4..-17.6, Ground Floor)
+  // ============================================================================
+  {
+    const studyH = 4.6;
+
+    // Warm oak study floor & walnut ceiling tucked under northTerraceDeck & extended north bay
+    const studyFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(12.4, 0.04, 5.15),
+      floorPolygonMat(walnutMat.clone())
+    );
+    studyFloor.position.set(-1.8, 0.015, -15.0);
+    studyFloor.receiveShadow = true;
+    root.add(studyFloor);
+
+    addWallBox(-1.8, studyH - 0.08, -15.0, 12.4, 0.16, 5.2, walnutMat);
+
+    // Interior walnut walls framing Study (-4.4..+4.4, x=-8.0 west wall, x=+4.4 east wall, z=-17.6 north wall)
+    addWallBox(4.32, studyH / 2, -15.0, 0.24, studyH, 5.2, walnutMat); // East partition
+    addWallBox(-7.92, studyH / 2, -15.0, 0.24, studyH, 5.2, walnutMat); // West corridor wall
+    addWallBox(-1.8, studyH / 2, -17.52, 12.4, studyH, 0.28, walnutMat); // Back north interior wall
+    addWallBox(-4.4, studyH / 2, -13.32, 0.24, studyH, 1.9, walnutMat); // Divider between West vestibule & Study
+    addWallBox(0.0, studyH / 2, -12.62, 8.8, studyH, 0.2, walnutMat); // Inner back of center mask wall
+    addWallBox(-6.2, 3.95, -14.24, 3.6, 1.38, 0.34, walnutMat); // Lintel over sliding vestibule door
+
+    // Exterior Neo-Renaissance travertine cladding & cornice around projecting north bay (z = -15.5..-17.75)
+    addWallBox(-1.8, 2.38, -17.72, 12.8, 4.76, 0.22, stoneMat);
+    addWallBox(-8.12, 2.38, -16.65, 0.22, 4.76, 2.2, stoneMat);
+    addWallBox(4.52, 2.38, -16.65, 0.22, 4.76, 2.2, stoneMat);
+    addWallBox(-1.8, 4.82, -16.65, 13.0, 0.22, 2.3, marbleMat);
+
+    // Crimson study carpet runner
+    const studyRug = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.02, 2.4), velvetRedMat);
+    studyRug.position.set(-0.2, 0.04, -15.35);
+    root.add(studyRug);
+
+    // Gilt bookshelves lining North back wall of Study (z = -17.18, leaving broad walking aisle behind table!)
+    for (const sx of [-2.4, 0.2, 2.8]) {
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.3, 3.6, 0.36), booksMat);
+      shelf.position.set(sx, 1.8, -17.18);
+      const topTrim = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.16, 0.42), walnutMat);
+      topTrim.position.set(sx, 3.68, -17.18);
+      root.add(shelf, topTrim);
+    }
+
+    // Architect's Drafting Table with Miniature Glowing Atrium Model (x = 0, z = -15.35)
+    const tableBase = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.82, 0.95), walnutMat);
+    tableBase.position.set(0, 0.41, -15.35);
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.08, 1.12), marbleMat);
+    tableTop.position.set(0, 0.86, -15.35);
+    const miniDome = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.34, 0.18, 12),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+      })
+    );
+    miniDome.position.set(0, 1.0, -15.35);
+    root.add(tableBase, tableTop, miniDome);
+
+    // Pedestal for Relic #9: Architect's Compass (x = 2.6, z = -15.35)
+    const archPed = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.78, 12), marbleMat);
+    archPed.position.set(2.6, 0.39, -15.35);
+    root.add(archPed);
+
+    addChamberLantern(-5.8, 3.45, -15.4, 0xffe4a3);
+    addChamberLantern(-0.2, 3.65, -15.35, 0xffe4a3);
+    addChamberLantern(2.8, 3.45, -15.35, 0x22d3ee);
+
+    // Sliding Gilded Vestibule Secret Door (door_stair_secret at x = -6.2, z = -14.24)
+    const stairDoorPivot = new THREE.Group();
+    stairDoorPivot.position.set(-6.2, 0, -14.24);
+    const stairBackPanel = new THREE.Mesh(new THREE.BoxGeometry(3.52, 3.24, 0.18), walnutMat);
+    stairBackPanel.position.set(0, 1.62, 0);
+    const stairFrame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 3.22, 0.24), darkIronMat);
+    stairFrame.position.set(0, 1.61, 0.02);
+    const stairGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.8, 2.8),
+      new THREE.MeshStandardMaterial({
+        color: 0xffe4a3,
+        emissive: 0xffb84d,
+        emissiveIntensity: 0.58,
+        roughness: 0.25,
+      })
+    );
+    stairGlass.position.set(0, 1.6, 0.15);
+    const stairMullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.8, 0.08), darkIronMat);
+    stairMullion.position.set(0, 1.6, 0.18);
+    stairDoorPivot.add(stairBackPanel, stairFrame, stairGlass, stairMullion);
+    root.add(stairDoorPivot);
+    animatedDoors.push({
+      doorId: 'door_stair_secret',
+      pivot: stairDoorPivot,
+      kind: 'slideX',
+      closedVal: -6.2,
+      openVal: -2.55,
+      currentVal: -6.2,
+      isOpen: false,
+    });
+
+    // Exterior Brass Sconce Switch outside West Golden Vestibule (-8.35, 1.45, -11.85)
+    const extPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.18, 10), marbleMat);
+    extPlinth.position.set(-8.35, 0.59, -11.85);
+    root.add(extPlinth);
+    mountInnerWallLever('switch_stair_secret', -8.35, 1.4, -11.85, 0, 0xf59e0b);
+
+    // Interior Exit Switch inside Architect's Secret Study (-4.85, 1.45, -15.45)
+    const intPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.18, 10), marbleMat);
+    intPlinth.position.set(-4.85, 0.59, -15.45);
+    root.add(intPlinth);
+    mountInnerWallLever('switch_stair_secret_inner', -4.85, 1.4, -15.45, -Math.PI / 2, 0x22d3ee);
+  }
+
+  // Exterior Neo-Renaissance Stone Cladding & Roof Cornices on Projecting Upper Wings
+  // (Ensures outside views from Skyline Gauntlet look like one cohesive classical palace!)
+  {
+    const wingExtConfigs = [
+      { cx: -21.2, cz: -6.2 },
+      { cx: -21.2, cz: 6.2 },
+      { cx: 21.2, cz: -6.2 },
+      { cx: 21.2, cz: 6.2 },
+    ];
+    for (const cfg of wingExtConfigs) {
+      // Exterior North & South side faces (offset cleanly outside interior walls at z ± 5.52)
+      addWallBox(cfg.cx, Y0 + 2.34, cfg.cz - 5.5, 13.7, 4.72, 0.16, stoneMat);
+      addWallBox(cfg.cx, Y0 + 2.34, cfg.cz + 5.5, 13.7, 4.72, 0.16, stoneMat);
+      // Outer back face
+      const backX = cfg.cx < 0 ? -28.22 : 28.22;
+      addWallBox(backX, Y0 + 2.34, cfg.cz, 0.18, 4.72, 11.1, stoneMat);
+      // Roof stone slab + molded marble eaves cornice
+      addWallBox(cfg.cx, CEIL_Y + 0.34, cfg.cz, 13.9, 0.18, 11.1, stoneMat);
+      addWallBox(cfg.cx, CEIL_Y + 0.48, cfg.cz, 14.2, 0.16, 11.4, marbleMat);
+    }
+    // Sanctum exterior cladding & cornice cap
+    addWallBox(30.2, Y0 + 2.34, 3.74, 4.3, 4.72, 0.16, stoneMat);
+    addWallBox(30.2, Y0 + 2.34, 8.66, 4.3, 4.72, 0.16, stoneMat);
+    addWallBox(32.42, Y0 + 2.34, 6.2, 0.16, 4.72, 4.9, stoneMat);
+    addWallBox(30.2, CEIL_Y + 0.38, 6.2, 4.5, 0.24, 5.1, marbleMat);
+  }
+
+  // Dedicated dynamic light for the Behind-Stairs Secret Study
+  const studyLight = new THREE.PointLight(0xffcf82, isLowEnd ? 1.0 : 1.4, 15, 1.35);
+  studyLight.position.set(-0.6, 3.6, -15.3);
+  root.add(studyLight);
+
+  // ============================================================================
+  // 6. 9 COLLECTIBLE RELICS (8 on 1st Floor + Architect's Compass behind Stairs)
   // ============================================================================
   layout.relics.forEach((relic, idx) => {
     const rGroup = new THREE.Group();
@@ -841,13 +1043,15 @@ export function buildUpperRooms(
     });
 
     const core =
-      idx === 7
+      relic.id === 'relic_crown'
         ? new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.08, 10, 18), relicMat) // Crown of Sol
+        : relic.id === 'relic_architect'
+        ? new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 0), relicMat) // Architect's Compass
         : idx % 2 === 0
         ? new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), relicMat)
         : new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), relicMat);
 
-    if (idx === 7) {
+    if (relic.id === 'relic_crown') {
       core.rotation.x = Math.PI / 2 - 0.2;
     }
 
@@ -889,20 +1093,18 @@ export function buildUpperRooms(
 
   scene.add(root);
 
-  const setActivatedSwitches = (switchIds: ReadonlySet<string>) => {
-    const openDoors = new Set<string>();
+  const setDoorAndSwitchState = (
+    openDoors: ReadonlySet<string>,
+    activeSwitches: ReadonlySet<string>
+  ) => {
     for (const swSpec of layout.secretSwitches) {
-      const active = switchIds.has(swSpec.id);
+      const anyLinkedDoorOpen = swSpec.doorIds.some((d) => openDoors.has(d));
+      const active = activeSwitches.has(swSpec.id) || anyLinkedDoorOpen;
       const sw = animatedSwitches.get(swSpec.id);
       if (sw) {
         sw.activated = active;
-        sw.haloMesh.visible = !active;
-        sw.indicatorMat.emissiveIntensity = active ? 0.25 : 0.95;
-      }
-      if (active) {
-        for (const d of swSpec.doorIds) {
-          openDoors.add(d);
-        }
+        sw.haloMesh.visible = true;
+        sw.indicatorMat.emissiveIntensity = active ? 1.25 : 0.75;
       }
     }
     for (const door of animatedDoors) {
@@ -927,10 +1129,6 @@ export function buildUpperRooms(
   ];
 
   const update = (elapsed: number, dt: number, playerPos: THREE.Vector3) => {
-    // Rotate observatory brass orrery sphere
-    // (find via direct group reference captured above)
-    // Note: orreryGroup, ringA, ringB, ringC live in closure below via local hook
-    // Let's animate doors, switches, relics, and chamber accent light cleanly:
     for (const door of animatedDoors) {
       const target = door.isOpen ? door.openVal : door.closedVal;
       door.currentVal = THREE.MathUtils.damp(door.currentVal, target, 5.2, dt);
@@ -975,6 +1173,10 @@ export function buildUpperRooms(
     } else {
       dynamicUpperLight.intensity = 0;
     }
+
+    // Illuminate Behind-Stairs Secret Study when player approaches West vestibule or enters Study
+    const inOrNearStudy = playerPos.y < 3.5 && playerPos.z < -9.5 && playerPos.x >= -10.5 && playerPos.x <= 5.5;
+    studyLight.intensity = inOrNearStudy ? (isLowEnd ? 1.0 : 1.45) : 0;
   };
 
   // Capture Observatory Orrery animation inside update wrapper cleanly
@@ -984,7 +1186,7 @@ export function buildUpperRooms(
 
   return {
     propColliders,
-    setActivatedSwitches,
+    setDoorAndSwitchState,
     setCollectedRelics,
     update: (elapsed: number, dt: number, playerPos: THREE.Vector3) => {
       update(elapsed, dt, playerPos);

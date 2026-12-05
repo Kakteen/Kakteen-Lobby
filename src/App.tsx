@@ -11,8 +11,11 @@ import {
   Gamepad2,
   HelpCircle,
   KeyRound,
+  Music,
   RefreshCw,
   RotateCcw,
+  Settings,
+  Shirt,
   Sparkles,
   Trophy,
   Users,
@@ -36,6 +39,14 @@ import {
   type LobbyStatus,
   type PlayerSnapshot,
 } from './engine/multiplayer';
+import {
+  BACK_PRESETS,
+  HAT_PRESETS,
+  SKIN_PRESETS,
+  loadSavedAppearance,
+  saveAppearance,
+  type AvatarAppearance,
+} from './world/avatar';
 import { formatTimeMs } from './world/textures';
 
 const RELIC_CHECKLIST = [
@@ -47,22 +58,40 @@ const RELIC_CHECKLIST = [
   { id: 'relic_comet', name: 'Astral Prism', room: 'East Passage' },
   { id: 'relic_chalice', name: 'Sovereign Goblet', room: 'Treasury Vault' },
   { id: 'relic_crown', name: 'Crown of Sol', room: 'Inner Sanctum' },
+  { id: 'relic_architect', name: "Architect's Compass", room: 'Behind Stairs' },
 ] as const;
+
+const SETTINGS_STORAGE_KEY = 'lobby_atrium_settings_v1';
+
+function loadSavedMusicEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { musicEnabled?: unknown };
+    return parsed.musicEnabled === true;
+  } catch {
+    return false;
+  }
+}
 
 export default function App() {
   const viewportRef = useRef<PortalViewportHandle | null>(null);
 
   const [hud, setHud] = useState<PortalHudSnapshot>({
     currentZoneTitle: 'Lobby Atrium',
-    currentZoneSubtitle: `${GAMES.length} Arcade Portals · Conservatory Garden & 1st Floor`,
+    currentZoneSubtitle: `${GAMES.length} Arcade Portals · Wardrobe, Garden & 1st Floor`,
     activeGame: null,
     nearbyPrompt: null,
     nearbyInteractLabel: null,
+    interactKind: null,
+    sittingBench: false,
+    inWardrobe: false,
+    activeDoorCountdownSec: null,
     pointerLocked: false,
     teleportGame: null,
     teleportProgress: 0,
     relicsCollected: 0,
-    totalRelics: 8,
+    totalRelics: RELIC_CHECKLIST.length,
     goldenAura: false,
     collectedRelicIds: [],
     discoveryBanner: null,
@@ -93,8 +122,12 @@ export default function App() {
     );
   });
   const [muted, setMuted] = useState(false);
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(() => loadSavedMusicEnabled());
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showWardrobe, setShowWardrobe] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [appearance, setAppearance] = useState<AvatarAppearance>(() => loadSavedAppearance());
   const [enteredOnce, setEnteredOnce] = useState(false);
   const [playerName, setPlayerName] = useState<string>(() => loadSavedPlayerName());
   const [lobbyStatus, setLobbyStatus] = useState<LobbyStatus>({
@@ -104,6 +137,7 @@ export default function App() {
   });
   const [remotePlayers, setRemotePlayers] = useState<PlayerSnapshot[]>([]);
   const [localColorHex, setLocalColorHex] = useState('#22d3ee');
+  const [localBaseColor, setLocalBaseColor] = useState(0x22d3ee);
   const [playersVisible, setPlayersVisible] = useState(true);
   const [showMultiplayer, setShowMultiplayer] = useState(false);
   const lobbyRef = useRef<PublicLobbyController | null>(null);
@@ -126,7 +160,9 @@ export default function App() {
       loadSavedPlayerName()
     );
     lobbyRef.current = controller;
-    setLocalColorHex(`#${controller.getLocalPlayer().color.toString(16).padStart(6, '0')}`);
+    const baseColor = controller.getLocalPlayer().color;
+    setLocalBaseColor(baseColor);
+    setLocalColorHex(`#${baseColor.toString(16).padStart(6, '0')}`);
     controller.connect();
 
     return () => {
@@ -139,10 +175,35 @@ export default function App() {
     window.location.assign(game.playUrl);
   }, []);
 
+  const openWardrobePanel = useCallback(() => {
+    setShowMultiplayer(false);
+    setShowHelp(false);
+    setShowSettings(false);
+    setShowWardrobe(true);
+  }, []);
+
   const toggleMute = () => {
     const next = !muted;
     setMuted(next);
     viewportRef.current?.setMuted(next);
+  };
+
+  const toggleMusicSetting = () => {
+    const next = !musicEnabled;
+    setMusicEnabled(next);
+    viewportRef.current?.setMusicMuted(!next);
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ musicEnabled: next }));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleAppearanceChange = (next: AvatarAppearance) => {
+    const saved = saveAppearance(next);
+    setAppearance(saved);
+    viewportRef.current?.setAppearance(saved, true);
+    lobbyRef.current?.setAppearance(saved);
   };
 
   useEffect(() => {
@@ -200,6 +261,12 @@ export default function App() {
     viewportRef.current?.warpToParkour();
   };
 
+  const handleWardrobeWarp = () => {
+    setEnteredOnce(true);
+    setShowWardrobe(false);
+    viewportRef.current?.warpToWardrobe();
+  };
+
   const handleAtriumReset = () => {
     setEnteredOnce(true);
     viewportRef.current?.resetToAtrium();
@@ -230,6 +297,8 @@ export default function App() {
 
   const zoneAccent = hud.parkour.inParkour
     ? '#FB7185'
+    : hud.inWardrobe
+    ? '#F59E0B'
     : hud.activeGame?.accentColor ?? '#F59E0B';
 
   return (
@@ -238,10 +307,14 @@ export default function App() {
       <PortalViewport
         ref={viewportRef}
         games={GAMES}
+        initialAppearance={appearance}
+        initialMusicEnabled={musicEnabled}
+        localBaseColor={localBaseColor}
+        onOpenWardrobe={openWardrobePanel}
         onHudChange={setHud}
         onTeleportComplete={handleTeleportComplete}
-        onPlayerPositionChange={(x, y, z, yaw, speed, grounded, aura) =>
-          lobbyRef.current?.updateLocalState(x, y, z, yaw, speed, grounded, aura)
+        onPlayerPositionChange={(x, y, z, yaw, speed, grounded, aura, sitting) =>
+          lobbyRef.current?.updateLocalState(x, y, z, yaw, speed, grounded, aura, sitting)
         }
       />
 
@@ -438,7 +511,9 @@ export default function App() {
 
               {remotePlayers.map((player) => {
                 const hex = `#${player.color.toString(16).padStart(6, '0')}`;
-                const motionLabel = !player.grounded
+                const motionLabel = player.sitting
+                  ? 'Seated'
+                  : !player.grounded
                   ? 'Jumping'
                   : player.speed > 5.8
                   ? 'Sprinting'
@@ -507,8 +582,137 @@ export default function App() {
           </div>
 
           <p className="mt-4 border-t border-white/10 pt-3 text-[11px] leading-relaxed text-slate-400">
-            Shared public lobby synced via {lobbyStatus.brokerLabel}. Only your display name and
-            Lobby Atrium coordinates are shared.
+            Shared public lobby synced via {lobbyStatus.brokerLabel}. Only your display name,
+            appearance, and Lobby Atrium coordinates are shared.
+          </p>
+        </section>
+      )}
+
+      {showWardrobe && (
+        <section
+          aria-label="Atelier Wardrobe"
+          className={`fixed right-4 z-30 max-h-[72dvh] w-[min(410px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-amber-400/30 bg-[#0B101D]/95 p-4 shadow-2xl ${
+            hud.parkour.inParkour ? 'top-36' : 'top-20'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2
+                className="flex items-center gap-2 text-sm font-semibold text-white"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                <Shirt className="h-4 w-4 text-amber-300" />
+                Atelier Wardrobe
+              </h2>
+              <p className="mt-1 text-xs text-slate-300">
+                {hud.inWardrobe
+                  ? 'Standing before the 3D Atelier Mirror · Live mannequin updated'
+                  : 'Customize your explorer look and sync it live with all lobby players'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowWardrobe(false)}
+              className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-white/10"
+              aria-label="Close wardrobe panel"
+            >
+              Close
+            </button>
+          </div>
+
+          {!hud.inWardrobe && (
+            <button
+              type="button"
+              onClick={handleWardrobeWarp}
+              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-500/25"
+            >
+              <Compass className="h-3.5 w-3.5 text-amber-300" />
+              <span>Walk to 3D Dressing Room (East Wing)</span>
+            </button>
+          )}
+
+          <div className="mt-4">
+            <div className="text-xs font-medium text-slate-300">Skin & Attire</div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              {SKIN_PRESETS.map((skin) => {
+                const selected = appearance.skinId === skin.id;
+                const swatchColor = skin.id === 'classic' ? localColorHex : skin.swatch;
+                return (
+                  <button
+                    key={skin.id}
+                    type="button"
+                    onClick={() => handleAppearanceChange({ ...appearance, skinId: skin.id })}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+                      selected
+                        ? 'border-amber-400/70 bg-amber-500/18 text-white'
+                        : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-xs border border-white/25"
+                        style={{ backgroundColor: swatchColor }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate font-medium">{skin.label}</span>
+                    </span>
+                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-amber-300" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <div className="text-xs font-medium text-slate-300">Headwear</div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              {HAT_PRESETS.map((hat) => {
+                const selected = appearance.hatId === hat.id;
+                return (
+                  <button
+                    key={hat.id}
+                    type="button"
+                    onClick={() => handleAppearanceChange({ ...appearance, hatId: hat.id })}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+                      selected
+                        ? 'border-amber-400/70 bg-amber-500/18 text-white'
+                        : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <span className="truncate font-medium">{hat.label}</span>
+                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-amber-300" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <div className="text-xs font-medium text-slate-300">Back Accessory</div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              {BACK_PRESETS.map((back) => {
+                const selected = appearance.backId === back.id;
+                return (
+                  <button
+                    key={back.id}
+                    type="button"
+                    onClick={() => handleAppearanceChange({ ...appearance, backId: back.id })}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+                      selected
+                        ? 'border-amber-400/70 bg-amber-500/18 text-white'
+                        : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <span className="truncate font-medium">{back.label}</span>
+                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-amber-300" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <p className="mt-4 border-t border-white/10 pt-3 text-[11px] leading-relaxed text-slate-400">
+            Saved locally and visible in real time on the 3D Atelier mannequin and across multiplayer.
           </p>
         </section>
       )}
@@ -596,7 +800,7 @@ export default function App() {
               className="text-base font-semibold text-white"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              Portal Controls, Directory & 1st-Floor Relics
+              Portal Controls, Directory & Secret Relics
             </h2>
             <button
               type="button"
@@ -611,21 +815,21 @@ export default function App() {
             <div className="rounded-lg border border-white/10 bg-white/5 p-3">
               <div className="font-semibold text-white">Desktop</div>
               <p className="mt-1 leading-relaxed text-slate-300">
-                WASD walk · Space jump · Shift sprint · E trigger secret switch · R restart Gauntlet
+                WASD walk · Space jump · Shift sprint · E sit, wardrobe & secret doors · R restart Gauntlet
               </p>
             </div>
             <div className="rounded-lg border border-white/10 bg-white/5 p-3">
               <div className="font-semibold text-white">Mobile / Touch</div>
               <p className="mt-1 leading-relaxed text-slate-300">
-                Left thumbstick walk · Right screen look · Jump button · Tap Interact prompt near switches
+                Left thumbstick walk · Right screen look · Jump button · Tap Interact prompt near switches, benches & wardrobe
               </p>
             </div>
           </div>
 
           <div className="mt-3 border-t border-white/10 pt-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-amber-300">
-                1st-Floor Relic Hunt ({hud.relicsCollected}/{hud.totalRelics})
+              <span className="font-semibold text-amber-300 tabular-nums">
+                Atrium & 1st-Floor Relic Hunt ({hud.relicsCollected}/{hud.totalRelics})
               </span>
               <button
                 type="button"
@@ -636,12 +840,15 @@ export default function App() {
               </button>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs">
-              {RELIC_CHECKLIST.map((item) => {
+              {RELIC_CHECKLIST.map((item, idx) => {
                 const found = hud.collectedRelicIds.includes(item.id);
+                const spanFull = idx === RELIC_CHECKLIST.length - 1 && RELIC_CHECKLIST.length % 2 === 1;
                 return (
                   <div
                     key={item.id}
                     className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 ${
+                      spanFull ? 'col-span-2 ' : ''
+                    }${
                       found
                         ? 'border-amber-400/40 bg-amber-500/12 text-amber-100'
                         : 'border-white/8 bg-white/[0.03] text-slate-400'
@@ -694,6 +901,124 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Atrium Settings Modal (Ambient Music off by default, Sound Effects, Explorers) */}
+      {showSettings && (
+        <section
+          aria-label="Atrium Settings"
+          className={`fixed right-4 z-30 w-[min(360px,calc(100vw-2rem))] rounded-xl border border-white/15 bg-[#0B101D]/95 p-4 shadow-2xl ${
+            hud.parkour.inParkour ? 'top-36' : 'top-20'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2
+                className="flex items-center gap-2 text-sm font-semibold text-white"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                <Settings className="h-4 w-4 text-amber-300" />
+                Settings
+              </h2>
+              <p className="mt-1 text-xs text-slate-400">
+                Audio & Lobby Atrium preferences
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSettings(false)}
+              className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-white/10"
+              aria-label="Close settings panel"
+            >
+              Close
+            </button>
+          </div>
+
+          <div className="mt-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <Music className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Ambient Music</span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Soft atrium celesta & chord pads (off by default)
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={musicEnabled}
+                onClick={toggleMusicSetting}
+                className={`shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  musicEnabled
+                    ? 'border-amber-400/60 bg-amber-500/22 text-amber-100 hover:bg-amber-500/30'
+                    : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/12'
+                }`}
+              >
+                {musicEnabled ? 'On' : 'Off'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  {muted ? (
+                    <VolumeX className="h-3.5 w-3.5 text-slate-400" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5 text-cyan-300" />
+                  )}
+                  <span>Sound Effects & Fountain</span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Footsteps, water fountain & secret door latches
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!muted}
+                onClick={toggleMute}
+                className={`shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  !muted
+                    ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/30'
+                    : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/12'
+                }`}
+              >
+                {!muted ? 'On' : 'Muted'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  {playersVisible ? (
+                    <Eye className="h-3.5 w-3.5 text-emerald-300" />
+                  ) : (
+                    <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+                  )}
+                  <span>Other Explorers</span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Render live avatars of other players in the lobby
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={playersVisible}
+                onClick={handlePlayerVisibility}
+                className={`shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  playersVisible
+                    ? 'border-emerald-400/50 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/25'
+                    : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/12'
+                }`}
+              >
+                {playersVisible ? 'Shown' : 'Hidden'}
+              </button>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Collapsible Bottom Control Dock */}
@@ -770,11 +1095,37 @@ export default function App() {
             <span>Gauntlet</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => {
+              if (showWardrobe) {
+                setShowWardrobe(false);
+              } else {
+                openWardrobePanel();
+              }
+            }}
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+              showWardrobe || hud.inWardrobe
+                ? 'bg-amber-500/22 text-amber-100'
+                : 'text-slate-300 hover:bg-white/10 hover:text-white'
+            }`}
+            aria-label="Open Atelier Wardrobe skin and accessory customization"
+            title="Atelier Wardrobe"
+          >
+            <Shirt className="h-3.5 w-3.5 text-amber-300" />
+            <span>Wardrobe</span>
+          </button>
+
           <span className="h-4 w-px bg-white/12" aria-hidden="true" />
 
           <button
             type="button"
-            onClick={() => setShowMultiplayer((visible) => !visible)}
+            onClick={() => {
+              setShowWardrobe(false);
+              setShowSettings(false);
+              setShowHelp(false);
+              setShowMultiplayer((visible) => !visible);
+            }}
             className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 ${
               lobbyStatus.state === 'connected'
                 ? 'bg-cyan-400/20 text-cyan-100'
@@ -819,15 +1170,40 @@ export default function App() {
             type="button"
             onClick={toggleMute}
             className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-lg px-2.5 py-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-amber-400"
-            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            title={muted ? 'Unmute audio' : 'Mute audio'}
+            aria-label={muted ? 'Unmute all audio' : 'Mute all audio'}
+            title={muted ? 'Unmute all audio' : 'Mute all audio'}
           >
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
 
           <button
             type="button"
-            onClick={() => setShowHelp((prev) => !prev)}
+            onClick={() => {
+              setShowWardrobe(false);
+              setShowMultiplayer(false);
+              setShowHelp(false);
+              setShowSettings((prev) => !prev);
+            }}
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+              showSettings
+                ? 'bg-amber-500/22 text-amber-100'
+                : 'text-slate-300 hover:bg-white/10 hover:text-white'
+            }`}
+            aria-label="Open Atrium Settings"
+            title="Settings (Ambient Music, Audio & Display)"
+          >
+            <Settings className="h-4 w-4" />
+            <span>Settings</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowWardrobe(false);
+              setShowSettings(false);
+              setShowMultiplayer(false);
+              setShowHelp((prev) => !prev);
+            }}
             className={`inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-lg px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
               showHelp ? 'bg-white/15 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'
             }`}

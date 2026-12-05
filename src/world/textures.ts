@@ -39,6 +39,7 @@ export interface TextureLibrary {
   ) => THREE.CanvasTexture;
   createGalleryPaintingTexture: (variant: number) => THREE.CanvasTexture;
   createParkourMarqueeTexture: () => THREE.CanvasTexture;
+  createWardrobeMarqueeTexture: () => THREE.CanvasTexture;
   createParkourLeaderboardTexture: () => DynamicSignTexture;
   dispose: () => void;
 }
@@ -651,6 +652,42 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   };
 
+  // 20B. Atelier Wardrobe Dressing Room Marquee
+  const createWardrobeMarqueeTexture = (): THREE.CanvasTexture => {
+    const [canvas, ctx] = makeCanvas(1024, 320);
+
+    ctx.fillStyle = '#18110B';
+    ctx.fillRect(0, 0, 1024, 320);
+
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, 1004, 300);
+
+    ctx.fillStyle = '#FDE68A';
+    ctx.fillRect(38, 34, 96, 6);
+
+    ctx.fillStyle = '#FBBF24';
+    ctx.font = '600 28px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('CUSTOMIZATION SALON', 152, 38);
+
+    ctx.fillStyle = '#FFFBEB';
+    ctx.font = '700 82px "Outfit", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Atelier Wardrobe', 512, 154);
+
+    ctx.fillStyle = '#FCD34D';
+    ctx.font = '500 34px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Skins · Hats · Capes & Wings', 512, 238);
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  };
+
   // 21. Live Updatable 3D Highscore Monument Board
   const createParkourLeaderboardTexture = (): DynamicSignTexture => {
     const [canvas, ctx] = makeCanvas(640, 440);
@@ -997,6 +1034,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     createUpperRoomSignTexture,
     createGalleryPaintingTexture,
     createParkourMarqueeTexture,
+    createWardrobeMarqueeTexture,
     createParkourLeaderboardTexture,
     dispose: () => {
       created.forEach((t) => t.dispose());
