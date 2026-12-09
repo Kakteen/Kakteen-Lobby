@@ -651,12 +651,18 @@ export function detectPlayerZone(
       const alongForward = relX * room.forwardX + relZ * room.forwardZ;
       const alongRight = relX * room.rightX + relZ * room.rightZ;
 
-      if (
-        position.y < 3.0 &&
-        alongForward > 0.2 &&
-        alongForward < room.roomDepth + 0.5 &&
-        Math.abs(alongRight) < room.roomWidth / 2 + 0.5
-      ) {
+      const localRight = alongRight - room.shellCenterRightOffset;
+      const inRoomBounds =
+        room.corridorDepth && room.corridorHalfWidth
+          ? alongForward > 0.2 &&
+            (alongForward < room.corridorDepth
+              ? Math.abs(localRight) < room.corridorHalfWidth + 0.12
+              : alongForward < room.roomDepth + 0.25 && Math.abs(localRight) < room.roomWidth / 2)
+          : alongForward > 0.2 &&
+            alongForward < room.roomDepth + 0.25 &&
+            Math.abs(localRight) < room.roomWidth / 2;
+
+      if (position.y < 3.0 && inRoomBounds) {
         activeRoom = room;
       }
 

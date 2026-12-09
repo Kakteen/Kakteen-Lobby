@@ -24,6 +24,10 @@ export interface TextureLibrary {
   spaceshipWall: THREE.CanvasTexture;
   stickmanFloor: THREE.CanvasTexture;
   stickmanBackdrop: THREE.CanvasTexture;
+  tavernFloor: THREE.CanvasTexture;
+  tavernWall: THREE.CanvasTexture;
+  cipherFloor: THREE.CanvasTexture;
+  cipherWall: THREE.CanvasTexture;
   gardenTurf: THREE.CanvasTexture;
   libraryWood: THREE.CanvasTexture;
   libraryBooks: THREE.CanvasTexture;
@@ -38,6 +42,7 @@ export interface TextureLibrary {
     accentColor: string
   ) => THREE.CanvasTexture;
   createGalleryPaintingTexture: (variant: number) => THREE.CanvasTexture;
+  createSchafkopfCardTexture: (suit: 'eichel' | 'gras' | 'herz' | 'schellen') => THREE.CanvasTexture;
   createParkourMarqueeTexture: () => THREE.CanvasTexture;
   createWardrobeMarqueeTexture: () => THREE.CanvasTexture;
   createParkourLeaderboardTexture: () => DynamicSignTexture;
@@ -567,6 +572,153 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   })();
 
+  // 17B. Kartlstubn Bavarian Honey-Oak Wirtshaus Wide-Plank Floor
+  const tavernFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#6B4223';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const plankH = 64;
+    const tones = ['#7A4B28', '#683F20', '#85532D', '#704423'];
+    for (let row = 0; row < 8; row++) {
+      const y = row * plankH;
+      const stagger = (row % 2) * 160;
+      for (let col = -1; col < 3; col++) {
+        const x = col * 256 + stagger;
+        ctx.fillStyle = tones[(row * 3 + col + 8) % tones.length];
+        ctx.fillRect(x + 2, y + 2, 252, plankH - 4);
+        // Subtle timber grain streaks
+        ctx.fillStyle = 'rgba(42, 20, 8, 0.22)';
+        ctx.fillRect(x + 6, y + 14, 240, 2);
+        ctx.fillRect(x + 12, y + 36, 224, 2);
+        ctx.fillStyle = 'rgba(218, 165, 110, 0.16)';
+        ctx.fillRect(x + 4, y + 24, 244, 2);
+      }
+      ctx.fillStyle = '#3B2210';
+      ctx.fillRect(0, y + plankH - 2, 512, 2);
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 4, 6));
+  })();
+
+  // 17C. Kartlstubn Bavarian Rautenflagge Diamond Wall + Oak Wainscot
+  const tavernWall = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    // Warm cream lime plaster background
+    ctx.fillStyle = '#EFE9DD';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Classic tilted Bavarian blue-and-white lozenge band on upper half
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, 512, 300);
+    ctx.clip();
+    const dx = 64;
+    const dy = 48;
+    for (let row = -2; row < 10; row++) {
+      for (let col = -2; col < 12; col++) {
+        if ((row + col) % 2 === 0) {
+          const cx = col * dx + (row % 2) * (dx * 0.5) + row * 12;
+          const cy = row * dy;
+          ctx.fillStyle = '#1D8FE1';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - dy * 0.52);
+          ctx.lineTo(cx + dx * 0.52, cy);
+          ctx.lineTo(cx, cy + dy * 0.52);
+          ctx.lineTo(cx - dx * 0.52, cy);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+
+    // Rich dark-oak chair rail & lower wood wainscot paneling
+    ctx.fillStyle = '#4B2C16';
+    ctx.fillRect(0, 294, 512, 22);
+    ctx.fillStyle = '#8B5A2B';
+    ctx.fillRect(0, 298, 512, 6);
+
+    ctx.fillStyle = '#5C371C';
+    ctx.fillRect(0, 316, 512, 196);
+    for (let p = 0; p < 4; p++) {
+      const px = p * 128 + 12;
+      ctx.fillStyle = '#6E4323';
+      ctx.fillRect(px, 332, 104, 162);
+      ctx.strokeStyle = '#3B210F';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(px, 332, 104, 162);
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 1));
+  })();
+
+  // 17D. CipherMesh Dark Obsidian Hex-Node P2P Mesh Floor
+  const cipherFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#060D12';
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.24)';
+    ctx.lineWidth = 2;
+    const r = 48;
+    const hStep = r * 1.5;
+    const vStep = r * Math.sqrt(3);
+    for (let col = -1; col <= 8; col++) {
+      for (let row = -1; row <= 8; row++) {
+        const cx = col * hStep;
+        const cy = row * vStep + (col % 2 === 0 ? 0 : vStep / 2);
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2;
+          const px = cx + Math.cos(ang) * r;
+          const py = cy + Math.sin(ang) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        if ((row + col) % 3 === 0) {
+          ctx.fillStyle = 'rgba(6, 182, 212, 0.35)';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 4, 5));
+  })();
+
+  // 17E. CipherMesh Smoked Titanium Wall with Encrypted Emerald Circuit Traces
+  const cipherWall = (() => {
+    const [canvas, ctx] = makeCanvas(512, 256);
+    ctx.fillStyle = '#091119';
+    ctx.fillRect(0, 0, 512, 256);
+
+    ctx.fillStyle = '#101C28';
+    ctx.fillRect(14, 14, 232, 228);
+    ctx.fillRect(266, 14, 232, 228);
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(14, 14, 232, 228);
+    ctx.strokeRect(266, 14, 232, 228);
+
+    // Subtle hex circuit busses & cyan/emerald node dots
+    for (let i = 0; i < 6; i++) {
+      const x = 36 + i * 38;
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(16, 185, 129, 0.55)' : 'rgba(6, 182, 212, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(x, 28);
+      ctx.lineTo(x, 120 + (i % 3) * 26);
+      ctx.lineTo(x + 16, 140 + (i % 3) * 26);
+      ctx.lineTo(x + 16, 228);
+      ctx.stroke();
+
+      ctx.fillStyle = i % 2 === 0 ? '#10B981' : '#22D3EE';
+      ctx.fillRect(x - 3, 28, 6, 6);
+      ctx.fillRect(x + 244, 40 + i * 28, 12, 4);
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 2, 1));
+  })();
+
   // 18. Soft Radial Contact Shadow
   const contactShadow = (() => {
     const [canvas, ctx] = makeCanvas(256, 256);
@@ -1005,6 +1157,52 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   };
 
+  // 30. Oversized Bavarian Schafkopf Playing Card Faces for Kartlstubn
+  const createSchafkopfCardTexture = (
+    suit: 'eichel' | 'gras' | 'herz' | 'schellen'
+  ): THREE.CanvasTexture => {
+    const [canvas, ctx] = makeCanvas(256, 384);
+    ctx.fillStyle = '#FBF6EA';
+    ctx.fillRect(0, 0, 256, 384);
+
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(12, 12, 232, 360);
+    ctx.strokeStyle = '#D97706';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(22, 22, 212, 340);
+
+    const suitInfo: Record<
+      'eichel' | 'gras' | 'herz' | 'schellen',
+      { color: string; symbol: string; title: string }
+    > = {
+      eichel: { color: '#78350F', symbol: '♣', title: 'EICHEL' },
+      gras: { color: '#15803D', symbol: '♠', title: 'GRAS' },
+      herz: { color: '#DC2626', symbol: '♥', title: 'HERZ' },
+      schellen: { color: '#D97706', symbol: '♦', title: 'SCHELLEN' },
+    };
+    const info = suitInfo[suit];
+
+    ctx.fillStyle = info.color;
+    ctx.font = '700 40px "Outfit", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('O', 34, 34);
+
+    ctx.font = '700 128px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(info.symbol, 128, 184);
+
+    ctx.font = '700 24px "JetBrains Mono", monospace';
+    ctx.fillText(info.title, 128, 312);
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  };
+
   return {
     atriumMosaic,
     atriumRusticated,
@@ -1023,6 +1221,10 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     spaceshipWall,
     stickmanFloor,
     stickmanBackdrop,
+    tavernFloor,
+    tavernWall,
+    cipherFloor,
+    cipherWall,
     gardenTurf,
     libraryWood,
     libraryBooks,
@@ -1033,6 +1235,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     createMarqueeTexture,
     createUpperRoomSignTexture,
     createGalleryPaintingTexture,
+    createSchafkopfCardTexture,
     createParkourMarqueeTexture,
     createWardrobeMarqueeTexture,
     createParkourLeaderboardTexture,

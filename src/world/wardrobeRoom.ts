@@ -69,46 +69,46 @@ export function buildWardrobeRoom(
     metalness: 0.92,
   });
 
-  // 1. Floor & Coffered Ceiling (sits cleanly beneath East Upper Deck at y = 4.66..5.0)
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(roomW, 0.24, roomD), parquetMat);
-  floor.position.set(w.centerX, -0.1, w.centerZ);
+  // 1. Floor & Coffered Ceiling (inset cleanly inside walls & beneath East Upper Deck at y = 4.66..5.0)
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.36, 0.24, roomD - 0.32), parquetMat);
+  floor.position.set(w.centerX + 0.02, -0.1, w.centerZ);
   floor.receiveShadow = true;
   root.add(floor);
 
-  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(roomW, 0.22, roomD), wallMat);
-  ceiling.position.set(w.centerX, wallH - 0.08, w.centerZ);
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.36, 0.22, roomD - 0.32), wallMat);
+  ceiling.position.set(w.centerX + 0.02, wallH - 0.08, w.centerZ);
   root.add(ceiling);
 
   // Velvet octagon-style carpet runner leading to mannequin turntable
   const rug = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.025, 2.8), velvetCarpetMat);
-  rug.position.set(w.centerX + 0.5, 0.02, w.mannequinZ);
+  rug.position.set(w.centerX + 0.5, 0.024, w.mannequinZ);
   root.add(rug);
 
-  // 2. Perimeter Interior Walls (North z = minZ, East z-wall x = maxX, South z = maxZ)
+  // 2. Perimeter Interior Walls (miter-clean corners: North/South span x=14.44..21.24; East caps z=11.68..17.96)
   const addWall = (x: number, y: number, z: number, bw: number, bh: number, bd: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), wallMat);
     m.position.set(x, y, z);
     m.receiveShadow = true;
     root.add(m);
   };
-  addWall(w.centerX, wallH / 2, w.minZ, roomW, wallH, 0.28);
-  addWall(w.maxX, wallH / 2, w.centerZ, 0.32, wallH, roomD);
-  addWall(w.centerX, wallH / 2, w.maxZ, roomW, wallH, 0.28);
+  addWall(w.centerX + 0.04, wallH / 2, w.minZ, roomW - 0.4, wallH, 0.28);
+  addWall(w.maxX, wallH / 2, w.centerZ, 0.32, wallH, roomD + 0.28);
+  addWall(w.centerX + 0.04, wallH / 2, w.maxZ, roomW - 0.4, wallH, 0.28);
 
-  // Exterior Neo-Renaissance travertine stone cladding & roof cornice (clean appearance from outside)
+  // Exterior Neo-Renaissance travertine stone cladding & roof cornice (strictly East of Atrium South belt cornice!)
   const extStoneMat = new THREE.MeshStandardMaterial({
     map: textures.atriumUpperStone,
     roughness: 0.68,
     metalness: 0.04,
   });
-  const extN = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.36, wallH + 0.16, 0.18), extStoneMat);
-  extN.position.set(w.centerX + 0.12, (wallH + 0.16) / 2, w.minZ - 0.19);
-  const extE = new THREE.Mesh(new THREE.BoxGeometry(0.18, wallH + 0.16, roomD + 0.38), extStoneMat);
-  extE.position.set(w.maxX + 0.2, (wallH + 0.16) / 2, w.centerZ);
-  const extS = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.36, wallH + 0.16, 0.18), extStoneMat);
-  extS.position.set(w.centerX + 0.12, (wallH + 0.16) / 2, w.maxZ + 0.19);
-  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.48, 0.24, roomD + 0.48), marbleMat);
-  extRoof.position.set(w.centerX + 0.14, wallH + 0.12, w.centerZ);
+  const extN = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.16, wallH + 0.12, 0.18), extStoneMat);
+  extN.position.set(w.centerX + 0.18, (wallH + 0.12) / 2, w.minZ - 0.23);
+  const extE = new THREE.Mesh(new THREE.BoxGeometry(0.18, wallH + 0.12, roomD + 0.64), extStoneMat);
+  extE.position.set(w.maxX + 0.25, (wallH + 0.12) / 2, w.centerZ);
+  const extS = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.16, wallH + 0.12, 0.18), extStoneMat);
+  extS.position.set(w.centerX + 0.18, (wallH + 0.12) / 2, w.maxZ + 0.23);
+  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.06, 0.2, roomD + 0.72), marbleMat);
+  extRoof.position.set(w.centerX + 0.38, wallH + 0.22, w.centerZ);
   root.add(extN, extE, extS, extRoof);
 
   // Decorative gilded wall wainscoting pilasters

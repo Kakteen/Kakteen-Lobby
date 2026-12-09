@@ -202,23 +202,23 @@ export function buildUpperRooms(
   // ============================================================================
   {
     const libFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(13.78, 0.26, 10.64),
+      new THREE.BoxGeometry(13.43, 0.26, 10.28),
       floorPolygonMat(walnutMat.clone())
     );
-    libFloor.position.set(-21.29, Y0 - 0.13, -6.2);
+    libFloor.position.set(-21.125, Y0 - 0.13, -6.2);
     libFloor.receiveShadow = true;
     root.add(libFloor);
 
     // Ceiling
-    addWallBox(-21.22, CEIL_Y + 0.14, -6.2, 13.84, 0.28, 10.64, walnutMat);
+    addWallBox(-21.125, CEIL_Y + 0.14, -6.2, 13.4, 0.28, 10.28, walnutMat);
     addThresholdSill(-14.2, -6.2, '#F59E0B');
 
-    // Perimeter walls
-    addWallBox(-21.1, Y0 + 2.28, -11.5, 13.8, 4.56, 0.32, walnutMat); // North
-    addWallBox(-28.0, Y0 + 2.28, -6.2, 0.34, 4.56, 10.6, walnutMat); // West back
+    // Perimeter walls (miter-trimmed so corners and Atrium/passage junctions never overlap)
+    addWallBox(-21.125, Y0 + 2.28, -11.5, 13.4, 4.56, 0.32, walnutMat); // North
+    addWallBox(-28.0, Y0 + 2.28, -6.2, 0.34, 4.56, 10.9, walnutMat); // West back
     // South wall split around West secret passage opening (x = -23.0 .. -20.8)
-    addWallBox(-17.6, Y0 + 2.28, -0.9, 6.4, 4.56, 0.28, walnutMat);
-    addWallBox(-25.5, Y0 + 2.28, -0.9, 5.0, 4.56, 0.28, walnutMat);
+    addWallBox(-17.615, Y0 + 2.28, -0.9, 6.37, 4.56, 0.28, walnutMat);
+    addWallBox(-25.41, Y0 + 2.28, -0.9, 4.82, 4.56, 0.28, walnutMat);
     addWallBox(-21.9, Y0 + 3.9, -0.9, 2.2, 1.32, 0.28, walnutMat); // Lintel over bookcase door
 
     // Crimson woven carpet runner
@@ -362,22 +362,22 @@ export function buildUpperRooms(
   // ============================================================================
   {
     const galFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(13.78, 0.26, 10.64),
+      new THREE.BoxGeometry(13.43, 0.26, 10.28),
       floorPolygonMat(slateFloorMat.clone())
     );
-    galFloor.position.set(-21.29, Y0 - 0.13, 6.2);
+    galFloor.position.set(-21.125, Y0 - 0.13, 6.2);
     galFloor.receiveShadow = true;
     root.add(galFloor);
 
-    addWallBox(-21.22, CEIL_Y + 0.14, 6.2, 13.84, 0.28, 10.64, stoneMat);
+    addWallBox(-21.125, CEIL_Y + 0.14, 6.2, 13.4, 0.28, 10.28, stoneMat);
     addThresholdSill(-14.2, 6.2, '#FB7185');
 
     // Perimeter damask walls
-    addWallBox(-21.1, Y0 + 2.28, 11.5, 13.8, 4.56, 0.32, damaskMat); // South
-    addWallBox(-28.0, Y0 + 2.28, 6.2, 0.34, 4.56, 10.6, damaskMat); // West back
+    addWallBox(-21.125, Y0 + 2.28, 11.5, 13.4, 4.56, 0.32, damaskMat); // South
+    addWallBox(-28.0, Y0 + 2.28, 6.2, 0.34, 4.56, 10.9, damaskMat); // West back
     // North wall split around West Secret Passage opening (x = -23.0 .. -20.8)
-    addWallBox(-17.6, Y0 + 2.28, 0.9, 6.4, 4.56, 0.28, damaskMat);
-    addWallBox(-25.5, Y0 + 2.28, 0.9, 5.0, 4.56, 0.28, damaskMat);
+    addWallBox(-17.615, Y0 + 2.28, 0.9, 6.37, 4.56, 0.28, damaskMat);
+    addWallBox(-25.41, Y0 + 2.28, 0.9, 4.82, 4.56, 0.28, damaskMat);
     addWallBox(-21.9, Y0 + 3.9, 0.9, 2.2, 1.32, 0.28, damaskMat);
 
     // Plush Crimson Gallery Carpet
@@ -522,25 +522,25 @@ export function buildUpperRooms(
   // ============================================================================
   {
     const obsFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(13.78, 0.26, 10.64),
+      new THREE.BoxGeometry(13.43, 0.26, 10.28),
       floorPolygonMat(slateFloorMat.clone())
     );
-    obsFloor.position.set(21.29, Y0 - 0.13, -6.2);
+    obsFloor.position.set(21.125, Y0 - 0.13, -6.2);
     obsFloor.receiveShadow = true;
     root.add(obsFloor);
 
     // Night-sky Meridian Dome Ceiling
-    const obsCeiling = new THREE.Mesh(new THREE.BoxGeometry(13.84, 0.28, 10.64), observatoryDomeMat);
-    obsCeiling.position.set(21.22, CEIL_Y + 0.14, -6.2);
+    const obsCeiling = new THREE.Mesh(new THREE.BoxGeometry(13.4, 0.28, 10.28), observatoryDomeMat);
+    obsCeiling.position.set(21.125, CEIL_Y + 0.14, -6.2);
     root.add(obsCeiling);
     addThresholdSill(14.2, -6.2, '#60A5FA');
 
     // Perimeter walls
-    addWallBox(21.1, Y0 + 2.28, -11.5, 13.8, 4.56, 0.32, observatoryWallMat); // North
-    addWallBox(28.0, Y0 + 2.28, -6.2, 0.34, 4.56, 10.6, observatoryWallMat); // East back
+    addWallBox(21.125, Y0 + 2.28, -11.5, 13.4, 4.56, 0.32, observatoryWallMat); // North
+    addWallBox(28.0, Y0 + 2.28, -6.2, 0.34, 4.56, 10.9, observatoryWallMat); // East back
     // South wall split around East Secret Passage opening (x = +20.8 .. +23.0)
-    addWallBox(17.6, Y0 + 2.28, -0.9, 6.4, 4.56, 0.28, observatoryWallMat);
-    addWallBox(25.5, Y0 + 2.28, -0.9, 5.0, 4.56, 0.28, observatoryWallMat);
+    addWallBox(17.615, Y0 + 2.28, -0.9, 6.37, 4.56, 0.28, observatoryWallMat);
+    addWallBox(25.41, Y0 + 2.28, -0.9, 4.82, 4.56, 0.28, observatoryWallMat);
     addWallBox(21.9, Y0 + 3.9, -0.9, 2.2, 1.32, 0.28, observatoryWallMat);
 
     // Brass Meridian Floor Inlay Ring
@@ -661,31 +661,31 @@ export function buildUpperRooms(
   // ============================================================================
   {
     const vFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(13.78, 0.26, 10.64),
+      new THREE.BoxGeometry(13.43, 0.26, 10.28),
       floorPolygonMat(vaultFloorMat.clone())
     );
-    vFloor.position.set(21.29, Y0 - 0.13, 6.2);
+    vFloor.position.set(21.125, Y0 - 0.13, 6.2);
     vFloor.receiveShadow = true;
     root.add(vFloor);
 
-    addWallBox(21.22, CEIL_Y + 0.14, 6.2, 13.84, 0.28, 10.64, vaultWallMat);
+    addWallBox(21.125, CEIL_Y + 0.14, 6.2, 13.4, 0.28, 10.28, vaultWallMat);
     addThresholdSill(14.2, 6.2, '#34D399');
 
     // Perimeter walls
-    addWallBox(21.1, Y0 + 2.28, 11.5, 13.8, 4.56, 0.32, vaultWallMat); // South
+    addWallBox(21.125, Y0 + 2.28, 11.5, 13.4, 4.56, 0.32, vaultWallMat); // South
     // North wall split around East Secret Passage opening (x = +20.8 .. +23.0)
-    addWallBox(17.6, Y0 + 2.28, 0.9, 6.4, 4.56, 0.28, vaultWallMat);
-    addWallBox(25.5, Y0 + 2.28, 0.9, 5.0, 4.56, 0.28, vaultWallMat);
+    addWallBox(17.615, Y0 + 2.28, 0.9, 6.37, 4.56, 0.28, vaultWallMat);
+    addWallBox(25.41, Y0 + 2.28, 0.9, 4.82, 4.56, 0.28, vaultWallMat);
     addWallBox(21.9, Y0 + 3.9, 0.9, 2.2, 1.32, 0.28, vaultWallMat);
 
     // Back wall at x = +28.0 split around Inner Strongroom Safe Door (z = +4.9 .. +7.5)
-    addWallBox(28.0, Y0 + 2.28, 2.9, 0.34, 4.56, 4.0, vaultWallMat);
-    addWallBox(28.0, Y0 + 2.28, 9.5, 0.34, 4.56, 4.0, vaultWallMat);
+    addWallBox(28.0, Y0 + 2.28, 2.83, 0.34, 4.56, 4.14, vaultWallMat);
+    addWallBox(28.0, Y0 + 2.28, 9.57, 0.34, 4.56, 4.14, vaultWallMat);
     addWallBox(28.0, Y0 + 3.9, 6.2, 0.34, 1.32, 2.6, vaultWallMat);
 
     // Brass Wall Rib Pilasters inside Vault
     for (const vx of [17.5, 22.0, 26.5]) {
-      addWallBox(vx, Y0 + 2.25, 11.3, 0.24, 4.45, 0.16, brassMat);
+      addWallBox(vx, Y0 + 2.25, 11.26, 0.24, 4.45, 0.16, brassMat);
     }
 
     // Gold Ingot Stack & Sovereign Goblet Plinth (18.6, Y0, 9.7)
@@ -704,17 +704,17 @@ export function buildUpperRooms(
     }
     propColliders.push({ x: 23.35, z: 9.9, radius: 0.72, minY: 4.5, maxY: 6.5 });
 
-    // Vault Inner Sanctum Strongroom (x = 28.0..32.2, z = 3.9..8.5)
+    // Vault Inner Sanctum Strongroom (x = 28.18..32.04, z = 4.05..8.35, cleanly abutting Vault back wall)
     const sanctumFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(4.24, 0.26, 4.64),
+      new THREE.BoxGeometry(3.86, 0.26, 4.3),
       floorPolygonMat(vaultFloorMat.clone())
     );
-    sanctumFloor.position.set(30.12, Y0 - 0.13, 6.2);
+    sanctumFloor.position.set(30.11, Y0 - 0.13, 6.2);
     root.add(sanctumFloor);
-    addWallBox(30.12, CEIL_Y + 0.14, 6.2, 4.24, 0.28, 4.64, darkIronMat);
-    addWallBox(30.1, Y0 + 2.28, 3.9, 4.2, 4.56, 0.28, darkIronMat);
-    addWallBox(30.1, Y0 + 2.28, 8.5, 4.2, 4.56, 0.28, darkIronMat);
-    addWallBox(32.2, Y0 + 2.28, 6.2, 0.32, 4.56, 4.6, darkIronMat);
+    addWallBox(30.11, CEIL_Y + 0.14, 6.2, 3.86, 0.28, 4.3, darkIronMat);
+    addWallBox(30.11, Y0 + 2.28, 3.9, 3.86, 4.56, 0.28, darkIronMat);
+    addWallBox(30.11, Y0 + 2.28, 8.5, 3.86, 4.56, 0.28, darkIronMat);
+    addWallBox(32.2, Y0 + 2.28, 6.2, 0.32, 4.56, 4.88, darkIronMat);
 
     const sanctumCarpet = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.025, 2.2), velvetEmeraldMat);
     sanctumCarpet.position.set(30.1, Y0 + 0.015, 6.2);
@@ -864,51 +864,50 @@ export function buildUpperRooms(
   mountInnerWallLever('switch_vault_sanctum_inner', 28.45, Y0 + 1.25, 4.04, 0, 0xfde047);
 
   // ============================================================================
-  // 5. SECRET CONNECTING PASSAGES (West: x=-23.6..-20.2, East: x=+20.2..+23.6, z=-0.9..+0.9)
+  // 5. SECRET CONNECTING PASSAGES (West: x=-23.6..-20.2, East: x=+20.2..+23.6, z=-0.75..+0.75)
   // ============================================================================
   for (const centerX of [-21.9, 21.9]) {
     const pFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(3.44, 0.26, 1.84),
+      new THREE.BoxGeometry(3.14, 0.26, 1.5),
       floorPolygonMat(stoneMat.clone())
     );
     pFloor.position.set(centerX, Y0 - 0.13, 0);
     root.add(pFloor);
-    addWallBox(centerX, Y0 + 3.45, 0, 3.44, 0.28, 1.84, stoneMat);
-    addWallBox(centerX - 1.7, Y0 + 1.7, 0, 0.24, 3.4, 1.84, stoneMat);
-    addWallBox(centerX + 1.7, Y0 + 1.7, 0, 0.24, 3.4, 1.84, stoneMat);
+    addWallBox(centerX, Y0 + 3.45, 0, 3.14, 0.28, 1.5, stoneMat);
+    addWallBox(centerX - 1.7, Y0 + 1.7, 0, 0.24, 3.4, 1.5, stoneMat);
+    addWallBox(centerX + 1.7, Y0 + 1.7, 0, 0.24, 3.4, 1.5, stoneMat);
     addChamberLantern(centerX, Y0 + 2.85, 0, 0xfde68a);
   }
 
   // ============================================================================
-  // 5B. BEHIND-STAIRS ARCHITECT'S SECRET STUDY (x = -8.0..+4.4, z = -12.4..-17.6, Ground Floor)
+  // 5B. BEHIND-STAIRS ARCHITECT'S SECRET STUDY (x = -8.0..+4.4, z = -12.63..-17.6, Ground Floor)
   // ============================================================================
   {
     const studyH = 4.6;
 
     // Warm oak study floor & walnut ceiling tucked under northTerraceDeck & extended north bay
     const studyFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(12.4, 0.04, 5.15),
+      new THREE.BoxGeometry(11.96, 0.04, 4.72),
       floorPolygonMat(walnutMat.clone())
     );
     studyFloor.position.set(-1.8, 0.015, -15.0);
     studyFloor.receiveShadow = true;
     root.add(studyFloor);
 
-    addWallBox(-1.8, studyH - 0.08, -15.0, 12.4, 0.16, 5.2, walnutMat);
+    addWallBox(-1.8, studyH - 0.08, -15.0, 11.96, 0.16, 4.72, walnutMat);
 
-    // Interior walnut walls framing Study (-4.4..+4.4, x=-8.0 west wall, x=+4.4 east wall, z=-17.6 north wall)
-    addWallBox(4.32, studyH / 2, -15.0, 0.24, studyH, 5.2, walnutMat); // East partition
-    addWallBox(-7.92, studyH / 2, -15.0, 0.24, studyH, 5.2, walnutMat); // West corridor wall
+    // Interior walnut walls framing Study (trimmed clear of Atrium underMaskCenter & northUnderWallEast)
+    addWallBox(4.28, studyH / 2, -15.0, 0.24, studyH, 4.74, walnutMat); // East partition
+    addWallBox(-7.88, studyH / 2, -15.0, 0.24, studyH, 4.74, walnutMat); // West corridor wall
     addWallBox(-1.8, studyH / 2, -17.52, 12.4, studyH, 0.28, walnutMat); // Back north interior wall
-    addWallBox(-4.4, studyH / 2, -13.32, 0.24, studyH, 1.9, walnutMat); // Divider between West vestibule & Study
-    addWallBox(0.0, studyH / 2, -12.62, 8.8, studyH, 0.2, walnutMat); // Inner back of center mask wall
-    addWallBox(-6.2, 3.95, -14.24, 3.6, 1.38, 0.34, walnutMat); // Lintel over sliding vestibule door
+    addWallBox(-4.4, studyH / 2, -13.35, 0.24, studyH, 1.44, walnutMat); // Divider between West vestibule & Study
+    addWallBox(-6.2, 3.95, -14.24, 3.36, 1.38, 0.34, walnutMat); // Lintel over sliding vestibule door
 
-    // Exterior Neo-Renaissance travertine cladding & cornice around projecting north bay (z = -15.5..-17.75)
-    addWallBox(-1.8, 2.38, -17.72, 12.8, 4.76, 0.22, stoneMat);
-    addWallBox(-8.12, 2.38, -16.65, 0.22, 4.76, 2.2, stoneMat);
-    addWallBox(4.52, 2.38, -16.65, 0.22, 4.76, 2.2, stoneMat);
-    addWallBox(-1.8, 4.82, -16.65, 13.0, 0.22, 2.3, marbleMat);
+    // Exterior Neo-Renaissance travertine cladding & cornice around projecting north bay (z = -15.73..-17.89)
+    addWallBox(-1.8, 2.37, -17.78, 12.64, 4.74, 0.22, stoneMat);
+    addWallBox(-8.12, 2.37, -16.7, 0.22, 4.74, 1.94, stoneMat);
+    addWallBox(4.52, 2.37, -16.7, 0.22, 4.74, 1.94, stoneMat);
+    addWallBox(-1.8, 4.84, -16.82, 12.9, 0.2, 2.18, marbleMat);
 
     // Crimson study carpet runner
     const studyRug = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.02, 2.4), velvetRedMat);
@@ -995,30 +994,52 @@ export function buildUpperRooms(
   }
 
   // Exterior Neo-Renaissance Stone Cladding & Roof Cornices on Projecting Upper Wings
-  // (Ensures outside views from Skyline Gauntlet look like one cohesive classical palace!)
+  // (Clean non-overlapping spans, leaving Treasury Sanctum doorway & Secret Passages unobstructed!)
   {
     const wingExtConfigs = [
-      { cx: -21.2, cz: -6.2 },
-      { cx: -21.2, cz: 6.2 },
-      { cx: 21.2, cz: -6.2 },
-      { cx: 21.2, cz: 6.2 },
+      { cx: -21.22, cz: -6.2, isVault: false },
+      { cx: -21.22, cz: 6.2, isVault: false },
+      { cx: 21.22, cz: -6.2, isVault: false },
+      { cx: 21.22, cz: 6.2, isVault: true },
     ];
     for (const cfg of wingExtConfigs) {
-      // Exterior North & South side faces (offset cleanly outside interior walls at z ± 5.52)
-      addWallBox(cfg.cx, Y0 + 2.34, cfg.cz - 5.5, 13.7, 4.72, 0.16, stoneMat);
-      addWallBox(cfg.cx, Y0 + 2.34, cfg.cz + 5.5, 13.7, 4.72, 0.16, stoneMat);
-      // Outer back face
-      const backX = cfg.cx < 0 ? -28.22 : 28.22;
-      addWallBox(backX, Y0 + 2.34, cfg.cz, 0.18, 4.72, 11.1, stoneMat);
-      // Roof stone slab + molded marble eaves cornice
-      addWallBox(cfg.cx, CEIL_Y + 0.34, cfg.cz, 13.9, 0.18, 11.1, stoneMat);
-      addWallBox(cfg.cx, CEIL_Y + 0.48, cfg.cz, 14.2, 0.16, 11.4, marbleMat);
+      const side = cfg.cx < 0 ? -1 : 1;
+      const outerSideZ = cfg.cz < 0 ? -11.75 : 11.75;
+      const innerCourtZ = cfg.cz < 0 ? -1.12 : 1.12;
+
+      // Full-length outer North or South wing face (|x| = 14.44 .. 28.00)
+      addWallBox(cfg.cx, Y0 + 2.4, outerSideZ, 13.56, 4.8, 0.16, stoneMat);
+
+      // Inner courtyard-facing wall split cleanly around the Secret Passage (|x| = 20.08..23.72)
+      addWallBox(side * 17.25, Y0 + 2.4, innerCourtZ, 5.62, 4.8, 0.16, stoneMat);
+      addWallBox(side * 25.87, Y0 + 2.4, innerCourtZ, 4.26, 4.8, 0.16, stoneMat);
+
+      // Outer back face at |x| = 28.26 (split cleanly around Vault Sanctum doorway!)
+      const backX = side * 28.26;
+      if (cfg.isVault) {
+        addWallBox(backX, Y0 + 2.4, 2.14, 0.18, 4.8, 3.2, stoneMat);
+        addWallBox(backX, Y0 + 2.4, 10.24, 0.18, 4.8, 3.16, stoneMat);
+      } else {
+        addWallBox(backX, Y0 + 2.4, cfg.cz, 0.18, 4.8, 11.34, stoneMat);
+      }
+
+      // Roof stone slab + molded marble eaves cornice (cleanly above CEIL_Y ceiling slab)
+      addWallBox(cfg.cx, CEIL_Y + 0.4, cfg.cz, 13.84, 0.22, 11.24, stoneMat);
+      addWallBox(cfg.cx, CEIL_Y + 0.59, cfg.cz, 14.16, 0.16, 11.56, marbleMat);
     }
-    // Sanctum exterior cladding & cornice cap
-    addWallBox(30.2, Y0 + 2.34, 3.74, 4.3, 4.72, 0.16, stoneMat);
-    addWallBox(30.2, Y0 + 2.34, 8.66, 4.3, 4.72, 0.16, stoneMat);
-    addWallBox(32.42, Y0 + 2.34, 6.2, 0.16, 4.72, 4.9, stoneMat);
-    addWallBox(30.2, CEIL_Y + 0.38, 6.2, 4.5, 0.24, 5.1, marbleMat);
+
+    // Exterior stone cladding around the West & East Secret Connecting Passages (z = -1.04 .. +1.04)
+    for (const side of [-1, 1]) {
+      addWallBox(side * 20.0, Y0 + 1.87, 0, 0.16, 3.74, 2.08, stoneMat);
+      addWallBox(side * 23.8, Y0 + 1.87, 0, 0.16, 3.74, 2.08, stoneMat);
+      addWallBox(side * 21.9, Y0 + 3.84, 0, 3.96, 0.2, 2.08, marbleMat);
+    }
+
+    // Sanctum exterior cladding & cornice cap (cleanly East of Vault back wall at x = 28.36..32.54)
+    addWallBox(30.38, Y0 + 2.4, 3.68, 4.04, 4.8, 0.16, stoneMat);
+    addWallBox(30.38, Y0 + 2.4, 8.72, 4.04, 4.8, 0.16, stoneMat);
+    addWallBox(32.45, Y0 + 2.4, 6.2, 0.16, 4.8, 5.2, stoneMat);
+    addWallBox(30.38, CEIL_Y + 0.48, 6.2, 4.4, 0.28, 5.44, marbleMat);
   }
 
   // Dedicated dynamic light for the Behind-Stairs Secret Study

@@ -10,7 +10,14 @@
  * teleporters to fit entries in this list.
  */
 
-export type RoomTheme = 'biolab' | 'mario' | 'spaceship' | 'stickman' | 'arcade';
+export type RoomTheme =
+  | 'biolab'
+  | 'mario'
+  | 'spaceship'
+  | 'stickman'
+  | 'kartlstubn'
+  | 'ciphermesh'
+  | 'arcade';
 
 export interface GameEntry {
   id: string;
@@ -61,7 +68,7 @@ export const GAMES: GameEntry[] = [
     title: 'GaslightTogether',
     subtitle: 'Deep-Space Social Intrigue',
     tagline: 'Cooperative deception and sabotage aboard an orbital starship.',
-    playUrl: 'https://kakteen.github.io/GaslightTogether/',
+    playUrl: 'https://kakteen.github.io/GaslightTogether',
     repoUrl: 'https://github.com/Kakteen/GaslightTogether',
     theme: 'spaceship',
     accentColor: '#818CF8',
@@ -79,5 +86,29 @@ export const GAMES: GameEntry[] = [
     accentColor: '#6EE7B7',
     secondaryColor: '#FACC15',
     wingCode: 'WING 04',
+  },
+  {
+    id: 'kartlstubn',
+    title: 'Kartlstubn',
+    subtitle: 'Bavarian Online Card Game',
+    tagline: 'Schafkopf & traditional Bavarian Wirtshaus card tables live with friends.',
+    playUrl: 'https://kakteen.github.io/kartlstubn/',
+    repoUrl: 'https://github.com/Kakteen/kartlstubn',
+    theme: 'kartlstubn',
+    accentColor: '#38BDF8',
+    secondaryColor: '#F59E0B',
+    wingCode: 'WING 05',
+  },
+  {
+    id: 'ciphermesh',
+    title: 'CipherMesh',
+    subtitle: 'Secure P2P Web Messenger',
+    tagline: 'End-to-end encrypted decentralized mesh messaging directly in your browser.',
+    playUrl: 'https://kakteen.github.io/CipherMesh/',
+    repoUrl: 'https://github.com/Kakteen/CipherMesh',
+    theme: 'ciphermesh',
+    accentColor: '#10B981',
+    secondaryColor: '#06B6D4',
+    wingCode: 'WING 06',
   },
 ];

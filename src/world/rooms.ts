@@ -120,94 +120,158 @@ function buildRoomShell(
   ceilingMat: THREE.Material,
   trimColorHex: string,
   extStoneMat: THREE.Material,
-  extTrimMat: THREE.Material
+  extTrimMat: THREE.Material,
+  centerXOffset = 0,
+  options: {
+    skipLeftExt?: boolean;
+    skipRightExt?: boolean;
+    /** Clip exterior front cladding left-wing at minLocalX (world-aligned for South-West corner clearance). */
+    clipLeftFrontExtTo?: number;
+  } = {}
 ) {
-  // Floor (offset +0.025 on Y + polygonOffset to prevent Z-fighting with Lobby Atrium floor)
+  const cx = centerXOffset;
+  const minX = cx - width / 2;
+  const maxX = cx + width / 2;
+  const halfDoor = doorOpeningWidth / 2;
+
+  // Floor extends slightly into threshold (lz: +0.20 .. -depth) without overlapping Atrium runners
   floorMat.polygonOffset = true;
   floorMat.polygonOffsetFactor = -1;
   floorMat.polygonOffsetUnits = -1;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
+  const floorDepth = depth + 0.2;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.12, floorDepth), floorMat);
   floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0.025, -depth / 2);
+  floor.position.set(cx, 0.024, 0.2 - floorDepth / 2);
   floor.receiveShadow = true;
   roomGroup.add(floor);
 
-  // Ceiling
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), ceilingMat);
+  // Ceiling strictly inset within interior walls
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.16, depth - 0.42), ceilingMat);
   ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.set(0, height, -depth / 2);
+  ceiling.position.set(cx, height, -(0.28 + depth - 0.14) / 2);
   roomGroup.add(ceiling);
 
-  // Left & Right walls
-  const sideWallGeo = new THREE.BoxGeometry(0.32, height, depth);
+  // Left & Right walls (trimmed lz: -0.49 .. -(depth - 0.18) so zero corner or front-wall overlap!)
+  const sideSpan = Math.max(0.5, depth - 0.67);
+  const sideCenterZ = -(0.49 + depth - 0.18) / 2;
+  const sideWallGeo = new THREE.BoxGeometry(0.32, height, sideSpan);
   const leftWall = new THREE.Mesh(sideWallGeo, wallMat);
-  leftWall.position.set(-width / 2, height / 2, -depth / 2);
+  leftWall.position.set(minX, height / 2, sideCenterZ);
   leftWall.receiveShadow = true;
   roomGroup.add(leftWall);
 
   const rightWall = new THREE.Mesh(sideWallGeo, wallMat);
-  rightWall.position.set(width / 2, height / 2, -depth / 2);
+  rightWall.position.set(maxX, height / 2, sideCenterZ);
   rightWall.receiveShadow = true;
   roomGroup.add(rightWall);
 
-  // Back wall
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.34), wallMat);
-  backWall.position.set(0, height / 2, -depth);
+  // Back wall spans full width including corner caps cleanly (lz: -(depth - 0.17) .. -(depth + 0.17))
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(width + 0.32, height, 0.34), wallMat);
+  backWall.position.set(cx, height / 2, -depth);
   backWall.receiveShadow = true;
   roomGroup.add(backWall);
 
-  // Exterior Neo-Renaissance Travertine Cladding & Roof Cornice (matches main Atrium facade from outside)
-  const extDepth = depth - 0.12;
-  const extCenterZ = -0.22 - extDepth / 2;
-  const extSideGeo = new THREE.BoxGeometry(0.18, height + 0.18, extDepth + 0.16);
-  const extLeft = new THREE.Mesh(extSideGeo, extStoneMat);
-  extLeft.position.set(-width / 2 - 0.24, (height + 0.18) / 2, extCenterZ);
-  const extRight = new THREE.Mesh(extSideGeo, extStoneMat);
-  extRight.position.set(width / 2 + 0.24, (height + 0.18) / 2, extCenterZ);
-  const extBack = new THREE.Mesh(new THREE.BoxGeometry(width + 0.66, height + 0.18, 0.2), extStoneMat);
-  extBack.position.set(0, (height + 0.18) / 2, -depth - 0.26);
-  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.72, 0.24, extDepth + 0.32), extTrimMat);
-  extRoof.position.set(0, height + 0.14, extCenterZ - 0.06);
-  roomGroup.add(extLeft, extRight, extBack, extRoof);
+  // Exterior Neo-Renaissance Travertine Cladding & Roof Cornice (strictly non-overlapping!)
+  const extDepth = depth - 0.46; // lz: -0.30 .. -(depth + 0.16)
+  const extCenterZ = -0.3 - extDepth / 2;
+  const extSideH = height + 0.12;
+  const extSideGeo = new THREE.BoxGeometry(0.16, extSideH, extDepth);
 
-  // Inner front doorway surround walls (connecting doorway gap to room corners)
-  const wingSide = (width - doorOpeningWidth) / 2;
-  if (wingSide > 0.1) {
-    const frontWingGeo = new THREE.BoxGeometry(wingSide, height, 0.3);
-    const frontL = new THREE.Mesh(frontWingGeo, wallMat);
-    frontL.position.set(-doorOpeningWidth / 2 - wingSide / 2, height / 2, -0.35);
-    roomGroup.add(frontL);
-
-    const frontR = new THREE.Mesh(frontWingGeo, wallMat);
-    frontR.position.set(doorOpeningWidth / 2 + wingSide / 2, height / 2, -0.35);
-    roomGroup.add(frontR);
+  if (!options.skipLeftExt) {
+    const extLeft = new THREE.Mesh(extSideGeo, extStoneMat);
+    extLeft.position.set(minX - 0.25, extSideH / 2, extCenterZ);
+    roomGroup.add(extLeft);
+  }
+  if (!options.skipRightExt) {
+    const extRight = new THREE.Mesh(extSideGeo, extStoneMat);
+    extRight.position.set(maxX + 0.25, extSideH / 2, extCenterZ);
+    roomGroup.add(extRight);
   }
 
-  // Interior header above doorway
-  const headerH = height - 3.25;
+  const backLeftPad = options.skipLeftExt ? 0.0 : 0.33;
+  const backRightPad = options.skipRightExt ? 0.0 : 0.33;
+  const extBackW = width + backLeftPad + backRightPad;
+  const extBack = new THREE.Mesh(new THREE.BoxGeometry(extBackW, extSideH, 0.18), extStoneMat);
+  extBack.position.set(cx + (backRightPad - backLeftPad) / 2, extSideH / 2, -depth - 0.27);
+  const roofLeftPad = options.skipLeftExt ? 0.06 : 0.36;
+  const roofRightPad = options.skipRightExt ? 0.06 : 0.36;
+  const extRoofW = width + roofLeftPad + roofRightPad;
+  const extRoofDepth = depth - 0.18; // lz: -0.45 .. -(depth + 0.33), strictly clear of Atrium belt cornice!
+  const extRoof = new THREE.Mesh(
+    new THREE.BoxGeometry(extRoofW, 0.18, extRoofDepth),
+    extTrimMat
+  );
+  extRoof.position.set(cx + (roofRightPad - roofLeftPad) / 2, extSideH + 0.09, -0.45 - extRoofDepth / 2);
+  roomGroup.add(extBack, extRoof);
+
+  // Inner front doorway surround walls strictly behind Atrium bay wall (lz: -0.48 .. -0.24)
+  // and clear of doorway jambs (|x| >= halfDoor + 0.06)
+  const leftInnerStop = -halfDoor - 0.06;
+  const leftWingW = leftInnerStop - (minX - 0.16);
+  if (leftWingW > 0.1) {
+    const wingCenterX = minX - 0.16 + leftWingW / 2;
+    const frontL = new THREE.Mesh(new THREE.BoxGeometry(leftWingW, height, 0.24), wallMat);
+    frontL.position.set(wingCenterX, height / 2, -0.36);
+    roomGroup.add(frontL);
+
+    if (leftWingW > 1.2) {
+      const clipEnd = options.clipLeftFrontExtTo ?? leftInnerStop;
+      const extSpan = clipEnd - (minX - 0.33);
+      if (extSpan > 0.4) {
+        const extFrontL = new THREE.Mesh(
+          new THREE.BoxGeometry(extSpan, extSideH, 0.18),
+          extStoneMat
+        );
+        extFrontL.position.set(minX - 0.33 + extSpan / 2, extSideH / 2, -0.14);
+        roomGroup.add(extFrontL);
+      }
+    }
+  }
+
+  const rightInnerStart = halfDoor + 0.06;
+  const rightWingW = maxX + 0.16 - rightInnerStart;
+  if (rightWingW > 0.1) {
+    const wingCenterX = rightInnerStart + rightWingW / 2;
+    const frontR = new THREE.Mesh(new THREE.BoxGeometry(rightWingW, height, 0.24), wallMat);
+    frontR.position.set(wingCenterX, height / 2, -0.36);
+    roomGroup.add(frontR);
+
+    if (rightWingW > 1.2) {
+      const extSpan = maxX + 0.33 - rightInnerStart;
+      const extFrontR = new THREE.Mesh(
+        new THREE.BoxGeometry(extSpan, extSideH, 0.18),
+        extStoneMat
+      );
+      extFrontR.position.set(rightInnerStart + extSpan / 2, extSideH / 2, -0.14);
+      roomGroup.add(extFrontR);
+    }
+  }
+
+  // Interior header cleanly behind Atrium header (lz: -0.48 .. -0.24, y: 3.35 .. height)
+  const headerH = height - 3.35;
   if (headerH > 0.1) {
     const header = new THREE.Mesh(
-      new THREE.BoxGeometry(doorOpeningWidth + 0.4, headerH, 0.32),
+      new THREE.BoxGeometry(doorOpeningWidth + 0.1, headerH, 0.24),
       wallMat
     );
-    header.position.set(0, 3.25 + headerH / 2, -0.35);
+    header.position.set(0, 3.35 + headerH / 2, -0.36);
     roomGroup.add(header);
   }
 
-  // Glowing baseboard accent strip along side walls
+  // Glowing baseboard accent strip along side walls (inset 0.02m in front of wall face)
   const stripMat = new THREE.MeshStandardMaterial({
     color: trimColorHex,
     emissive: trimColorHex,
     emissiveIntensity: 1.2,
     roughness: 0.3,
   });
-  const stripGeo = new THREE.BoxGeometry(0.06, 0.1, depth - 0.8);
+  const stripGeo = new THREE.BoxGeometry(0.05, 0.1, sideSpan - 0.4);
   const stripL = new THREE.Mesh(stripGeo, stripMat);
-  stripL.position.set(-width / 2 + 0.18, 0.15, -depth / 2);
+  stripL.position.set(minX + 0.19, 0.15, sideCenterZ);
   roomGroup.add(stripL);
 
   const stripR = new THREE.Mesh(stripGeo, stripMat);
-  stripR.position.set(width / 2 - 0.18, 0.15, -depth / 2);
+  stripR.position.set(maxX - 0.19, 0.15, sideCenterZ);
   roomGroup.add(stripR);
 }
 
@@ -455,7 +519,9 @@ function decorateMarioRoom(
     roughness: 0.9,
   });
 
-  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#FACC15', extStoneMat, extTrimMat);
+  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#FACC15', extStoneMat, extTrimMat, 0, {
+    skipRightExt: true, // Corridor alley at z = -1.14 .. +1.14 is enclosed behind Atrium & CipherMesh tunnel
+  });
 
   const toWorld = (lx: number, lz: number): [number, number] => [
     placement.doorX + placement.rightX * lx - placement.forwardX * lz,
@@ -924,7 +990,9 @@ function decorateStickmanRoom(
     metalness: 0.3,
   });
 
-  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#6EE7B7', extStoneMat, extTrimMat);
+  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#6EE7B7', extStoneMat, extTrimMat, 0, {
+    skipLeftExt: true, // Corridor alley at z = -1.14 .. +1.14 is enclosed behind Atrium & CipherMesh tunnel
+  });
 
   // Overhead dark-slate ribs & mint neon ceiling bars
   const ribMat = new THREE.MeshStandardMaterial({
@@ -1075,6 +1143,680 @@ function decorateStickmanRoom(
   });
 }
 
+/** Theme 5: Kartlstubn — Bavarian Wirtshaus Card Parlor & Schafkopf Hall */
+function decorateKartlstubnRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  textures: TextureLibrary,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.58;
+  const cx = placement.shellCenterRightOffset;
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.tavernFloor,
+    roughness: 0.62,
+    metalness: 0.08,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.tavernWall,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0x3b2314,
+    roughness: 0.82,
+    metalness: 0.05,
+  });
+
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    '#38BDF8',
+    extStoneMat,
+    extTrimMat,
+    cx,
+    {
+      clipLeftFrontExtTo: -2.02, // World z >= +15.92 so exterior stone never crosses South Atrium facade (z = +15.5)
+    }
+  );
+
+  const oakMat = new THREE.MeshStandardMaterial({
+    map: textures.timber,
+    color: 0x7c4a26,
+    roughness: 0.64,
+    metalness: 0.06,
+  });
+  const darkOakMat = new THREE.MeshStandardMaterial({
+    color: 0x3d2210,
+    roughness: 0.68,
+    metalness: 0.08,
+  });
+  const feltMat = new THREE.MeshStandardMaterial({
+    color: 0x166534,
+    roughness: 0.9,
+    metalness: 0.02,
+  });
+  const ironMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.35,
+    metalness: 0.85,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xd99b26,
+    roughness: 0.25,
+    metalness: 0.88,
+  });
+  const amberGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.85,
+    roughness: 0.2,
+  });
+  const bavarianBlueMat = new THREE.MeshStandardMaterial({
+    color: 0x1d8fe1,
+    roughness: 0.55,
+  });
+  const whiteCeramicMat = new THREE.MeshStandardMaterial({
+    color: 0xe7e5e4,
+    roughness: 0.28,
+    metalness: 0.05,
+  });
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+
+  // Exposed Heavy Oak Ceiling Beams
+  for (let z = -2.4; z >= -13.6; z -= 2.8) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(w - 0.32, 0.26, 0.28), darkOakMat);
+    beam.position.set(cx, h - 0.13, z);
+    roomGroup.add(beam);
+  }
+
+  // Two Hanging Wrought-Iron & Warm-Amber Candle Wagon-Wheel Chandeliers
+  const chandeliers: THREE.Group[] = [];
+  for (const cz of [-5.2, -10.8]) {
+    const chand = new THREE.Group();
+    chand.position.set(cx, h - 0.2, cz);
+
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6), ironMat);
+    chain.position.y = -0.45;
+    chand.add(chain);
+
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.055, 8, 22), ironMat);
+    wheel.rotation.x = Math.PI / 2;
+    wheel.position.y = -0.92;
+    chand.add(wheel);
+
+    for (let s = 0; s < 4; s++) {
+      const ang = (s / 4) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.04, 0.04), ironMat);
+      spoke.rotation.y = ang;
+      spoke.position.y = -0.92;
+      chand.add(spoke);
+    }
+
+    for (let c = 0; c < 6; c++) {
+      const a = (c / 6) * Math.PI * 2;
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.16, 8), whiteCeramicMat);
+      cup.position.set(Math.cos(a) * 0.85, -0.78, Math.sin(a) * 0.85);
+      const flame = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), amberGlowMat);
+      flame.position.set(Math.cos(a) * 0.85, -0.65, Math.sin(a) * 0.85);
+      chand.add(cup, flame);
+    }
+    roomGroup.add(chand);
+    chandeliers.push(chand);
+  }
+
+  // Bavarian Coat-of-Arms Wall Shields & Pennants along North & South walls
+  for (const lz of [-4.5, -8.5, -12.5]) {
+    for (const side of [-1, 1]) {
+      const shield = new THREE.Group();
+      shield.position.set(cx + side * (w / 2 - 0.22), 2.55, lz);
+      shield.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
+
+      const board = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 12), oakMat);
+      board.rotation.x = Math.PI / 2;
+      const crest = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.1, 8), bavarianBlueMat);
+      crest.rotation.x = Math.PI / 2;
+      crest.position.z = 0.02;
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 6, 16), brassMat);
+      trim.position.z = 0.05;
+      shield.add(board, crest, trim);
+      roomGroup.add(shield);
+    }
+  }
+
+  // Wirtshaus Schänke (Oak Bar Counter & Stacked Beer Kegs) at South-Front corner
+  const barGroup = new THREE.Group();
+  const barX = cx - 3.35;
+  const barZ = -3.8;
+  barGroup.position.set(barX, 0, barZ);
+
+  const barCounter = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.05, 1.15), oakMat);
+  barCounter.position.y = 0.525;
+  barCounter.castShadow = true;
+  const barTop = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.1, 1.28), darkOakMat);
+  barTop.position.y = 1.08;
+  barGroup.add(barCounter, barTop);
+
+  // Brass Beer Tap & Cream Beer Steins (Maßkrüge)
+  const tapPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.55, 10), brassMat);
+  tapPillar.position.set(-0.55, 1.4, -0.2);
+  const tapCross = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.08), brassMat);
+  tapCross.position.set(-0.55, 1.62, -0.15);
+  barGroup.add(tapPillar, tapCross);
+
+  for (const sx of [0.15, 0.55]) {
+    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.095, 0.24, 10), whiteCeramicMat);
+    mug.position.set(sx, 1.25, 0.12);
+    const foam = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.086, 0.05, 10), amberGlowMat);
+    foam.position.set(sx, 1.38, 0.12);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.025, 10), ironMat);
+    lid.position.set(sx, 1.41, 0.08);
+    barGroup.add(mug, foam, lid);
+  }
+
+  // Oak Beer Barrel next to bar
+  const keg = new THREE.Group();
+  keg.position.set(0.85, 0.48, -0.75);
+  keg.rotation.z = Math.PI / 2;
+  const kegBody = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.9, 12), oakMat);
+  const hoopL = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.025, 6, 14), ironMat);
+  hoopL.rotation.x = Math.PI / 2;
+  hoopL.position.y = -0.26;
+  const hoopR = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.025, 6, 14), ironMat);
+  hoopR.rotation.x = Math.PI / 2;
+  hoopR.position.y = 0.26;
+  keg.add(kegBody, hoopL, hoopR);
+  barGroup.add(keg);
+  roomGroup.add(barGroup);
+
+  const [bxW, bzW] = toWorld(barX, barZ);
+  propColliders.push({ x: bxW, z: bzW, radius: 1.35, minY: 0, maxY: 4.4 });
+
+  // Prepare 4 Schafkopf card textures
+  const cardSuits: Array<'eichel' | 'gras' | 'herz' | 'schellen'> = [
+    'eichel',
+    'gras',
+    'herz',
+    'schellen',
+  ];
+  const cardMaterials = cardSuits.map(
+    (suit) =>
+      new THREE.MeshStandardMaterial({
+        map: textures.createSchafkopfCardTexture(suit),
+        roughness: 0.35,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+      })
+  );
+
+  // Two Traditional Stammtisch Card Tables with Green Baize, Stools, Steins & Spread Cards
+  const tablePositions: Array<[number, number]> = [
+    [cx - 3.3, -11.4],
+    [cx + 3.3, -11.4],
+  ];
+  for (const [tx, tz] of tablePositions) {
+    const tbl = new THREE.Group();
+    tbl.position.set(tx, 0, tz);
+
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.7, 2.7),
+      new THREE.MeshBasicMaterial({
+        map: textures.contactShadow,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.028;
+    tbl.add(shadow);
+
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.78, 8), darkOakMat);
+    ped.position.y = 0.39;
+    const footBase = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 1.1), darkOakMat);
+    footBase.position.y = 0.05;
+    const tableSlab = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 1.75), oakMat);
+    tableSlab.position.y = 0.82;
+    tableSlab.castShadow = true;
+    const felt = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.025, 1.42), feltMat);
+    felt.position.y = 0.885;
+    tbl.add(ped, footBase, tableSlab, felt);
+
+    // Warm tabletop brass candle lantern
+    const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.08, 8), brassMat);
+    lanternBase.position.y = 0.93;
+    const lanternOrb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), amberGlowMat);
+    lanternOrb.position.y = 1.04;
+    tbl.add(lanternBase, lanternOrb);
+
+    // 4 Oversized Schafkopf cards fanned on the felt
+    for (let c = 0; c < 4; c++) {
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.34), cardMaterials[c]);
+      const ang = (c / 4) * Math.PI * 2 + 0.35;
+      card.rotation.x = -Math.PI / 2;
+      card.rotation.z = ang;
+      card.position.set(Math.cos(ang) * 0.36, 0.905 + c * 0.002, Math.sin(ang) * 0.36);
+      tbl.add(card);
+    }
+
+    // 4 Low Oak Tavern Stools around the table
+    for (let st = 0; st < 4; st++) {
+      const ang = (st / 4) * Math.PI * 2 + Math.PI / 4;
+      const sx = Math.cos(ang) * 1.12;
+      const sz = Math.sin(ang) * 1.12;
+      const stoolSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.08, 10), oakMat);
+      stoolSeat.position.set(sx, 0.48, sz);
+      const stoolLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.45, 8), darkOakMat);
+      stoolLeg.position.set(sx, 0.225, sz);
+      tbl.add(stoolSeat, stoolLeg);
+    }
+
+    roomGroup.add(tbl);
+    const [wtX, wtZ] = toWorld(tx, tz);
+    propColliders.push({ x: wtX, z: wtZ, radius: 1.28, minY: 0, maxY: 4.4 });
+  }
+
+  // Back-Wall Bavarian Hearth ("Kachelofen") & Floating Giant Rotating Schafkopf Cards
+  const hearth = new THREE.Group();
+  hearth.position.set(cx, 0, -d + 1.1);
+
+  const stoveBody = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.9, 1.15), bavarianBlueMat);
+  stoveBody.position.y = 0.95;
+  const stoveTrim = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.18, 1.28), brassMat);
+  stoveTrim.position.y = 1.92;
+  const fireBox = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.72, 0.12), amberGlowMat);
+  fireBox.position.set(0, 0.62, 0.56);
+  hearth.add(stoveBody, stoveTrim, fireBox);
+
+  const floatingCardsGroup = new THREE.Group();
+  floatingCardsGroup.position.y = 2.85;
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const gCard = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.92, 0.03), cardMaterials[i]);
+    gCard.position.set(Math.cos(a) * 0.9, Math.sin(i) * 0.12, Math.sin(a) * 0.35);
+    gCard.rotation.y = -a * 0.35;
+    floatingCardsGroup.add(gCard);
+  }
+  hearth.add(floatingCardsGroup);
+  roomGroup.add(hearth);
+
+  const [hxW, hzW] = toWorld(cx, -d + 1.1);
+  propColliders.push({ x: hxW, z: hzW, radius: 1.35, minY: 0, maxY: 4.4 });
+
+  animators.push((elapsed) => {
+    floatingCardsGroup.rotation.y = elapsed * 0.65;
+    floatingCardsGroup.position.y = 2.85 + Math.sin(elapsed * 2.0) * 0.1;
+    chandeliers.forEach((ch, idx) => {
+      ch.rotation.y = elapsed * 0.12 * (idx === 0 ? 1 : -1);
+      ch.rotation.z = Math.sin(elapsed * 1.1 + idx) * 0.025;
+    });
+  });
+}
+
+/** Theme 6: CipherMesh — Zero-Trust Security Airlock Corridor & Encrypted Mesh Sanctum */
+function decorateCipherMeshRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  textures: TextureLibrary,
+  skipTransmission: boolean,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const cDepth = placement.corridorDepth ?? 15.6;
+  const cHalfW = placement.corridorHalfWidth ?? 0.9;
+  const cWidth = cHalfW * 2;
+  const cHeight = 4.44; // Keeps exterior cornice cleanly below y = 4.68 upper passage slab!
+
+  const vWidth = placement.roomWidth;
+  const vTotalDepth = placement.roomDepth;
+  const vDepth = vTotalDepth - cDepth;
+  const vHeight = 4.68;
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.cipherFloor,
+    roughness: 0.28,
+    metalness: 0.65,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.cipherWall,
+    roughness: 0.38,
+    metalness: 0.78,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0x050a0f,
+    roughness: 0.55,
+    metalness: 0.65,
+  });
+  const titaniumMat = new THREE.MeshStandardMaterial({
+    color: 0x162230,
+    roughness: 0.28,
+    metalness: 0.88,
+  });
+  const emeraldGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x10b981,
+    emissive: 0x10b981,
+    emissiveIntensity: 1.85,
+    roughness: 0.2,
+  });
+  const cyanGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x06b6d4,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 1.65,
+    roughness: 0.2,
+  });
+
+  // 1. Entry Zero-Trust Airlock Corridor (lz: -0.29 .. -cDepth, cleanly clear of Atrium bay walls & adjacent rooms)
+  const cFloorLen = cDepth + 0.18;
+  const cFloor = new THREE.Mesh(new THREE.PlaneGeometry(cWidth + 0.08, cFloorLen), floorMat);
+  cFloor.rotation.x = -Math.PI / 2;
+  cFloor.position.set(0, 0.024, 0.18 - cFloorLen / 2);
+  cFloor.receiveShadow = true;
+
+  const cWallLen = cDepth - 0.45; // lz: -0.29 .. -(cDepth - 0.16)
+  const cWallMidZ = -(0.29 + (cDepth - 0.16)) / 2;
+  const cCeiling = new THREE.Mesh(new THREE.PlaneGeometry(cWidth - 0.02, cWallLen), ceilingMat);
+  cCeiling.rotation.x = Math.PI / 2;
+  cCeiling.position.set(0, cHeight, cWallMidZ);
+  roomGroup.add(cFloor, cCeiling);
+
+  const cWallGeo = new THREE.BoxGeometry(0.16, cHeight, cWallLen);
+  const cLeft = new THREE.Mesh(cWallGeo, wallMat);
+  cLeft.position.set(-cHalfW - 0.08, cHeight / 2, cWallMidZ);
+  const cRight = new THREE.Mesh(cWallGeo, wallMat);
+  cRight.position.set(cHalfW + 0.08, cHeight / 2, cWallMidZ);
+  roomGroup.add(cLeft, cRight);
+
+  // Exterior Neo-Renaissance roof cap along airlock tunnel (strictly above ceiling & below y=4.68 passage!)
+  const cExtRoof = new THREE.Mesh(new THREE.BoxGeometry(cWidth + 0.34, 0.16, cWallLen - 0.08), extTrimMat);
+  cExtRoof.position.set(0, cHeight + 0.1, cWallMidZ);
+  roomGroup.add(cExtRoof);
+
+  // Header above doorway inside corridor (trimmed between cLeft/cRight with zero wall/ceiling overlap)
+  const headerH = cHeight - 3.37;
+  if (headerH > 0.05) {
+    const header = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.02, headerH, 0.2), wallMat);
+    header.position.set(0, 3.36 + headerH / 2, -0.42);
+    roomGroup.add(header);
+  }
+
+  // 5 Laser Security Decryption Arch Ribs & Floor Chevron Guides (clean 0.02m+ inset, zero Z-fighting)
+  const ribRingMats: THREE.Mesh[] = [];
+  for (let lz = -2.2; lz >= -cDepth + 1.4; lz -= 3.1) {
+    const ribTop = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.06, 0.15, 0.22), titaniumMat);
+    ribTop.position.set(0, cHeight - 0.095, lz);
+    const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.11, cHeight - 0.28, 0.22), titaniumMat);
+    ribL.position.set(-cHalfW + 0.075, 0.06 + (cHeight - 0.28) / 2, lz);
+    const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.11, cHeight - 0.28, 0.22), titaniumMat);
+    ribR.position.set(cHalfW - 0.075, 0.06 + (cHeight - 0.28) / 2, lz);
+
+    const laserBar = new THREE.Mesh(
+      new THREE.BoxGeometry(cWidth - 0.28, 0.05, 0.08),
+      emeraldGlowMat
+    );
+    laserBar.position.set(0, cHeight - 0.205, lz);
+    ribRingMats.push(laserBar);
+
+    const floorLead = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.018, 0.14), cyanGlowMat);
+    floorLead.position.set(0, 0.039, lz);
+    roomGroup.add(ribTop, ribL, ribR, laserBar, floorLead);
+  }
+
+  // 2. Main Command Sanctum Shell (lz: -cDepth .. -vTotalDepth, zero corner or tunnel overlaps)
+  const vCenterZ = -cDepth - vDepth / 2;
+  const vFloor = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.12, vDepth - 0.02), floorMat);
+  vFloor.rotation.x = -Math.PI / 2;
+  vFloor.position.set(0, 0.024, vCenterZ - 0.01);
+  vFloor.receiveShadow = true;
+  const vCeiling = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.16, vDepth - 0.28), ceilingMat);
+  vCeiling.rotation.x = Math.PI / 2;
+  vCeiling.position.set(0, vHeight, vCenterZ);
+  roomGroup.add(vFloor, vCeiling);
+
+  const vSideLen = vDepth - 0.34;
+  const vSideGeo = new THREE.BoxGeometry(0.32, vHeight, vSideLen);
+  const vLeft = new THREE.Mesh(vSideGeo, wallMat);
+  vLeft.position.set(-vWidth / 2, vHeight / 2, vCenterZ);
+  const vRight = new THREE.Mesh(vSideGeo, wallMat);
+  vRight.position.set(vWidth / 2, vHeight / 2, vCenterZ);
+  const vBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.32, vHeight, 0.34), wallMat);
+  vBack.position.set(0, vHeight / 2, -vTotalDepth);
+  roomGroup.add(vLeft, vRight, vBack);
+
+  // Front return walls meeting airlock tunnel cleanly at lz = -cDepth
+  const wingW = (vWidth - cWidth) / 2;
+  const frontL = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
+  frontL.position.set(-cHalfW - (wingW + 0.16) / 2, vHeight / 2, -cDepth);
+  const frontR = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
+  frontR.position.set(cHalfW + (wingW + 0.16) / 2, vHeight / 2, -cDepth);
+  const sanctumHeaderH = vHeight - cHeight;
+  if (sanctumHeaderH > 0.06) {
+    const sanctumHeader = new THREE.Mesh(
+      new THREE.BoxGeometry(cWidth - 0.02, sanctumHeaderH, 0.3),
+      wallMat
+    );
+    sanctumHeader.position.set(0, cHeight + sanctumHeaderH / 2, -cDepth);
+    roomGroup.add(sanctumHeader);
+  }
+  roomGroup.add(frontL, frontR);
+
+  // Exterior Neo-Renaissance Cladding on Sanctum Pavilion (cleanly clear of Mario & Stickman at x=29.6)
+  const extSanctumH = vHeight + 0.12;
+  const extSide = new THREE.BoxGeometry(0.18, extSanctumH, vDepth + 0.24);
+  const extL = new THREE.Mesh(extSide, extStoneMat);
+  extL.position.set(-vWidth / 2 - 0.25, extSanctumH / 2, vCenterZ - 0.04);
+  const extR = new THREE.Mesh(extSide, extStoneMat);
+  extR.position.set(vWidth / 2 + 0.25, extSanctumH / 2, vCenterZ - 0.04);
+  const extBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.68, extSanctumH, 0.2), extStoneMat);
+  extBack.position.set(0, extSanctumH / 2, -vTotalDepth - 0.27);
+  const extWingSpan = wingW + 0.12;
+  const extFrontL = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extSanctumH, 0.18), extStoneMat);
+  extFrontL.position.set(-cHalfW - 0.2 - extWingSpan / 2, extSanctumH / 2, -cDepth + 0.25);
+  const extFrontR = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extSanctumH, 0.18), extStoneMat);
+  extFrontR.position.set(cHalfW + 0.2 + extWingSpan / 2, extSanctumH / 2, -cDepth + 0.25);
+  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.74, 0.2, vDepth + 0.42), extTrimMat);
+  extRoof.position.set(0, extSanctumH + 0.1, vCenterZ - 0.05);
+  roomGroup.add(extL, extR, extBack, extFrontL, extFrontR, extRoof);
+
+  // Baseboard emerald optical glow strip around sanctum
+  const stripGeo = new THREE.BoxGeometry(0.05, 0.09, vSideLen - 0.4);
+  const stripL = new THREE.Mesh(stripGeo, emeraldGlowMat);
+  stripL.position.set(-vWidth / 2 + 0.19, 0.14, vCenterZ);
+  const stripR = new THREE.Mesh(stripGeo, emeraldGlowMat);
+  stripR.position.set(vWidth / 2 - 0.19, 0.14, vCenterZ);
+  roomGroup.add(stripL, stripR);
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+
+  // 4 Encrypted Server & Zero-Trust Mesh Monoliths in Sanctum Corners
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x99f6e4,
+    roughness: 0.1,
+    metalness: 0.1,
+    transmission: skipTransmission ? 0 : 0.86,
+    transparent: true,
+    opacity: skipTransmission ? 0.34 : 1.0,
+    ior: 1.5,
+    thickness: 0.35,
+    depthWrite: false,
+  });
+
+  const rackNodes: THREE.Mesh[] = [];
+  const rackSpots: Array<[number, number, number]> = [
+    [-3.75, -cDepth - 2.6, 0x10b981],
+    [3.75, -cDepth - 2.6, 0x06b6d4],
+    [-3.75, -vTotalDepth + 2.8, 0x06b6d4],
+    [3.75, -vTotalDepth + 2.8, 0x10b981],
+  ];
+
+  rackSpots.forEach(([rx, rz, hue]) => {
+    const rack = new THREE.Group();
+    rack.position.set(rx, 0, rz);
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.35, 1.35), titaniumMat);
+    base.position.y = 0.175;
+    rack.add(base);
+
+    const coreCol = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.75, 0.92), titaniumMat);
+    coreCol.position.y = 1.72;
+    rack.add(coreCol);
+
+    const busMat = new THREE.MeshStandardMaterial({
+      color: hue,
+      emissive: hue,
+      emissiveIntensity: 1.75,
+    });
+    for (let b = 0; b < 4; b++) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.08, 0.98), busMat);
+      bar.position.y = 0.72 + b * 0.62;
+      rack.add(bar);
+    }
+
+    const glassShield = new THREE.Mesh(new THREE.BoxGeometry(1.14, 2.5, 1.14), glassMat);
+    glassShield.position.y = 1.65;
+    glassShield.renderOrder = 5;
+    rack.add(glassShield);
+
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), busMat);
+    beacon.position.y = 3.45;
+    rack.add(beacon);
+    rackNodes.push(beacon);
+
+    roomGroup.add(rack);
+    const [wx, wz] = toWorld(rx, rz);
+    propColliders.push({ x: wx, z: wz, radius: 0.95, minY: 0, maxY: 4.5 });
+  });
+
+  // Overhead P2P Mesh Topology Lattice spanning ceiling above Teleporter
+  const meshNodesPos: Array<[number, number, number]> = [
+    [0, 3.85, vCenterZ],
+    [-3.2, 4.05, -cDepth - 3.4],
+    [3.2, 4.05, -cDepth - 3.4],
+    [-3.4, 3.95, -vTotalDepth + 3.4],
+    [3.4, 3.95, -vTotalDepth + 3.4],
+    [0, 4.15, -cDepth - 1.8],
+    [0, 4.15, -vTotalDepth + 2.0],
+  ];
+  const nodeMeshes: THREE.Mesh[] = [];
+  for (let i = 0; i < meshNodesPos.length; i++) {
+    const [nx, ny, nz] = meshNodesPos[i];
+    const node = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.18, 0),
+      i % 2 === 0 ? emeraldGlowMat : cyanGlowMat
+    );
+    node.position.set(nx, ny, nz);
+    roomGroup.add(node);
+    nodeMeshes.push(node);
+  }
+  const meshEdges: Array<[number, number]> = [
+    [0, 1],
+    [0, 2],
+    [0, 3],
+    [0, 4],
+    [0, 5],
+    [0, 6],
+    [1, 5],
+    [2, 5],
+    [1, 3],
+    [2, 4],
+    [3, 6],
+    [4, 6],
+    [1, 2],
+    [3, 4],
+  ];
+  const linkPoints: THREE.Vector3[] = [];
+  for (const [a, b] of meshEdges) {
+    linkPoints.push(new THREE.Vector3(...meshNodesPos[a]), new THREE.Vector3(...meshNodesPos[b]));
+  }
+  const meshLines = new THREE.LineSegments(
+    new THREE.BufferGeometry().setFromPoints(linkPoints),
+    new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.72 })
+  );
+  roomGroup.add(meshLines);
+
+  // Back-Wall Rotating Cryptographic Key Core & Terminal Desk
+  const cipherCore = new THREE.Group();
+  cipherCore.position.set(0, 0, -vTotalDepth + 1.45);
+  const consoleDesk = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.96, 1.05), titaniumMat);
+  consoleDesk.position.y = 0.48;
+  cipherCore.add(consoleDesk);
+
+  const screenMat = new THREE.MeshStandardMaterial({
+    color: 0x10b981,
+    emissive: 0x10b981,
+    emissiveIntensity: 1.25,
+    roughness: 0.25,
+  });
+  for (const sx of [-1.05, 1.05]) {
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.62, 0.08), screenMat);
+    screen.position.set(sx, 1.32, 0.12);
+    screen.rotation.x = -0.22;
+    cipherCore.add(screen);
+  }
+
+  const gyroOuter = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.045, 8, 28), emeraldGlowMat);
+  gyroOuter.position.y = 2.45;
+  const gyroInner = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.04, 8, 24), cyanGlowMat);
+  gyroInner.position.y = 2.45;
+  const keyCrystal = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.28, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xa7f3d0,
+      emissive: 0x10b981,
+      emissiveIntensity: 2.0,
+      flatShading: true,
+    })
+  );
+  keyCrystal.position.y = 2.45;
+  cipherCore.add(gyroOuter, gyroInner, keyCrystal);
+  roomGroup.add(cipherCore);
+
+  const [cxW, czW] = toWorld(0, -vTotalDepth + 1.45);
+  propColliders.push({ x: cxW, z: czW, radius: 1.2, minY: 0, maxY: 4.5 });
+
+  animators.push((elapsed) => {
+    gyroOuter.rotation.y = elapsed * 1.1;
+    gyroOuter.rotation.x = elapsed * 0.45;
+    gyroInner.rotation.y = -elapsed * 1.45;
+    gyroInner.rotation.z = elapsed * 0.65;
+    keyCrystal.rotation.y = elapsed * 1.8;
+    keyCrystal.position.y = 2.45 + Math.sin(elapsed * 2.2) * 0.08;
+    rackNodes.forEach((n, i) => {
+      n.rotation.y = elapsed * 1.4 + i;
+      n.position.y = 3.45 + Math.sin(elapsed * 2.4 + i) * 0.07;
+    });
+    nodeMeshes.forEach((n, i) => {
+      n.rotation.y = elapsed * 1.2 + i * 0.5;
+    });
+    ribRingMats.forEach((r, i) => {
+      r.scale.x = 0.94 + Math.sin(elapsed * 3.0 - i * 0.9) * 0.06;
+    });
+  });
+}
+
 /** Fallback Theme for any future custom games added to games.ts */
 function decorateArcadeFallbackRoom(
   roomGroup: THREE.Group,
@@ -1106,13 +1848,14 @@ function decorateArcadeFallbackRoom(
     w,
     d,
     h,
-    3.6,
+    placement.doorOpeningWidth,
     floorMat,
     wallMat,
     ceilingMat,
     placement.game.accentColor,
     extStoneMat,
-    extTrimMat
+    extTrimMat,
+    placement.shellCenterRightOffset
   );
 }
 
@@ -1189,17 +1932,43 @@ export function buildThemedRooms(
         extStoneMat,
         extTrimMat
       );
+    } else if (placement.game.theme === 'kartlstubn') {
+      decorateKartlstubnRoom(
+        roomGroup,
+        placement,
+        textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
+    } else if (placement.game.theme === 'ciphermesh') {
+      decorateCipherMeshRoom(
+        roomGroup,
+        placement,
+        textures,
+        skipTransmission,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
     } else {
       decorateArcadeFallbackRoom(roomGroup, placement, extStoneMat, extTrimMat);
     }
 
-    // Center Teleporter Pad in every room at local (0, 0, -7.8)
+    // Center Teleporter Pad projected cleanly into roomGroup local coords from placement
+    const dx = placement.teleporterX - placement.doorX;
+    const dz = placement.teleporterZ - placement.doorZ;
+    const teleLocalX = dx * placement.rightX + dz * placement.rightZ;
+    const teleLocalZ = -(dx * placement.forwardX + dz * placement.forwardZ);
+
     const teleporter = createTeleporterPad(
       placement.game.accentColor,
       placement.game.secondaryColor,
       textures
     );
-    teleporter.group.position.set(0, 0, -7.8);
+    teleporter.group.position.set(teleLocalX, 0, teleLocalZ);
     roomGroup.add(teleporter.group);
 
     scene.add(roomGroup);
