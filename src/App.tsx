@@ -1078,6 +1078,11 @@ export default function App() {
                   aria-hidden="true"
                 />
                 <span>{game.title}</span>
+                {game.floorLabel ? (
+                  <span className="rounded bg-white/10 px-1 py-0.5 font-mono text-[10px] leading-none text-amber-300">
+                    {game.floorLabel}
+                  </span>
+                ) : null}
               </button>
             );
           })}

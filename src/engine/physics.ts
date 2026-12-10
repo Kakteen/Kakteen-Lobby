@@ -644,43 +644,46 @@ export function detectPlayerZone(
 
   let bestDoorDist = 4.6;
 
-  if (position.y < 3.6) {
-    for (const room of layout.rooms) {
-      const relX = position.x - room.doorX;
-      const relZ = position.z - room.doorZ;
-      const alongForward = relX * room.forwardX + relZ * room.forwardZ;
-      const alongRight = relX * room.rightX + relZ * room.rightZ;
+  for (const room of layout.rooms) {
+    const floorDeltaY = position.y - room.floorY;
+    if (floorDeltaY < -0.6 || floorDeltaY > 3.2) continue;
 
-      const localRight = alongRight - room.shellCenterRightOffset;
-      const inRoomBounds =
-        room.corridorDepth && room.corridorHalfWidth
-          ? alongForward > 0.2 &&
-            (alongForward < room.corridorDepth
-              ? Math.abs(localRight) < room.corridorHalfWidth + 0.12
-              : alongForward < room.roomDepth + 0.25 && Math.abs(localRight) < room.roomWidth / 2)
-          : alongForward > 0.2 &&
-            alongForward < room.roomDepth + 0.25 &&
-            Math.abs(localRight) < room.roomWidth / 2;
+    const relX = position.x - room.doorX;
+    const relZ = position.z - room.doorZ;
+    const alongForward = relX * room.forwardX + relZ * room.forwardZ;
+    const alongRight = relX * room.rightX + relZ * room.rightZ;
 
-      if (position.y < 3.0 && inRoomBounds) {
-        activeRoom = room;
-      }
+    const localRight = alongRight - room.shellCenterRightOffset;
+    const inRoomBounds =
+      room.corridorDepth && room.corridorHalfWidth
+        ? alongForward > 0.2 &&
+          (alongForward < room.corridorDepth
+            ? Math.abs(localRight) < room.corridorHalfWidth + 0.12
+            : alongForward < room.roomDepth + 0.25 && Math.abs(localRight) < room.roomWidth / 2)
+        : alongForward > 0.2 &&
+          alongForward < room.roomDepth + 0.25 &&
+          Math.abs(localRight) < room.roomWidth / 2;
 
-      const doorDist = Math.hypot(relX, relZ);
-      if (position.y < 2.8 && doorDist < bestDoorDist && alongForward < 0.8) {
-        bestDoorDist = doorDist;
-        nearbyDoor = room;
-      }
-
-      const teleDist = Math.hypot(position.x - room.teleporterX, position.z - room.teleporterZ);
-      if (position.y < 2.5 && teleDist < 1.85) {
-        onTeleporter = room;
-        nearTeleporter = room;
-      } else if (position.y < 2.5 && teleDist < 4.2) {
-        nearTeleporter = room;
-      }
+    if (floorDeltaY < 3.0 && inRoomBounds) {
+      activeRoom = room;
     }
 
+    const doorDist = Math.hypot(relX, relZ);
+    if (floorDeltaY < 2.8 && doorDist < bestDoorDist && alongForward < 0.8) {
+      bestDoorDist = doorDist;
+      nearbyDoor = room;
+    }
+
+    const teleDist = Math.hypot(position.x - room.teleporterX, position.z - room.teleporterZ);
+    if (floorDeltaY < 2.5 && teleDist < 1.85) {
+      onTeleporter = room;
+      nearTeleporter = room;
+    } else if (floorDeltaY < 2.5 && teleDist < 4.2) {
+      nearTeleporter = room;
+    }
+  }
+
+  if (position.y < 3.6) {
     // Wardrobe room detection (x: +14.2 .. +21.4, z: +11.82 .. +17.82)
     if (
       position.y < 3.4 &&

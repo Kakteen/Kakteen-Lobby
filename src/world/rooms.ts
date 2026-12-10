@@ -17,6 +17,7 @@ export interface RoomsUpdateContext {
     activeTeleportGameId: string | null,
     teleportProgress: number,
     playerX: number,
+    playerY: number,
     playerZ: number
   ) => void;
 }
@@ -1186,10 +1187,7 @@ function decorateKartlstubnRoom(
     '#38BDF8',
     extStoneMat,
     extTrimMat,
-    cx,
-    {
-      clipLeftFrontExtTo: -2.02, // World z >= +15.92 so exterior stone never crosses South Atrium facade (z = +15.5)
-    }
+    cx
   );
 
   const oakMat = new THREE.MeshStandardMaterial({
@@ -1302,7 +1300,7 @@ function decorateKartlstubnRoom(
 
   // Wirtshaus Schänke (Oak Bar Counter & Stacked Beer Kegs) at South-Front corner
   const barGroup = new THREE.Group();
-  const barX = cx - 3.35;
+  const barX = cx - 3.05;
   const barZ = -3.8;
   barGroup.position.set(barX, 0, barZ);
 
@@ -1367,8 +1365,8 @@ function decorateKartlstubnRoom(
 
   // Two Traditional Stammtisch Card Tables with Green Baize, Stools, Steins & Spread Cards
   const tablePositions: Array<[number, number]> = [
-    [cx - 3.3, -11.4],
-    [cx + 3.3, -11.4],
+    [cx - 2.95, -11.4],
+    [cx + 2.95, -11.4],
   ];
   for (const [tx, tz] of tablePositions) {
     const tbl = new THREE.Group();
@@ -1859,6 +1857,755 @@ function decorateArcadeFallbackRoom(
   );
 }
 
+/** Helper to construct an articulated 3D combat stickman figure with pivoting shoulder, elbow, hip & knee limbs */
+function createSparringStickman(bodyColorHex: number, headbandHex: number) {
+  const root = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: bodyColorHex,
+    emissive: bodyColorHex,
+    emissiveIntensity: 0.42,
+    roughness: 0.35,
+    metalness: 0.25,
+  });
+  const gloveMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: headbandHex,
+    emissiveIntensity: 0.35,
+    roughness: 0.3,
+  });
+  const bandMat = new THREE.MeshStandardMaterial({
+    color: headbandHex,
+    emissive: headbandHex,
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+  });
+
+  const pelvis = new THREE.Group();
+  pelvis.position.y = 0.85;
+  root.add(pelvis);
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.62, 10), bodyMat);
+  torso.position.y = 0.31;
+  pelvis.add(torso);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), bodyMat);
+  head.position.y = 0.78;
+  pelvis.add(head);
+
+  const headband = new THREE.Mesh(new THREE.CylinderGeometry(0.188, 0.188, 0.06, 12), bandMat);
+  headband.position.y = 0.82;
+  pelvis.add(headband);
+
+  const makeArm = (side: -1 | 1) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(0, 0.56, side * 0.16);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.34, 8), bodyMat);
+    upper.position.y = -0.17;
+    shoulder.add(upper);
+
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.34;
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.035, 0.32, 8), bodyMat);
+    fore.position.y = -0.16;
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), gloveMat);
+    glove.position.y = -0.34;
+    elbow.add(fore, glove);
+    shoulder.add(elbow);
+    pelvis.add(shoulder);
+    return { shoulder, elbow };
+  };
+
+  const makeLeg = (side: -1 | 1) => {
+    const hip = new THREE.Group();
+    hip.position.set(0, 0.04, side * 0.12);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.044, 0.42, 8), bodyMat);
+    thigh.position.y = -0.21;
+    hip.add(thigh);
+
+    const knee = new THREE.Group();
+    knee.position.y = -0.42;
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.038, 0.42, 8), bodyMat);
+    shin.position.y = -0.21;
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 0.09), gloveMat);
+    foot.position.set(0.05, -0.42, 0);
+    knee.add(shin, foot);
+    hip.add(knee);
+    pelvis.add(hip);
+    return { hip, knee };
+  };
+
+  return {
+    root,
+    pelvis,
+    armL: makeArm(-1),
+    armR: makeArm(1),
+    legL: makeLeg(-1),
+    legR: makeLeg(1),
+  };
+}
+
+/** Theme 7: Stickman Fighter — 1st-Floor Combat Dojo & Sparring Ring */
+function decorateStickmanFighterRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  textures: TextureLibrary,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.65;
+  const cx = placement.shellCenterRightOffset;
+  const floorY = placement.floorY;
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.fighterFloor,
+    roughness: 0.42,
+    metalness: 0.16,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.fighterWall,
+    roughness: 0.58,
+    metalness: 0.2,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0x160c10,
+    roughness: 0.78,
+  });
+
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    '#EF4444',
+    extStoneMat,
+    extTrimMat,
+    cx
+  );
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+  const minCY = floorY;
+  const maxCY = floorY + 4.4;
+
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.32,
+    metalness: 0.85,
+  });
+  const ringCanvasMat = new THREE.MeshStandardMaterial({
+    color: 0x291820,
+    roughness: 0.65,
+    metalness: 0.08,
+  });
+  const crimsonMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xdc2626,
+    emissiveIntensity: 0.95,
+    roughness: 0.3,
+  });
+  const amberMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.15,
+    roughness: 0.25,
+  });
+  const woodMat = new THREE.MeshStandardMaterial({
+    map: textures.timber,
+    color: 0x6e4324,
+    roughness: 0.65,
+  });
+
+  // Overhead Steel Arena Lighting Truss Beams & Downward Flood Lamps
+  for (const bz of [-4.2, -9.2, -13.2]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(w - 0.5, 0.16, 0.22), steelMat);
+    beam.position.set(cx, h - 0.18, bz);
+    roomGroup.add(beam);
+
+    for (const sx of [-2.4, 0, 2.4]) {
+      const lamp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.08, 0.16),
+        bz === -13.2 ? amberMat : crimsonMat
+      );
+      lamp.position.set(cx + sx, h - 0.28, bz);
+      roomGroup.add(lamp);
+    }
+  }
+
+  // Elevated Crimson & Amber Sparring Ring Platform at Rear (lz: -12.9, center clear of teleporter at -8.0)
+  const ringZ = -d + 2.75; // -12.85
+  const ringW = 6.2;
+  const ringD = 3.8;
+  const ringGroup = new THREE.Group();
+  ringGroup.position.set(cx, 0, ringZ);
+
+  const ringBase = new THREE.Mesh(new THREE.BoxGeometry(ringW, 0.34, ringD), steelMat);
+  ringBase.position.y = 0.17;
+  const ringMatDeck = new THREE.Mesh(new THREE.BoxGeometry(ringW - 0.32, 0.06, ringD - 0.32), ringCanvasMat);
+  ringMatDeck.position.y = 0.37;
+  const ringCenterEmblem = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.85, 24), crimsonMat);
+  ringCenterEmblem.rotation.x = -Math.PI / 2;
+  ringCenterEmblem.position.y = 0.405;
+  ringGroup.add(ringBase, ringMatDeck, ringCenterEmblem);
+
+  // Corner Posts & Three Tiers of Glowing Arena Ropes
+  const halfRW = ringW / 2 - 0.18;
+  const halfRD = ringD / 2 - 0.18;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.095, 1.55, 10),
+        sx < 0 ? crimsonMat : amberMat
+      );
+      post.position.set(sx * halfRW, 0.96, sz * halfRD);
+      ringGroup.add(post);
+    }
+  }
+  const ropeYList = [0.78, 1.14, 1.48];
+  ropeYList.forEach((ry, idx) => {
+    const rMat = idx === 1 ? amberMat : crimsonMat;
+    const frontRope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, halfRW * 2, 8), rMat);
+    frontRope.rotation.z = Math.PI / 2;
+    frontRope.position.set(0, ry, halfRD);
+    const backRope = frontRope.clone();
+    backRope.position.set(0, ry, -halfRD);
+    const leftRope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, halfRD * 2, 8), rMat);
+    leftRope.rotation.x = Math.PI / 2;
+    leftRope.position.set(-halfRW, ry, 0);
+    const rightRope = leftRope.clone();
+    rightRope.position.set(halfRW, ry, 0);
+    ringGroup.add(frontRope, backRope, leftRope, rightRope);
+  });
+
+  // Dual Articulated Stickman Fighters Sparring Inside the Ring
+  const fighterRed = createSparringStickman(0xef4444, 0xfef08a);
+  fighterRed.root.position.set(-1.15, 0.4, 0.1);
+  fighterRed.root.rotation.y = 0; // faces +X toward fighterGold
+
+  const fighterGold = createSparringStickman(0x38bdf8, 0xf59e0b);
+  fighterGold.root.position.set(1.15, 0.4, -0.1);
+  fighterGold.root.rotation.y = Math.PI; // faces -X toward fighterRed
+
+  // Central Starburst Impact Flash Between Fighters
+  const impactBurst = new THREE.Group();
+  impactBurst.position.set(0, 1.55, 0);
+  const impactCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), amberMat);
+  const impactRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 6, 16), crimsonMat);
+  impactBurst.add(impactCore, impactRing);
+
+  ringGroup.add(fighterRed.root, fighterGold.root, impactBurst);
+  roomGroup.add(ringGroup);
+
+  // Add colliders across the ring so player walks cleanly around the ropes
+  for (const rOffX of [-1.85, 0, 1.85]) {
+    const [wx, wz] = toWorld(cx + rOffX, ringZ);
+    propColliders.push({ x: wx, z: wz, radius: 1.85, minY: minCY, maxY: maxCY });
+  }
+
+  // Back Wall Giant "ROUND 1 · FIGHT!" Arena Plaque
+  const signCanvas = document.createElement('canvas');
+  signCanvas.width = 768;
+  signCanvas.height = 192;
+  const sctx = signCanvas.getContext('2d')!;
+  sctx.fillStyle = '#18090e';
+  sctx.fillRect(0, 0, 768, 192);
+  sctx.strokeStyle = '#EF4444';
+  sctx.lineWidth = 8;
+  sctx.strokeRect(10, 10, 748, 172);
+  sctx.fillStyle = '#F59E0B';
+  sctx.font = 'bold 34px "Space Grotesk", sans-serif';
+  sctx.textAlign = 'center';
+  sctx.fillText('ARENA SHOWDOWN · STICKMAN FIGHTER', 384, 72);
+  sctx.fillStyle = '#FFFFFF';
+  sctx.font = 'bold 58px "JetBrains Mono", monospace';
+  sctx.fillText('ROUND 1 — K.O.!', 384, 146);
+  const signTex = new THREE.CanvasTexture(signCanvas);
+  signTex.colorSpace = THREE.SRGBColorSpace;
+  const arenaBanner = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.2, 1.3),
+    new THREE.MeshBasicMaterial({ map: signTex })
+  );
+  arenaBanner.position.set(cx, 3.35, -d + 0.24);
+  roomGroup.add(arenaBanner);
+
+  // Left Front Flank: Steel Gantry & Swinging Heavy Punching Bag
+  const bagStand = new THREE.Group();
+  bagStand.position.set(cx - 3.55, 0, -4.1);
+  const standBase = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 1.1), steelMat);
+  standBase.position.y = 0.05;
+  const standPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.75, 10), steelMat);
+  standPost.position.set(-0.35, 1.38, 0);
+  const standArm = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.08), steelMat);
+  standArm.position.set(0.08, 2.72, 0);
+  bagStand.add(standBase, standPost, standArm);
+
+  const bagPivot = new THREE.Group();
+  bagPivot.position.set(0.42, 2.68, 0);
+  const bagChain = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6), steelMat);
+  bagChain.position.y = -0.21;
+  const bagBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.15, 14), crimsonMat);
+  bagBody.position.y = -0.98;
+  const bagBand = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.14, 14), amberMat);
+  bagBand.position.y = -0.78;
+  bagPivot.add(bagChain, bagBody, bagBand);
+  bagStand.add(bagPivot);
+  roomGroup.add(bagStand);
+  const [bagWX, bagWZ] = toWorld(cx - 3.55, -4.1);
+  propColliders.push({ x: bagWX, z: bagWZ, radius: 0.9, minY: minCY, maxY: maxCY });
+
+  // Right Front Flank: Dojo Weapon & Championship Belt Rack
+  const rackGroup = new THREE.Group();
+  rackGroup.position.set(cx + 3.65, 0, -4.1);
+  const rackBase = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.16, 1.75), woodMat);
+  rackBase.position.y = 0.08;
+  rackGroup.add(rackBase);
+  for (const rz of [-0.65, 0.65]) {
+    const rackUpright = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.75, 0.12), woodMat);
+    rackUpright.position.set(0, 0.92, rz);
+    rackGroup.add(rackUpright);
+  }
+  for (const ry of [0.65, 1.1, 1.55]) {
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 1.5, 8), ry === 1.1 ? amberMat : steelMat);
+    staff.rotation.x = Math.PI / 2;
+    staff.position.set(-0.08, ry, 0);
+    rackGroup.add(staff);
+  }
+  roomGroup.add(rackGroup);
+  const [rackWX, rackWZ] = toWorld(cx + 3.65, -4.1);
+  propColliders.push({ x: rackWX, z: rackWZ, radius: 0.92, minY: minCY, maxY: maxCY });
+
+  // Left & Right Mid-Flank Fighter Corner Benches
+  for (const side of [-1, 1]) {
+    const benchX = cx + side * 3.7;
+    const benchZ = -8.4;
+    const bench = new THREE.Group();
+    bench.position.set(benchX, 0, benchZ);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 1.6), woodMat);
+    seat.position.y = 0.48;
+    const legA = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.45, 0.12), steelMat);
+    legA.position.set(0, 0.225, -0.55);
+    const legB = legA.clone();
+    legB.position.z = 0.55;
+    const bucket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.13, 0.28, 10),
+      side < 0 ? crimsonMat : amberMat
+    );
+    bucket.position.set(0, 0.66, 0.42);
+    bench.add(seat, legA, legB, bucket);
+    roomGroup.add(bench);
+    const [bWX, bWZ] = toWorld(benchX, benchZ);
+    propColliders.push({ x: bWX, z: bWZ, radius: 0.88, minY: minCY, maxY: maxCY });
+  }
+
+  animators.push((elapsed) => {
+    bagPivot.rotation.z = Math.sin(elapsed * 2.4) * 0.09;
+    bagPivot.rotation.x = Math.cos(elapsed * 1.7) * 0.04;
+
+    // Animated Stickman Sparring Choreography
+    const t = elapsed * 3.8;
+    const redBounce = Math.abs(Math.sin(t)) * 0.08;
+    const goldBounce = Math.abs(Math.cos(t * 0.95)) * 0.08;
+    fighterRed.pelvis.position.y = 0.85 + redBounce;
+    fighterGold.pelvis.position.y = 0.85 + goldBounce;
+
+    // Alternating punches and guard stance
+    const punchPhase = Math.sin(t * 1.3);
+    fighterRed.armR.shoulder.rotation.z = 0.55 + Math.max(0, punchPhase) * 1.05;
+    fighterRed.armR.elbow.rotation.z = 1.25 - Math.max(0, punchPhase) * 1.05;
+    fighterRed.armL.shoulder.rotation.z = 0.72;
+    fighterRed.armL.elbow.rotation.z = 1.35;
+
+    const kickPhase = Math.max(0, -Math.sin(t * 0.9));
+    fighterGold.armL.shoulder.rotation.z = 0.65 + Math.max(0, -punchPhase) * 0.95;
+    fighterGold.armL.elbow.rotation.z = 1.2 - Math.max(0, -punchPhase) * 0.95;
+    fighterGold.armR.shoulder.rotation.z = 0.78;
+    fighterGold.armR.elbow.rotation.z = 1.4;
+
+    fighterRed.legL.hip.rotation.z = -0.28 + Math.sin(t) * 0.12;
+    fighterRed.legR.hip.rotation.z = 0.28 - Math.sin(t) * 0.12;
+    fighterGold.legL.hip.rotation.z = -0.25 + kickPhase * 0.95;
+    fighterGold.legL.knee.rotation.z = -kickPhase * 0.45;
+    fighterGold.legR.hip.rotation.z = 0.28;
+
+    // Impact burst flash scales up at peak strike
+    const flash = Math.max(0.25, Math.abs(punchPhase));
+    impactBurst.scale.setScalar(0.55 + flash * 0.75);
+    impactBurst.rotation.z = elapsed * 3.5;
+    impactBurst.rotation.y = elapsed * 2.2;
+  });
+}
+
+/** Helper to build a sleek two-tone coastal sports coupe posed mid-drift */
+function createDriftCoupe(textures: TextureLibrary) {
+  const car = new THREE.Group();
+
+  const bodyPaintMat = new THREE.MeshStandardMaterial({
+    color: 0xfb923c,
+    roughness: 0.22,
+    metalness: 0.55,
+  });
+  const creamTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    roughness: 0.35,
+    metalness: 0.15,
+  });
+  const cabinGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.12,
+    metalness: 0.88,
+  });
+  const tireMat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.85,
+  });
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.45,
+    roughness: 0.2,
+    metalness: 0.85,
+  });
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: 0xfffbeb,
+    emissive: 0xfde68a,
+    emissiveIntensity: 2.1,
+  });
+  const taillightMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf97316,
+    emissiveIntensity: 2.0,
+  });
+
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 5.2),
+    new THREE.MeshBasicMaterial({
+      map: textures.contactShadow,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.032;
+  car.add(shadow);
+
+  // Lower chassis + sculpted hood & trunk deck
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.46, 3.88), bodyPaintMat);
+  chassis.position.y = 0.46;
+  chassis.castShadow = true;
+  const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.11, 3.55), creamTrimMat);
+  sideStripe.position.y = 0.36;
+  const frontSplitter = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.08, 0.35), tireMat);
+  frontSplitter.position.set(0, 0.24, 1.85);
+  car.add(chassis, sideStripe, frontSplitter);
+
+  // Tapered Tinted Cabin Canopy
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.44, 1.82), cabinGlassMat);
+  cabin.position.set(0, 0.88, -0.18);
+  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.07, 1.32), creamTrimMat);
+  roofCap.position.set(0, 1.11, -0.22);
+  car.add(cabin, roofCap);
+
+  // Rear GT Drift Wing
+  for (const sx of [-0.56, 0.56]) {
+    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.18), tireMat);
+    pylon.position.set(sx, 0.82, -1.72);
+    car.add(pylon);
+  }
+  const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.06, 0.28), bodyPaintMat);
+  spoiler.position.set(0, 0.96, -1.76);
+  car.add(spoiler);
+
+  // Headlights & Sunset LED Tailbar
+  for (const sx of [-0.62, 0.62]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.06), headlightMat);
+    hl.position.set(sx, 0.5, 1.94);
+    car.add(hl);
+  }
+  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.1, 0.05), taillightMat);
+  tailBar.position.set(0, 0.56, -1.94);
+  car.add(tailBar);
+
+  // Four Wheels (front steered left into the drift!)
+  const wheelRims: THREE.Mesh[] = [];
+  const wheelSpecs: Array<[number, number, boolean]> = [
+    [-0.9, 1.18, true],
+    [0.9, 1.18, true],
+    [-0.9, -1.18, false],
+    [0.9, -1.18, false],
+  ];
+  for (const [wx, wz, isFront] of wheelSpecs) {
+    const wheelPivot = new THREE.Group();
+    wheelPivot.position.set(wx, 0.33, wz);
+    if (isFront) {
+      wheelPivot.rotation.y = -0.34; // Counter-steer!
+    }
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.26, 16), tireMat);
+    tire.rotation.z = Math.PI / 2;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.275, 10), rimMat);
+    rim.rotation.z = Math.PI / 2;
+    wheelPivot.add(tire, rim);
+    car.add(wheelPivot);
+    wheelRims.push(rim);
+  }
+
+  return { car, wheelRims };
+}
+
+/** Theme 8: Sunline Drift — 1st-Floor Golden-Hour Coastal Scenic Turnout */
+function decorateSunlineDriftRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  textures: TextureLibrary,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.65;
+  const cx = placement.shellCenterRightOffset;
+  const floorY = placement.floorY;
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.sunlineRoad,
+    roughness: 0.48,
+    metalness: 0.14,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x221b28,
+    roughness: 0.65,
+    metalness: 0.12,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0x191322,
+    roughness: 0.82,
+  });
+
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    '#FB923C',
+    extStoneMat,
+    extTrimMat,
+    cx
+  );
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+  const minCY = floorY;
+  const maxCY = floorY + 4.4;
+
+  const cedarMat = new THREE.MeshStandardMaterial({
+    map: textures.timber,
+    color: 0x8b5a36,
+    roughness: 0.72,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    roughness: 0.35,
+    metalness: 0.75,
+  });
+  const palmLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x228b4d,
+    roughness: 0.58,
+    side: THREE.DoubleSide,
+  });
+  const terracottaMat = new THREE.MeshStandardMaterial({
+    color: 0xc2633e,
+    roughness: 0.66,
+  });
+  const sunsetBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff7ed,
+    emissive: 0xfb923c,
+    emissiveIntensity: 1.9,
+    roughness: 0.2,
+  });
+  const cyanNeonMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 1.5,
+  });
+
+  // Back-Wall Panoramic Golden-Hour Sunset Ocean Horizon Mural
+  const sunsetBackdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - 0.55, h - 0.45),
+    new THREE.MeshBasicMaterial({ map: textures.sunlineBackdrop })
+  );
+  sunsetBackdrop.position.set(cx, h / 2 + 0.05, -d + 0.24);
+  roomGroup.add(sunsetBackdrop);
+
+  // Overhead Warm Amber Coastal String-Light Festoons
+  for (const sz of [-3.6, -7.8, -12.0]) {
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, w - 0.6, 6), steelMat);
+    cable.rotation.z = Math.PI / 2;
+    cable.position.set(cx, h - 0.35, sz);
+    roomGroup.add(cable);
+    for (let i = -3; i <= 3; i++) {
+      const sag = (1 - (i * i) / 12) * 0.22;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), sunsetBulbMat);
+      bulb.position.set(cx + i * 1.15, h - 0.38 - sag, sz);
+      roomGroup.add(bulb);
+    }
+  }
+
+  // Hero Coastal Drift Coupe Posed Mid-Power-Slide near Back-Left Apex
+  const { car, wheelRims } = createDriftCoupe(textures);
+  const carX = cx - 1.95;
+  const carZ = -12.4;
+  car.position.set(carX, 0, carZ);
+  car.rotation.y = 0.58;
+  roomGroup.add(car);
+
+  // Twin colliders covering the coupe's diagonal wheelbase cleanly
+  for (const offset of [-1.05, 1.05]) {
+    const lx = carX + Math.sin(0.58) * offset;
+    const lz = carZ + Math.cos(0.58) * offset;
+    const [wx, wz] = toWorld(lx, lz);
+    propColliders.push({ x: wx, z: wz, radius: 1.12, minY: minCY, maxY: maxCY });
+  }
+
+  // Animated Drift Tire Smoke Puffs Rising off the Rear Tires
+  const smokeMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    transparent: true,
+    opacity: 0.36,
+    roughness: 0.95,
+    depthWrite: false,
+  });
+  const smokePuffs: Array<{ mesh: THREE.Mesh; phase: number }> = [];
+  for (let i = 0; i < 6; i++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), smokeMat);
+    puff.position.set(carX - 1.1, 0.32, carZ - 1.1);
+    roomGroup.add(puff);
+    smokePuffs.push({ mesh: puff, phase: i / 6 });
+  }
+
+  // Coastal Apex Rumble Curb & Cedar W-Beam Guardrail on Right Rear Shoulder
+  for (let s = 0; s < 6; s++) {
+    const curbColor = s % 2 === 0 ? 0xfb923c : 0xfef3c7;
+    const curb = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.11, 0.72),
+      new THREE.MeshStandardMaterial({ color: curbColor, roughness: 0.7 })
+    );
+    curb.position.set(cx + 3.05, 0.055, -10.5 - s * 0.74);
+    roomGroup.add(curb);
+  }
+  for (const pz of [-10.7, -12.2, -13.7]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.88, 0.14), cedarMat);
+    post.position.set(cx + 3.65, 0.44, pz);
+    roomGroup.add(post);
+  }
+  const guardBeam = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 3.6), steelMat);
+  guardBeam.position.set(cx + 3.55, 0.62, -12.2);
+  const railStrip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 3.55), cyanNeonMat);
+  railStrip.position.set(cx + 3.5, 0.62, -12.2);
+  roomGroup.add(guardBeam, railStrip);
+  for (const pz of [-11.3, -13.1]) {
+    const [wx, wz] = toWorld(cx + 3.45, pz);
+    propColliders.push({ x: wx, z: wz, radius: 0.9, minY: minCY, maxY: maxCY });
+  }
+
+  // Overhead Checkered Coastal Gantry Sign near Front Entryway (y = 3.55m overhead, clear!)
+  const archGroup = new THREE.Group();
+  archGroup.position.set(cx, 0, -4.0);
+  for (const side of [-1, 1]) {
+    const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.7, 10), steelMat);
+    pylon.position.set(side * 3.85, 1.85, 0);
+    archGroup.add(pylon);
+  }
+  const archCross = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.42, 0.18), cedarMat);
+  archCross.position.set(0, 3.58, 0);
+  const archNeon = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.1, 0.22), sunsetBulbMat);
+  archNeon.position.set(0, 3.36, 0);
+  archGroup.add(archCross, archNeon);
+  roomGroup.add(archGroup);
+
+  // Three Warm Potted California Palms flanking the Turnout
+  const palmSpots: Array<[number, number]> = [
+    [cx - 3.65, -4.0],
+    [cx + 3.65, -4.0],
+    [cx - 3.65, -8.2],
+  ];
+  for (const [px, pz] of palmSpots) {
+    const palm = new THREE.Group();
+    palm.position.set(px, 0, pz);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.28, 0.62, 12), terracottaMat);
+    pot.position.y = 0.31;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 1.85, 10), cedarMat);
+    trunk.position.y = 1.42;
+    palm.add(pot, trunk);
+
+    for (let f = 0; f < 6; f++) {
+      const ang = (f / 6) * Math.PI * 2;
+      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.05, 5), palmLeafMat);
+      frond.position.set(Math.cos(ang) * 0.46, 2.38, Math.sin(ang) * 0.46);
+      frond.rotation.z = -Math.PI / 2.7;
+      frond.rotation.y = -ang;
+      palm.add(frond);
+    }
+    roomGroup.add(palm);
+    const [wx, wz] = toWorld(px, pz);
+    propColliders.push({ x: wx, z: wz, radius: 0.85, minY: minCY, maxY: maxCY });
+  }
+
+  // Right Mid-Flank Wooden Observation Bench & Route 08 Milepost
+  const scenicBench = new THREE.Group();
+  scenicBench.position.set(cx + 3.65, 0, -8.2);
+  const bSeat = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.1, 1.5), cedarMat);
+  bSeat.position.y = 0.46;
+  const bBack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.45, 1.5), cedarMat);
+  bBack.position.set(0.28, 0.72, 0);
+  const bLeg1 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.1), steelMat);
+  bLeg1.position.set(0, 0.22, -0.52);
+  const bLeg2 = bLeg1.clone();
+  bLeg2.position.z = 0.52;
+  const postSign = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.65, 8), steelMat);
+  postSign.position.set(0.15, 0.825, 0.95);
+  const markerPlate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.42), sunsetBulbMat);
+  markerPlate.position.set(0.15, 1.52, 0.95);
+  scenicBench.add(bSeat, bBack, bLeg1, bLeg2, postSign, markerPlate);
+  roomGroup.add(scenicBench);
+  const [sbWX, sbWZ] = toWorld(cx + 3.65, -8.2);
+  propColliders.push({ x: sbWX, z: sbWZ, radius: 0.92, minY: minCY, maxY: maxCY });
+
+  animators.push((elapsed) => {
+    for (const rim of wheelRims) {
+      rim.rotation.x = elapsed * 6.5;
+    }
+    // Gentle engine idle & tire smoke drift
+    car.position.y = Math.sin(elapsed * 8.0) * 0.008;
+    for (const puff of smokePuffs) {
+      const life = (elapsed * 0.6 + puff.phase) % 1;
+      puff.mesh.position.set(
+        carX - 0.95 - life * 1.15,
+        0.26 + life * 0.95,
+        carZ - 1.05 - life * 0.45
+      );
+      const s = 0.45 + life * 1.45;
+      puff.mesh.scale.setScalar(s);
+    }
+  });
+}
+
 export function buildThemedRooms(
   scene: THREE.Scene,
   layout: WorldLayout,
@@ -1887,7 +2634,7 @@ export function buildThemedRooms(
   for (const placement of layout.rooms) {
     const roomGroup = new THREE.Group();
     roomGroup.name = `Room_${placement.game.id}`;
-    roomGroup.position.set(placement.doorX, 0, placement.doorZ);
+    roomGroup.position.set(placement.doorX, placement.floorY, placement.doorZ);
     roomGroup.rotation.y = -placement.angle;
 
     const anims: Array<(elapsed: number) => void> = [];
@@ -1953,6 +2700,26 @@ export function buildThemedRooms(
         extStoneMat,
         extTrimMat
       );
+    } else if (placement.game.theme === 'stickman_fighter') {
+      decorateStickmanFighterRoom(
+        roomGroup,
+        placement,
+        textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
+    } else if (placement.game.theme === 'sunline_drift') {
+      decorateSunlineDriftRoom(
+        roomGroup,
+        placement,
+        textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
     } else {
       decorateArcadeFallbackRoom(roomGroup, placement, extStoneMat, extTrimMat);
     }
@@ -1994,6 +2761,7 @@ export function buildThemedRooms(
       activeTeleportGameId: string | null,
       teleportProgress: number,
       playerX: number,
+      playerY: number,
       playerZ: number
     ) => {
       let nearestIdx = -1;
@@ -2002,8 +2770,9 @@ export function buildThemedRooms(
       for (let i = 0; i < rooms.length; i++) {
         const room = rooms[i];
         const dx = playerX - room.placement.teleporterX;
+        const dy = playerY - room.placement.floorY;
         const dz = playerZ - room.placement.teleporterZ;
-        const distSq = dx * dx + dz * dz;
+        const distSq = dx * dx + dy * dy + dz * dz;
 
         if (distSq < nearestDistSq) {
           nearestDistSq = distSq;
@@ -2028,7 +2797,7 @@ export function buildThemedRooms(
             ? '#A7F3D0'
             : active.game.accentColor;
         dynamicRoomLight.color.set(themeColor);
-        dynamicRoomLight.position.set(active.teleporterX, 4.2, active.teleporterZ);
+        dynamicRoomLight.position.set(active.teleporterX, active.floorY + 4.2, active.teleporterZ);
         dynamicRoomLight.intensity =
           active.game.theme === 'mario'
             ? 4.4

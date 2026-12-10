@@ -440,11 +440,11 @@ export function buildLobbyAtrium(
     metalness: 0.22,
   });
 
-  // 2. Grand Patterned Mosaic Atrium Floor (28.6m wide x 31.2m deep)
+  // 2. Grand Patterned Mosaic Atrium Floor (28.6m wide x 43.6m deep)
   const floorW = layout.aisleOuterHalfWidth * 2 + 0.2;
-  const floorL = layout.hallHalfLength * 2 + 0.2;
+  const floorL = layout.hallLength + 0.2;
   const mainFloor = new THREE.Mesh(new THREE.BoxGeometry(floorW, 0.24, floorL), mosaicFloorMat);
-  mainFloor.position.set(0, -0.12, 0);
+  mainFloor.position.set(0, -0.12, layout.hallCenterZ);
   mainFloor.receiveShadow = true;
   atriumGroup.add(mainFloor);
 
@@ -613,12 +613,7 @@ export function buildLobbyAtrium(
   const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xa65336, roughness: 0.78 });
   const flowerColors = [0xf472b6, 0xfbbf24, 0xfef3c7, 0xc084fc];
 
-  const bedCenters: Array<[number, number]> = [
-    [-6.45, 4.4],
-    [6.45, 4.4],
-    [-6.45, 9.6],
-    [6.45, 9.6],
-  ];
+  const bedCenters = layout.gardenBedCenters;
 
   bedCenters.forEach(([bx, bz], bedIdx) => {
     const bed = new THREE.Group();
@@ -687,7 +682,7 @@ export function buildLobbyAtrium(
 
     // Warm stone garden bollard lantern on the inner corner facing the fountain
     const lanternSideX = bx < 0 ? 1.45 : -1.45;
-    const lanternSideZ = bz < 7.0 ? 0.92 : -0.92;
+    const lanternSideZ = bz < fcz ? 0.92 : -0.92;
     const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.68, 8), marbleMat);
     lPost.position.set(lanternSideX, 0.68, lanternSideZ);
     const lOrb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), sconceGlowMat);
@@ -1355,8 +1350,8 @@ export function buildLobbyAtrium(
     const pierX = side * layout.hallHalfWidth;
     const outerX = side * layout.aisleOuterHalfWidth;
 
-    // 6 Ground-floor rusticated piers along X = ±11.2
-    for (let pz = -15.5; pz <= 15.6; pz += layout.baySpacing) {
+    // Ground-floor rusticated piers along X = ±11.2
+    for (let pz = layout.hallMinZ; pz <= layout.hallMaxZ + 0.1; pz += layout.baySpacing) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(1.18, 4.75, 1.18), rusticatedMat);
       pier.position.set(pierX, 2.375, pz);
       pier.castShadow = true;
@@ -1391,14 +1386,14 @@ export function buildLobbyAtrium(
 
     // Continuous Ground-Floor Cornice Frieze (y = 4.98) + Carved Dentil Corbels
     const groundCornice = new THREE.Mesh(corniceBandGeo, goldenPlasterMat);
-    groundCornice.position.set(pierX, 4.96, 0);
+    groundCornice.position.set(pierX, 4.96, layout.hallCenterZ);
     atriumGroup.add(groundCornice);
 
-    const corbelCount = 26;
+    const corbelCount = 36;
     const corbels = new THREE.InstancedMesh(corbelGeo, marbleMat, corbelCount);
     const cDummy = new THREE.Object3D();
     for (let c = 0; c < corbelCount; c++) {
-      const cz = -layout.hallHalfLength + 0.6 + c * ((layout.hallHalfLength * 2 - 1.2) / (corbelCount - 1));
+      const cz = layout.hallMinZ + 0.6 + c * ((layout.hallLength - 1.2) / (corbelCount - 1));
       cDummy.position.set(pierX - side * 0.48, 4.86, cz);
       cDummy.updateMatrix();
       corbels.setMatrixAt(c, cDummy.matrix);
@@ -1674,29 +1669,31 @@ export function buildLobbyAtrium(
     polygonOffsetUnits: -1,
   });
 
-  // West & East Upper Promenade Decks (strictly trimmed z = -9.8 .. +12.5 so zero corner slab Z-fighting!)
+  // West & East Upper Promenade Decks (strictly trimmed z = -9.8 .. +25.0 so zero corner slab Z-fighting!)
   for (const side of [-1, 1]) {
+    const sideDeckLen = 25.0 - -9.8; // 34.8
     const sideDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(3.4, 0.36, 22.3),
+      new THREE.BoxGeometry(3.4, 0.36, sideDeckLen),
       upperDeckMat
     );
-    sideDeck.position.set(side * 12.7, layout.upperGalleryY - 0.18, 1.35);
+    sideDeck.position.set(side * 12.7, layout.upperGalleryY - 0.18, (-9.8 + 25.0) / 2);
     sideDeck.receiveShadow = true;
     atriumGroup.add(sideDeck);
 
-    // Balcony balustrade between North corner landing (z = -7.2) and South gallery (z = +12.6)
-    const balLen = 19.8;
+    // Balcony balustrade between North corner landing (z = -7.2) and South gallery (z = +25.0)
+    const balLen = 25.0 - -7.2; // 32.2
     const balSeg = buildBalustradeSegment(balLen, marbleMat, 0.98);
     balSeg.rotation.y = Math.PI / 2;
-    balSeg.position.set(side * 11.0, layout.upperGalleryY, 2.7);
+    balSeg.position.set(side * 11.0, layout.upperGalleryY, (-7.2 + 25.0) / 2);
     atriumGroup.add(balSeg);
 
-    // Upper Outer Wall (y = 5.0 .. 14.0) carved open at z = -6.2 and z = +6.2 for the 4 1st-floor chambers
+    // Upper Outer Wall (y = 5.0 .. 14.0) carved open at z = -6.2, +6.2 (explore chambers) & +18.6 (game portals)
     const outerX = side * layout.aisleOuterHalfWidth;
     const solidOuterSpans: Array<[number, number]> = [
-      [-15.22, -8.0], // North span (trimmed before northBackWall)
-      [-4.4, 4.4], // Center pier span
-      [8.0, 15.22], // South span (trimmed before southUpperHeader)
+      [layout.hallMinZ + 0.28, -8.0],
+      [-4.4, 4.4],
+      [8.0, 16.8],
+      [20.4, layout.hallMaxZ - 0.28],
     ];
     for (const [zStart, zEnd] of solidOuterSpans) {
       const spanLen = zEnd - zStart;
@@ -1778,12 +1775,86 @@ export function buildLobbyAtrium(
       }
     }
 
+    // 1st-Floor Game Portal Doorways on this wing (Stickman Fighter East / Sunline Drift West at z = +18.6)
+    const upperGameRooms = layout.rooms.filter(
+      (r) =>
+        r.floorY > 0 &&
+        ((side === -1 && r.forwardX < -0.5) || (side === 1 && r.forwardX > 0.5))
+    );
+    for (const uGame of upperGameRooms) {
+      const game = uGame.game;
+      const accent = new THREE.Color(game.accentColor);
+      const doorW = uGame.doorOpeningWidth;
+      const halfDoorU = doorW / 2;
+
+      const uPortalGroup = new THREE.Group();
+      uPortalGroup.position.set(outerX, layout.upperGalleryY, uGame.doorZ);
+      uPortalGroup.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
+      atriumGroup.add(uPortalGroup);
+
+      // Seal upper masonry wall cleanly above the 3.25m portal opening (y = 3.25 .. 9.0)
+      const uHeader = new THREE.Mesh(new THREE.BoxGeometry(doorW, 5.75, 0.45), upperStoneMat);
+      uHeader.position.set(0, 3.25 + 5.75 / 2, 0);
+      uPortalGroup.add(uHeader);
+
+      const uFrameMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: accent,
+        emissiveIntensity: 1.45,
+        roughness: 0.28,
+        metalness: 0.65,
+      });
+      const ujL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.16, 0.52), uFrameMat);
+      ujL.position.set(-halfDoorU + 0.08, 1.58, 0);
+      const ujR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.16, 0.52), uFrameMat);
+      ujR.position.set(halfDoorU - 0.08, 1.58, 0);
+      const uTopBar = new THREE.Mesh(new THREE.BoxGeometry(doorW - 0.01, 0.18, 0.52), uFrameMat);
+      uTopBar.position.set(0, 3.25, 0);
+      uPortalGroup.add(ujL, ujR, uTopBar);
+
+      const marqueeW = Math.min(4.0, Math.max(3.1, doorW + 0.6));
+      const marqueeTex = textures.createMarqueeTexture(game);
+      const marqueeFaceMat = new THREE.MeshStandardMaterial({
+        map: marqueeTex,
+        emissiveMap: marqueeTex,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: 0.92,
+        roughness: 0.28,
+      });
+      const marquee = new THREE.Mesh(new THREE.BoxGeometry(marqueeW, 1.08, 0.18), [
+        brassMat,
+        brassMat,
+        brassMat,
+        brassMat,
+        marqueeFaceMat,
+        brassMat,
+      ]);
+      marquee.position.set(0, 3.92, 0.38);
+      uPortalGroup.add(marquee);
+
+      const runnerW = Math.min(2.5, Math.max(1.5, doorW - 0.35));
+      const runner = new THREE.Mesh(
+        new THREE.BoxGeometry(runnerW, 0.025, 2.75),
+        new THREE.MeshStandardMaterial({
+          color: accent,
+          emissive: accent,
+          emissiveIntensity: 0.32,
+          roughness: 0.55,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
+      );
+      runner.position.set(0, 0.016, 1.62);
+      uPortalGroup.add(runner);
+    }
+
     // Second-Story Corinthian Marble Columns, Archivolts & Arches along x = ±11.2
     const upperArchGeo = createArchWallGeometry(layout.baySpacing, 2.5, 0.72, 4.7, 0.1);
     const upperArchivoltGeo = new THREE.TorusGeometry(2.38, 0.09, 8, 22, Math.PI);
     const triforiumColGeo = new THREE.CylinderGeometry(0.11, 0.13, 1.75, 8);
 
-    for (let pz = -9.3; pz <= 9.4; pz += layout.baySpacing) {
+    for (let pz = -9.3; pz <= layout.hallMaxZ - 5.9; pz += layout.baySpacing) {
       const col = buildCorinthianColumn(4.0, 0.34, roseMarbleMat, marbleMat);
       col.position.set(side * layout.hallHalfWidth, layout.upperGalleryY, pz);
       atriumGroup.add(col);
@@ -1802,7 +1873,7 @@ export function buildLobbyAtrium(
     }
 
     // Heraldic Coat-of-Arms Medallions mounted on the spandrels between upper arches
-    for (const pz of [-9.3, -3.1, 3.1, 9.3]) {
+    for (const pz of [-9.3, -3.1, 3.1, 9.3, 15.5, 21.7]) {
       const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 16), crestMat);
       shield.rotation.z = Math.PI / 2;
       shield.position.set(side * (layout.hallHalfWidth - 0.44), 9.65, pz);
@@ -1814,21 +1885,21 @@ export function buildLobbyAtrium(
       new THREE.BoxGeometry(1.18, 0.42, trimmedWallLength),
       marbleMat
     );
-    upperCornice.position.set(side * layout.hallHalfWidth, 11.15, 0);
+    upperCornice.position.set(side * layout.hallHalfWidth, 11.15, layout.hallCenterZ);
     atriumGroup.add(upperCornice);
 
     const roofCornice = new THREE.Mesh(
       new THREE.BoxGeometry(1.12, 0.36, trimmedWallLength),
       ironMat
     );
-    roofCornice.position.set(side * layout.hallHalfWidth, 13.95, 0);
+    roofCornice.position.set(side * layout.hallHalfWidth, 13.95, layout.hallCenterZ);
     atriumGroup.add(roofCornice);
 
     const triforiumWall = new THREE.Mesh(
       new THREE.BoxGeometry(0.65, 2.75, trimmedWallLength),
       upperStoneMat
     );
-    triforiumWall.position.set(side * layout.hallHalfWidth, 12.6, 0);
+    triforiumWall.position.set(side * layout.hallHalfWidth, 12.6, layout.hallCenterZ);
     atriumGroup.add(triforiumWall);
 
     // Three-arched glowing clerestory loggia openings separated by small marble colonnettes
@@ -1856,7 +1927,7 @@ export function buildLobbyAtrium(
     }
 
     // Carved Truss Corbel Brackets beneath every transverse roof beam
-    for (let pz = -15.2; pz <= 15.3; pz += layout.baySpacing) {
+    for (let pz = layout.hallMinZ + 0.3; pz <= layout.hallMaxZ - 0.2; pz += layout.baySpacing) {
       const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.32), marbleMat);
       bracket.position.set(side * (layout.hallHalfWidth - 0.56), 13.55, pz);
       atriumGroup.add(bracket);
@@ -1880,7 +1951,7 @@ export function buildLobbyAtrium(
     new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.3, 9.2, 0.5),
     upperStoneMat
   );
-  northBackWall.position.set(0, 9.6, -HALL_HALF_LENGTH_VAL(layout));
+  northBackWall.position.set(0, 9.6, layout.hallMinZ);
   atriumGroup.add(northBackWall);
 
   // Twin gilded upper niche portals with arched lunettes, pilasters & crest medallions flanking Statue Niche
@@ -1920,17 +1991,17 @@ export function buildLobbyAtrium(
   justiceMonument.position.set(0, layout.upperGalleryY, -14.2);
   atriumGroup.add(justiceMonument);
 
-  // South Upper Gallery Bridge + Skyline Gauntlet Ground-Floor Archway (z = +15.5)
+  // South Upper Gallery Bridge + Skyline Gauntlet Ground-Floor Archway (z = +27.9)
   const southDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.2, 0.36, 3.0),
+    new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.2, 0.36, 2.9),
     upperDeckMat
   );
-  southDeck.position.set(0, layout.upperGalleryY - 0.18, 14.0);
+  southDeck.position.set(0, layout.upperGalleryY - 0.18, 26.45);
   southDeck.receiveShadow = true;
   atriumGroup.add(southDeck);
 
   const southBal = buildBalustradeSegment(22.0, marbleMat, 0.98);
-  southBal.position.set(0, layout.upperGalleryY, 12.6);
+  southBal.position.set(0, layout.upperGalleryY, 25.0);
   atriumGroup.add(southBal);
 
   // South outer wall with 3.6m central opening for Skyline Gauntlet + Sealed Masonry Portal Lintel
@@ -1941,12 +2012,12 @@ export function buildLobbyAtrium(
       new THREE.BoxGeometry(southSegW, 4.64, 0.55),
       rusticatedMat
     );
-    sWall.position.set(side * (halfDoor + southSegW / 2), 2.32, layout.hallHalfLength);
+    sWall.position.set(side * (halfDoor + southSegW / 2), 2.32, layout.hallMaxZ);
     atriumGroup.add(sWall);
 
     // Upper colonnade columns on South gallery (interior)
     const sCol = buildCorinthianColumn(4.0, 0.34, roseMarbleMat, marbleMat);
-    sCol.position.set(side * 5.2, layout.upperGalleryY, 12.8);
+    sCol.position.set(side * 5.2, layout.upperGalleryY, 25.2);
     atriumGroup.add(sCol);
   }
 
@@ -1955,18 +2026,18 @@ export function buildLobbyAtrium(
     new THREE.BoxGeometry(layout.doorOpeningWidth - 0.02, 1.4, 0.55),
     rusticatedMat
   );
-  southPortalLintel.position.set(0, 4.04, layout.hallHalfLength);
+  southPortalLintel.position.set(0, 4.04, layout.hallMaxZ);
   atriumGroup.add(southPortalLintel);
 
   const southUpperHeader = new THREE.Mesh(
     new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.3, 8.88, 0.55),
     upperStoneMat
   );
-  southUpperHeader.position.set(0, 9.6, layout.hallHalfLength);
+  southUpperHeader.position.set(0, 9.6, layout.hallMaxZ);
   atriumGroup.add(southUpperHeader);
 
-  // Monumental Neo-Renaissance / Classical Parthenon Temple Portico Exterior (South Facade z = +15.78..+16.3)
-  const southExtZ = layout.hallHalfLength + 0.28;
+  // Monumental Neo-Renaissance / Classical Parthenon Temple Portico Exterior (South Facade z = +28.18..+28.7)
+  const southExtZ = layout.hallMaxZ + 0.28;
   const extWindowMat = new THREE.MeshStandardMaterial({
     color: 0xf7e7c4,
     emissive: 0xffc66e,
@@ -2078,7 +2149,7 @@ export function buildLobbyAtrium(
 
   // Skyline Gauntlet Archway Frame & Highscore Monument at South Entrance (facing -Z into hall, strictly inside facade!)
   const parkourGroup = new THREE.Group();
-  parkourGroup.position.set(0, 0, layout.hallHalfLength);
+  parkourGroup.position.set(0, 0, layout.hallMaxZ);
   parkourGroup.rotation.y = Math.PI; // local +Z points back into Atrium Hall (-Z world)
   atriumGroup.add(parkourGroup);
 
@@ -2181,11 +2252,11 @@ export function buildLobbyAtrium(
   const slopeRise = 3.2;
   const slopeLen = Math.hypot(slopeSpan, slopeRise);
   const slopeAngle = Math.atan2(slopeRise, slopeSpan);
-  const roofLength = layout.hallHalfLength * 2 - 0.6;
+  const roofLength = layout.hallLength - 0.6;
 
   for (const side of [-1, 1]) {
     const wingPivot = new THREE.Group();
-    wingPivot.position.set(side * (layout.hallHalfWidth - slopeSpan / 2), 15.65, 0);
+    wingPivot.position.set(side * (layout.hallHalfWidth - slopeSpan / 2), 15.65, layout.hallCenterZ);
     wingPivot.rotation.z = -side * slopeAngle;
     const panel = new THREE.Mesh(
       new THREE.PlaneGeometry(slopeLen - 0.22, roofLength - 0.3),
@@ -2202,7 +2273,7 @@ export function buildLobbyAtrium(
     skylightGlassMat
   );
   centerSkylight.rotation.x = Math.PI / 2;
-  centerSkylight.position.set(0, 17.28, 0);
+  centerSkylight.position.set(0, 17.28, layout.hallCenterZ);
   skylightGroup.add(centerSkylight);
 
   // Exact trapezoidal North & South Gable Glazing (zero overlap with center or wing glass)
@@ -2213,15 +2284,15 @@ export function buildLobbyAtrium(
   gableShape.lineTo(-5.32, 17.22);
   gableShape.closePath();
   const gableGeo = new THREE.ShapeGeometry(gableShape);
-  for (const side of [-1, 1]) {
+  for (const gableZ of [layout.hallMinZ + 0.32, layout.hallMaxZ - 0.32]) {
     const endSkylight = new THREE.Mesh(gableGeo, skylightGlassMat);
-    endSkylight.position.set(0, 0, side * (layout.hallHalfLength - 0.32));
+    endSkylight.position.set(0, 0, gableZ);
     skylightGroup.add(endSkylight);
   }
 
   // Transverse Dark Wrought-Iron Roof Trusses (inset cleanly inside North & South gables so zero tips poke outside roof)
-  for (let pz = -15.2; pz <= 15.3; pz += layout.baySpacing) {
-    const clampedPz = Math.max(-14.65, Math.min(14.65, pz));
+  for (let pz = layout.hallMinZ + 0.3; pz <= layout.hallMaxZ - 0.2; pz += layout.baySpacing) {
+    const clampedPz = Math.max(layout.hallMinZ + 0.85, Math.min(layout.hallMaxZ - 0.85, pz));
     const centerBeam = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.32, 0.28), ironMat);
     centerBeam.position.set(0, 17.12, clampedPz);
     skylightGroup.add(centerBeam);
@@ -2238,23 +2309,23 @@ export function buildLobbyAtrium(
   const beamSpanLen = roofLength - 0.85;
   for (const sx of [-1, 1]) {
     const purlin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.38, beamSpanLen), ironMat);
-    purlin.position.set(sx * 11.1, 14.05, 0);
+    purlin.position.set(sx * 11.1, 14.05, layout.hallCenterZ);
     skylightGroup.add(purlin);
 
     const upperPurlin = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, beamSpanLen), ironMat);
-    upperPurlin.position.set(sx * 5.4, 17.12, 0);
+    upperPurlin.position.set(sx * 5.4, 17.12, layout.hallCenterZ);
     skylightGroup.add(upperPurlin);
 
     const lowerChord = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, beamSpanLen), ironMat);
-    lowerChord.position.set(sx * 5.4, 16.25, 0);
+    lowerChord.position.set(sx * 5.4, 16.25, layout.hallCenterZ);
     skylightGroup.add(lowerChord);
 
-    const strutCount = 34;
+    const strutCount = 48;
     const strutGeo = new THREE.BoxGeometry(0.12, 0.9, 0.1);
     const struts = new THREE.InstancedMesh(strutGeo, ironMat, strutCount);
     const sDummy = new THREE.Object3D();
     for (let i = 0; i < strutCount; i++) {
-      const sz = -roofLength / 2 + 0.5 + (i / (strutCount - 1)) * (roofLength - 1.0);
+      const sz = layout.hallCenterZ - roofLength / 2 + 0.5 + (i / (strutCount - 1)) * (roofLength - 1.0);
       sDummy.position.set(sx * 5.4, 16.7, sz);
       sDummy.rotation.set(i % 2 === 0 ? 0.52 : -0.52, 0, 0);
       sDummy.updateMatrix();
@@ -2264,8 +2335,16 @@ export function buildLobbyAtrium(
     skylightGroup.add(struts);
 
     for (const sz of [-1, 1]) {
-      const p1 = new THREE.Vector3(sx * 11.0, 14.05, sz * 14.65);
-      const p2 = new THREE.Vector3(sx * 5.4, 17.12, sz * 9.3);
+      const p1 = new THREE.Vector3(
+        sx * 11.0,
+        14.05,
+        sz < 0 ? layout.hallMinZ + 0.85 : layout.hallMaxZ - 0.85
+      );
+      const p2 = new THREE.Vector3(
+        sx * 5.4,
+        17.12,
+        sz < 0 ? layout.hallMinZ + 6.2 : layout.hallMaxZ - 6.2
+      );
       const diagLen = p1.distanceTo(p2);
       const hipBeam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, diagLen), ironMat);
       hipBeam.position.copy(p1).add(p2).multiplyScalar(0.5);
@@ -2317,8 +2396,4 @@ export function buildLobbyAtrium(
       waterDrops.instanceMatrix.needsUpdate = true;
     },
   };
-}
-
-function HALL_HALF_LENGTH_VAL(layout: WorldLayout): number {
-  return layout.hallHalfLength;
 }

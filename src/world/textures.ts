@@ -28,6 +28,10 @@ export interface TextureLibrary {
   tavernWall: THREE.CanvasTexture;
   cipherFloor: THREE.CanvasTexture;
   cipherWall: THREE.CanvasTexture;
+  fighterFloor: THREE.CanvasTexture;
+  fighterWall: THREE.CanvasTexture;
+  sunlineRoad: THREE.CanvasTexture;
+  sunlineBackdrop: THREE.CanvasTexture;
   gardenTurf: THREE.CanvasTexture;
   libraryWood: THREE.CanvasTexture;
   libraryBooks: THREE.CanvasTexture;
@@ -719,6 +723,147 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 2, 1));
   })();
 
+  // 17F. Stickman Fighter Charcoal & Crimson Tatami Dojo Mat Floor
+  const fighterFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#151218';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const tile = 128;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const x = c * tile;
+        const y = r * tile;
+        const alt = (r + c) % 2 === 0;
+        ctx.fillStyle = alt ? '#1D1820' : '#241D26';
+        ctx.fillRect(x + 3, y + 3, tile - 6, tile - 6);
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 6, y + 6, tile - 12, tile - 12);
+        // Subtle woven tatami texture grain
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+        for (let k = 16; k < tile - 12; k += 16) {
+          if (alt) ctx.fillRect(x + 10, y + k, tile - 20, 2);
+          else ctx.fillRect(x + k, y + 10, 2, tile - 20);
+        }
+      }
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 4, 5));
+  })();
+
+  // 17G. Stickman Fighter Crimson Arena Steel Panel Wall
+  const fighterWall = (() => {
+    const [canvas, ctx] = makeCanvas(512, 256);
+    ctx.fillStyle = '#180E12';
+    ctx.fillRect(0, 0, 512, 256);
+
+    ctx.fillStyle = '#2B1319';
+    ctx.fillRect(14, 14, 232, 228);
+    ctx.fillRect(266, 14, 232, 228);
+
+    ctx.strokeStyle = '#EF4444';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(14, 14, 232, 228);
+    ctx.strokeRect(266, 14, 232, 228);
+
+    // Lower amber kickband & diagonal arena chevron accents
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(0, 212, 512, 10);
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.32)';
+    for (let i = 0; i < 4; i++) {
+      ctx.fillRect(36 + i * 52, 42, 20, 144);
+      ctx.fillRect(288 + i * 52, 42, 20, 144);
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 1));
+  })();
+
+  // 17H. Sunline Drift Warm Sunset Asphalt & Apex Marking Floor
+  const sunlineRoad = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#232028';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle warm sun-baked aggregate speckles
+    for (let i = 0; i < 420; i++) {
+      const rx = (i * 73) % 512;
+      const ry = (i * 137) % 512;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(251, 146, 60, 0.08)' : 'rgba(255, 255, 255, 0.04)';
+      ctx.fillRect(rx, ry, 3, 3);
+    }
+
+    // Coastal shoulder curb strips & double golden center dash lines
+    ctx.fillStyle = '#FB923C';
+    ctx.fillRect(18, 0, 12, 512);
+    ctx.fillRect(482, 0, 12, 512);
+
+    ctx.fillStyle = '#FDE68A';
+    for (let y = 16; y < 512; y += 96) {
+      ctx.fillRect(244, y, 10, 54);
+      ctx.fillRect(260, y, 10, 54);
+    }
+
+    // Subtle curved rubber drift skid arcs
+    ctx.strokeStyle = 'rgba(12, 10, 14, 0.45)';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(120, 256, 200, -0.7, 0.7);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(146, 256, 200, -0.7, 0.7);
+    ctx.stroke();
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 4));
+  })();
+
+  // 17I. Sunline Drift Golden-Hour Pacific Coastal Horizon Wall
+  const sunlineBackdrop = (() => {
+    const [canvas, ctx] = makeCanvas(512, 256);
+    const sky = ctx.createLinearGradient(0, 0, 0, 175);
+    sky.addColorStop(0, '#1E1B4B');
+    sky.addColorStop(0.45, '#BE185D');
+    sky.addColorStop(0.82, '#F97316');
+    sky.addColorStop(1, '#FDE047');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 512, 175);
+
+    // Warm sunset disk
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(256, 134, 46, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Horizon stripe blinds (retro synth-sunset coastal vibe)
+    ctx.fillStyle = '#F97316';
+    ctx.fillRect(202, 144, 108, 4);
+    ctx.fillRect(206, 154, 100, 5);
+    ctx.fillRect(210, 165, 92, 6);
+
+    // Shimmering Pacific ocean band & golden sun reflection
+    const sea = ctx.createLinearGradient(0, 175, 0, 256);
+    sea.addColorStop(0, '#0F3D5E');
+    sea.addColorStop(1, '#081C2E');
+    ctx.fillStyle = sea;
+    ctx.fillRect(0, 175, 512, 81);
+
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.55)';
+    for (let y = 180; y < 248; y += 8) {
+      const w = Math.max(12, 92 - (y - 175) * 1.1);
+      ctx.fillRect(256 - w / 2, y, w, 3);
+    }
+
+    // Coastal cliff silhouette & palm fronds
+    ctx.fillStyle = '#181224';
+    ctx.beginPath();
+    ctx.moveTo(0, 176);
+    ctx.lineTo(85, 148);
+    ctx.lineTo(148, 176);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(0, 173, 512, 5);
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 1, 1));
+  })();
+
   // 18. Soft Radial Contact Shadow
   const contactShadow = (() => {
     const [canvas, ctx] = makeCanvas(256, 256);
@@ -1225,6 +1370,10 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     tavernWall,
     cipherFloor,
     cipherWall,
+    fighterFloor,
+    fighterWall,
+    sunlineRoad,
+    sunlineBackdrop,
     gardenTurf,
     libraryWood,
     libraryBooks,

@@ -17,6 +17,8 @@ export type RoomTheme =
   | 'stickman'
   | 'kartlstubn'
   | 'ciphermesh'
+  | 'stickman_fighter'
+  | 'sunline_drift'
   | 'arcade';
 
 export interface GameEntry {
@@ -36,6 +38,8 @@ export interface GameEntry {
   secondaryColor: string;
   /** Short badge code displayed above the doorway arch. */
   wingCode: string;
+  /** Optional floor indicator badge for upper-level portal wings. */
+  floorLabel?: string;
 }
 
 export const GAMES: GameEntry[] = [
@@ -110,5 +114,31 @@ export const GAMES: GameEntry[] = [
     accentColor: '#10B981',
     secondaryColor: '#06B6D4',
     wingCode: 'WING 06',
+  },
+  {
+    id: 'stickman-fighter',
+    title: 'Stickman Fighter',
+    subtitle: 'Arena Brawler · 1st Floor',
+    tagline: 'Fast-paced stickman combat showdown inside a crimson sparring arena.',
+    playUrl: 'https://kakteen.github.io/Stickman-fighter/',
+    repoUrl: 'https://github.com/Kakteen/Stickman-fighter',
+    theme: 'stickman_fighter',
+    accentColor: '#EF4444',
+    secondaryColor: '#F59E0B',
+    wingCode: 'WING 07',
+    floorLabel: '1F',
+  },
+  {
+    id: 'sunline-drift',
+    title: 'Sunline Drift',
+    subtitle: 'Cozy Coastal Drifter · 1st Floor',
+    tagline: 'Sunset coastal highway cruising and smooth corner drifts by the sea.',
+    playUrl: 'https://einkaktus64.github.io/Sunline-drift/',
+    repoUrl: 'https://github.com/einkaktus64/Sunline-drift',
+    theme: 'sunline_drift',
+    accentColor: '#FB923C',
+    secondaryColor: '#38BDF8',
+    wingCode: 'WING 08',
+    floorLabel: '1F',
   },
 ];

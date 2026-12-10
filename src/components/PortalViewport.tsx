@@ -325,7 +325,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         const room = sim.rooms.find((r) => r.game.id === gameId);
         if (!room) return;
         sim.sittingBench = null;
-        sim.feetPos.set(room.approachX, 0, room.approachZ);
+        sim.feetPos.set(room.approachX, room.floorY, room.approachZ);
         sim.velocity.set(0, 0, 0);
         sim.yaw = Math.atan2(-room.forwardX, -room.forwardZ);
         sim.pitch = 0.03;
@@ -391,7 +391,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           if (room) {
             sim.feetPos.set(
               room.teleporterX - room.forwardX * 2.8,
-              0,
+              room.floorY,
               room.teleporterZ - room.forwardZ * 2.8
             );
           }
@@ -823,7 +823,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           if (room) {
             sim.feetPos.set(
               room.teleporterX - room.forwardX * 2.8,
-              0,
+              room.floorY,
               room.teleporterZ - room.forwardZ * 2.8
             );
           }
@@ -1364,6 +1364,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           sim.teleportGame?.id ?? null,
           sim.teleportProgress,
           sim.feetPos.x,
+          sim.feetPos.y,
           sim.feetPos.z
         );
         upperRoomsCtx.update(elapsed, dt, sim.feetPos);
@@ -1532,7 +1533,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         const nextSubtitle = parkourRun.inCourse
           ? `Hard Jump & Run · Stage ${parkourRun.currentStage}/${parkourCtx.totalStages}`
           : zone.activeRoom
-          ? `${zone.activeRoom.game.wingCode} · ${zone.activeRoom.game.subtitle}`
+          ? `${zone.activeRoom.game.wingCode} · ${zone.activeRoom.floorY > 0 ? '1st Floor · ' : ''}${zone.activeRoom.game.subtitle}`
           : zone.inWardrobe
           ? 'Customization Salon · Skins, Hats & Back Gear'
           : zone.inSecretPassage === 'stair_secret'
@@ -1546,7 +1547,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           : zone.activeUpperRoom
           ? zone.activeUpperRoom.subtitle
           : zone.onUpperGallery
-          ? '4 Chambers: Library, Art Gallery, Observatory & Vault'
+          ? 'Grand Library, Art Gallery, Observatory, Treasury Vault & 1st-Floor Game Portals'
           : zone.nearFountainGarden
           ? 'Three-Tier Marble Fountain, Benches & Parterre Beds'
           : `${games.length} Arcade Portals · Wardrobe, Garden & 1st Floor`;
