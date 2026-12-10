@@ -101,7 +101,7 @@ export default function App() {
       runFinished: false,
       runTimeMs: 0,
       currentStage: 0,
-      totalStages: 15,
+      totalStages: 22,
       lastScore: 0,
       highscore: 0,
       bestTimeMs: null,
@@ -1015,6 +1015,25 @@ export default function App() {
                 }`}
               >
                 {playersVisible ? 'Shown' : 'Hidden'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <Trophy className="h-3.5 w-3.5 text-rose-400" />
+                  <span>Gauntlet Records</span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Best: {hud.parkour.highscore} pts · Clears: {hud.parkour.clears}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => viewportRef.current?.resetParkourRecord()}
+                className="shrink-0 rounded-md border border-rose-400/35 bg-rose-500/12 px-3 py-1.5 text-xs font-semibold text-rose-200 transition-colors hover:bg-rose-500/22"
+              >
+                Reset
               </button>
             </div>
           </div>

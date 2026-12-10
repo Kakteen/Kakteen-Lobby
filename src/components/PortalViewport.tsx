@@ -86,6 +86,7 @@ export interface PortalViewportHandle {
   warpToWardrobe: () => void;
   warpToParkour: () => void;
   restartParkourRun: () => void;
+  resetParkourRecord: () => void;
   resetToAtrium: () => void;
   cancelTeleport: () => void;
   triggerInteract: () => void;
@@ -129,8 +130,8 @@ interface StoredRelicState {
   relics: string[];
 }
 
-const STORAGE_KEY = 'lobby_atrium_parkour_v1';
-const LEGACY_STORAGE_KEY = 'twilight_courtyard_parkour_v1';
+const STORAGE_KEY = 'lobby_atrium_parkour_v2';
+const OBSOLETE_STORAGE_KEYS = ['lobby_atrium_parkour_v1', 'twilight_courtyard_parkour_v1'];
 const RELIC_STORAGE_KEY = 'lobby_atrium_relics_v1';
 const DOOR_AUTO_CLOSE_MS = 15_000;
 const EYE_HEIGHT = 1.66;
@@ -200,8 +201,10 @@ function createRemoteAvatar(player: PlayerSnapshot): RemoteAvatar {
 
 function loadRecord(): StoredParkourRecord {
   try {
-    const raw =
-      localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+    for (const oldKey of OBSOLETE_STORAGE_KEYS) {
+      localStorage.removeItem(oldKey);
+    }
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { highscore: 0, bestTimeMs: null, clears: 0 };
     const parsed = JSON.parse(raw) as Partial<StoredParkourRecord>;
     return {
@@ -300,6 +303,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       parkour: ParkourPlacement;
       spawnPos: THREE.Vector3;
       resetParkourRun: () => void;
+      resetParkourRecord: () => void;
       triggerInteract: () => void;
       resetRelicHunt: () => void;
     } | null>(null);
@@ -368,6 +372,9 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       },
       restartParkourRun: () => {
         simRef.current?.resetParkourRun();
+      },
+      resetParkourRecord: () => {
+        simRef.current?.resetParkourRecord();
       },
       resetToAtrium: () => {
         const sim = simRef.current;
@@ -762,6 +769,25 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         discoveryUntilMs = performance.now() + 2600;
       };
 
+      const resetParkourRecord = () => {
+        record.highscore = 0;
+        record.bestTimeMs = null;
+        record.clears = 0;
+        parkourRun.lastScore = 0;
+        parkourRun.banner = null;
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+          for (const oldKey of OBSOLETE_STORAGE_KEYS) {
+            localStorage.removeItem(oldKey);
+          }
+        } catch {
+          // Ignore storage access errors
+        }
+        atriumCtx.updateLeaderboard(0, null, 0);
+        discoveryBanner = 'Skyline Gauntlet records reset';
+        discoveryUntilMs = performance.now() + 2600;
+      };
+
       const sim = {
         feetPos: sessionSpawnPos.clone(),
         velocity: new THREE.Vector3(),
@@ -780,6 +806,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         parkour: layout.parkour,
         spawnPos: sessionSpawnPos.clone(),
         resetParkourRun,
+        resetParkourRecord,
         triggerInteract,
         resetRelicHunt,
       };
@@ -1124,7 +1151,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
             parkourCtx.platforms,
             parkourCtx.obstacles,
             gravScale,
-            layout.solidVolumes
+            layout.solidVolumes,
+            parkourCtx.hazards
           );
           sim.feetPos.y = vert.nextFeetY;
           sim.velocity.y = vert.nextVy;
@@ -1202,13 +1230,17 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
               }
             }
 
-            if (vert.result.fellInAbyss) {
+            if (vert.result.fellInAbyss || vert.result.hitHazard) {
               audio.playFall();
               const partialScore = parkourRun.maxStage * 100 + parkourRun.bonusPoints;
               if (partialScore > 0) {
                 commitHighscore(partialScore, null);
               }
               resetParkourRun();
+              if (vert.result.hitHazard) {
+                parkourRun.pickupBanner = 'Struck by Ember Hazard!';
+                parkourRun.pickupUntilMs = nowMs + 2200;
+              }
             }
           } else {
             const partialScore = parkourRun.maxStage * 100 + parkourRun.bonusPoints;
@@ -1531,7 +1563,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           ? 'Lobby Atrium · Conservatory Garden'
           : 'Lobby Atrium';
         const nextSubtitle = parkourRun.inCourse
-          ? `Hard Jump & Run · Stage ${parkourRun.currentStage}/${parkourCtx.totalStages}`
+          ? `Extreme Jump & Run · Stage ${parkourRun.currentStage}/${parkourCtx.totalStages}`
           : zone.activeRoom
           ? `${zone.activeRoom.game.wingCode} · ${zone.activeRoom.floorY > 0 ? '1st Floor · ' : ''}${zone.activeRoom.game.subtitle}`
           : zone.inWardrobe
@@ -1615,6 +1647,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           lastHud.parkour.runFinished !== parkourRun.finished ||
           lastHud.parkour.currentStage !== parkourRun.currentStage ||
           lastHud.parkour.highscore !== record.highscore ||
+          lastHud.parkour.bestTimeMs !== record.bestTimeMs ||
+          lastHud.parkour.clears !== record.clears ||
           lastHud.parkour.newRecordBanner !== activeBanner ||
           lastHud.parkour.airJumps !== parkourRun.airJumps ||
           lastHud.parkour.powerUpBanner !== activePickup;

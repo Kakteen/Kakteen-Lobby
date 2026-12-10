@@ -35,6 +35,18 @@ export interface ParkourObstacleBox {
   topY: number;
 }
 
+export interface ParkourHazardBox {
+  kind: 'box' | 'sweep_bar';
+  lx: number;
+  lz: number;
+  halfW: number;
+  halfD: number;
+  bottomY: number;
+  topY: number;
+  /** Yaw in XZ plane (radians) used when kind === 'sweep_bar'. */
+  yaw: number;
+}
+
 export type PowerUpType = 'speed' | 'double_jump' | 'low_gravity';
 
 export interface PowerUpNode {
@@ -52,11 +64,14 @@ export interface ParkourCourseContext {
   totalStages: number;
   platforms: ParkourPlatformBox[];
   obstacles: ParkourObstacleBox[];
+  hazards: ParkourHazardBox[];
   powerUps: PowerUpNode[];
   resetPowerUps: () => void;
   collectPowerUp: (id: number) => void;
   update: (elapsed: number) => void;
 }
+
+type MovePattern = 'none' | 'x' | 'y' | 'z' | 'orbit' | 'piston' | 'diag';
 
 interface DynamicPlatformSpec {
   id: number;
@@ -67,11 +82,34 @@ interface DynamicPlatformSpec {
   baseLz: number;
   halfW: number;
   halfD: number;
-  moveAxis: 'none' | 'x' | 'y';
+  moveAxis: MovePattern;
   amplitude: number;
+  amplitudeY: number;
   speed: number;
   phase: number;
   isGoal: boolean;
+}
+
+interface DynamicObstacleSpec {
+  index: number;
+  mesh: THREE.Object3D;
+  baseLx: number;
+  baseLz: number;
+  baseCenterY: number;
+  amplitudeX: number;
+  speed: number;
+  phase: number;
+}
+
+interface DynamicHazardSpec {
+  index: number;
+  mesh: THREE.Object3D;
+  kind: 'rotator' | 'sweeper_x';
+  baseLx: number;
+  baseLz: number;
+  amplitude: number;
+  speed: number;
+  phase: number;
 }
 
 type PlatformKind =
@@ -136,7 +174,7 @@ export function buildParkourCourse(
   startStrip.position.set(0, 0.03, -3.9);
   group.add(startStrip);
 
-  // Materials for Ancient Greek Marble & Bronze Parkour Blocks
+  // Materials for Ancient Greek Marble, Obsidian & Bronze Parkour Blocks
   const pillarStoneMat = new THREE.MeshStandardMaterial({
     color: 0xd8cebe,
     roughness: 0.62,
@@ -169,10 +207,22 @@ export function buildParkourCourse(
     metalness: 0.12,
   });
   const obstacleWallMat = new THREE.MeshStandardMaterial({
-    color: 0x6b5a4b,
-    roughness: 0.68,
-    metalness: 0.22,
+    color: 0x5c4d41,
+    roughness: 0.64,
+    metalness: 0.28,
     flatShading: true,
+  });
+  const hazardBronzeMat = new THREE.MeshStandardMaterial({
+    color: 0x4b2f1c,
+    roughness: 0.3,
+    metalness: 0.82,
+  });
+  const hazardEmberMat = new THREE.MeshStandardMaterial({
+    color: 0xff4d6d,
+    emissive: 0xf43f5e,
+    emissiveIntensity: 1.85,
+    roughness: 0.2,
+    metalness: 0.3,
   });
   const accentAmberMat = new THREE.MeshStandardMaterial({
     color: 0xf59e0b,
@@ -200,8 +250,11 @@ export function buildParkourCourse(
   });
 
   const specs: DynamicPlatformSpec[] = [];
+  const dynamicObstacles: DynamicObstacleSpec[] = [];
+  const dynamicHazards: DynamicHazardSpec[] = [];
   const boxes: ParkourPlatformBox[] = [];
   const obstacles: ParkourObstacleBox[] = [];
+  const hazards: ParkourHazardBox[] = [];
 
   // Stage 0: Launch Deck itself + Side Guard Parapet Wall Colliders
   boxes.push({
@@ -233,10 +286,11 @@ export function buildParkourCourse(
     h: number,
     d: number,
     kind: PlatformKind,
-    moveAxis: 'none' | 'x' | 'y' = 'none',
+    moveAxis: MovePattern = 'none',
     amplitude = 0,
     speed = 0,
-    phase = 0
+    phase = 0,
+    amplitudeY = 0
   ) => {
     const platGroup = new THREE.Group();
     platGroup.position.set(lx, topY, lz);
@@ -248,18 +302,32 @@ export function buildParkourCourse(
       col.position.y = -h / 2;
       platGroup.add(col);
 
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.08, 0.14, d + 0.08),
+        kind === 'post' ? shuttleMat : pillarStoneMat
+      );
+      cap.position.y = -0.07;
+      platGroup.add(cap);
+
       const trim = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.12, 0.12, d + 0.12),
+        new THREE.BoxGeometry(w + 0.12, 0.1, d + 0.12),
         kind === 'post' ? accentRoseMat : accentAmberMat
       );
-      trim.position.y = -0.14;
+      trim.position.y = -0.18;
       platGroup.add(trim);
     } else if (kind === 'beam') {
       const beam = new THREE.Mesh(new THREE.BoxGeometry(w, 0.35, d), beamMat);
       beam.position.y = -0.175;
       platGroup.add(beam);
 
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, d - 0.22), accentRoseMat);
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.08, 0.18), shuttleMat);
+      brace.position.set(0, -0.32, 0);
+      platGroup.add(brace);
+
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.min(0.12, w * 0.35), 0.05, d - 0.18),
+        accentRoseMat
+      );
       strip.position.y = 0.01;
       platGroup.add(strip);
     } else if (kind === 'ice') {
@@ -268,7 +336,7 @@ export function buildParkourCourse(
       slab.position.y = -0.21;
       platGroup.add(slab);
 
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.12, d + 0.1), accentCyanMat);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.1, d + 0.08), accentCyanMat);
       frame.position.y = -0.28;
       platGroup.add(frame);
     } else if (kind === 'bounce') {
@@ -292,18 +360,28 @@ export function buildParkourCourse(
       pad.position.y = -0.17;
       platGroup.add(pad);
 
-      const rim = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.12, 0.12, d + 0.12),
+      const core = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.55, 0.06, d * 0.55),
         kind === 'lift' ? accentCyanMat : accentAmberMat
       );
-      rim.position.y = -0.14;
+      core.position.y = 0.01;
+      platGroup.add(core);
+
+      const rim = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.1, 0.1, d + 0.1),
+        kind === 'lift' ? accentCyanMat : accentAmberMat
+      );
+      rim.position.y = -0.16;
       platGroup.add(rim);
     } else if (kind === 'precision') {
       const pad = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), shuttleMat);
       pad.position.y = -0.15;
       platGroup.add(pad);
 
-      const core = new THREE.Mesh(new THREE.BoxGeometry(w - 0.24, 0.06, d - 0.24), accentCyanMat);
+      const core = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.max(0.24, w - 0.22), 0.06, Math.max(0.24, d - 0.22)),
+        accentCyanMat
+      );
       core.position.y = 0.01;
       platGroup.add(core);
     } else if (kind === 'goal') {
@@ -353,6 +431,7 @@ export function buildParkourCourse(
       halfD: d / 2,
       moveAxis,
       amplitude,
+      amplitudeY,
       speed,
       phase,
       isGoal: kind === 'goal',
@@ -397,24 +476,36 @@ export function buildParkourCourse(
     lz: number,
     w: number,
     d: number,
-    trimColorMat: THREE.Material
+    trimColorMat: THREE.Material,
+    amplitudeX = 0,
+    speed = 0,
+    phase = 0
   ) => {
     const h = topY - bottomY;
+    const centerY = (bottomY + topY) / 2;
     const blockGroup = new THREE.Group();
-    blockGroup.position.set(lx, (bottomY + topY) / 2, lz);
+    blockGroup.position.set(lx, centerY, lz);
 
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), obstacleWallMat);
     blockGroup.add(mesh);
 
-    const band = new THREE.Mesh(
+    const bandBottom = new THREE.Mesh(
       new THREE.BoxGeometry(w + 0.08, 0.14, d + 0.08),
       trimColorMat
     );
-    band.position.y = -h / 2 + 0.16;
-    blockGroup.add(band);
+    bandBottom.position.y = -h / 2 + 0.16;
+    blockGroup.add(bandBottom);
+
+    const bandTop = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.08, 0.12, d + 0.08),
+      trimColorMat
+    );
+    bandTop.position.y = h / 2 - 0.14;
+    blockGroup.add(bandTop);
 
     group.add(blockGroup);
 
+    const obsIndex = obstacles.length;
     obstacles.push({
       lx,
       lz,
@@ -423,31 +514,213 @@ export function buildParkourCourse(
       bottomY,
       topY,
     });
+
+    if (amplitudeX > 0 && speed !== 0) {
+      dynamicObstacles.push({
+        index: obsIndex,
+        mesh: blockGroup,
+        baseLx: lx,
+        baseLz: lz,
+        baseCenterY: centerY,
+        amplitudeX,
+        speed,
+        phase,
+      });
+    }
   };
 
-  // 15-Stage Competitive Hard Minecraft-Style Jump & Run
-  addPlatform(1, -1.6, 0.55, -7.5, 1.3, 4.1, 1.3, 'pillar');
-  addPlatform(2, 1.3, 1.0, -10.9, 1.2, 4.5, 1.2, 'pillar'); // 3m+ sprint jump
-  addPlatform(3, 0.0, 1.25, -15.2, 1.25, 0.42, 3.4, 'ice'); // Slippery Packed Ice Runway
-  addPlatform(4, 0.0, 1.5, -20.8, 1.05, 5.0, 1.05, 'pillar'); // 3.4m Ice-Momentum Leap
-  addPlatform(5, -1.7, 1.9, -24.3, 0.56, 0.35, 2.7, 'beam'); // Narrow timber beam
-  addPlatform(6, -1.7, 2.25, -28.6, 1.05, 0.3, 1.05, 'precision'); // Around-the-wall Neo jump!
-  addObstacleBlock(-1.7, 1.85, 4.65, -26.85, 1.05, 0.72, accentRoseMat); // Neo Wall Pillar
+  const addRotatingBladeHazard = (
+    lx: number,
+    deckY: number,
+    lz: number,
+    bladeLen: number,
+    speed: number,
+    phase = 0
+  ) => {
+    const bladeBottomY = deckY + 0.15;
+    const bladeTopY = deckY + 0.56;
+    const bladeCenterY = (bladeBottomY + bladeTopY) / 2;
 
-  addPlatform(7, 0.35, 2.0, -31.8, 1.5, 0.4, 1.5, 'bounce'); // Slime Bounce Launchpad
-  addPlatform(8, 0.35, 4.15, -35.0, 1.4, 7.6, 1.4, 'pillar'); // Upper Sky Perch (+2.15m)
-  addPlatform(9, 0.0, 4.5, -38.3, 1.25, 0.34, 1.25, 'shuttle', 'x', 2.4, 1.75, 0);
-  addPlatform(10, 0.0, 4.95, -41.5, 1.15, 0.34, 1.15, 'shuttle', 'x', 2.5, 2.0, Math.PI);
+    const spinner = new THREE.Group();
+    spinner.position.set(lx, deckY, lz);
 
-  addPlatform(11, -1.7, 5.25, -44.8, 1.15, 0.3, 1.8, 'precision'); // Headhitter Deck
-  addObstacleBlock(-1.7, 7.42, 8.15, -44.2, 1.45, 1.1, accentCyanMat); // Low Headhitter Ceiling
+    // Composite bronze pedestal + glowing ember core + twin sweeping blades
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.25, 0.24, 10),
+      hazardBronzeMat
+    );
+    plinth.position.y = 0.12;
+    spinner.add(plinth);
 
-  addPlatform(12, 0.95, 5.7, -47.9, 0.72, 9.2, 0.72, 'post'); // Tiny 0.72m Fence Post
-  addPlatform(13, 0.0, 6.45, -50.8, 1.25, 0.34, 1.25, 'lift', 'y', 0.8, 1.9, 0);
-  addPlatform(14, 0.0, 7.35, -53.8, 1.05, 0.34, 1.05, 'shuttle', 'x', 2.1, 2.2, 1.1);
-  addPlatform(15, 0.0, 7.8, -57.3, 3.6, 1.4, 3.6, 'goal'); // Summit Crown Citadel
+    const rotorHub = new THREE.Group();
+    rotorHub.position.y = bladeCenterY - deckY;
 
-  // 8 Collectible Power-Ups placed across the 15 stages
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.2, 0),
+      hazardEmberMat
+    );
+    rotorHub.add(core);
+
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(bladeLen, 0.18, 0.16),
+      hazardBronzeMat
+    );
+    rotorHub.add(bar);
+
+    const edgeGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(bladeLen + 0.06, 0.09, 0.22),
+      hazardEmberMat
+    );
+    rotorHub.add(edgeGlow);
+
+    for (const endSign of [-1, 1]) {
+      const tip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.13, 0.28, 4),
+        hazardEmberMat
+      );
+      tip.rotation.z = endSign * (-Math.PI / 2);
+      tip.position.x = endSign * (bladeLen / 2 + 0.12);
+      rotorHub.add(tip);
+    }
+
+    spinner.add(rotorHub);
+    group.add(spinner);
+
+    const hazardIndex = hazards.length;
+    hazards.push({
+      kind: 'sweep_bar',
+      lx,
+      lz,
+      halfW: bladeLen / 2,
+      halfD: 0.12,
+      bottomY: bladeBottomY,
+      topY: bladeTopY,
+      yaw: phase,
+    });
+
+    dynamicHazards.push({
+      index: hazardIndex,
+      mesh: rotorHub,
+      kind: 'rotator',
+      baseLx: lx,
+      baseLz: lz,
+      amplitude: 0,
+      speed,
+      phase,
+    });
+  };
+
+  const addSweepingBeamHazardX = (
+    baseLx: number,
+    deckY: number,
+    lz: number,
+    w: number,
+    d: number,
+    amplitudeX: number,
+    speed: number,
+    phase = 0
+  ) => {
+    const beamBottomY = deckY + 0.14;
+    const beamTopY = deckY + 0.64;
+    const centerY = (beamBottomY + beamTopY) / 2;
+
+    const beamGroup = new THREE.Group();
+    beamGroup.position.set(baseLx, centerY, lz);
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, d), hazardBronzeMat);
+    beamGroup.add(frame);
+
+    const emberCore = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.04, 0.24, d + 0.05),
+      hazardEmberMat
+    );
+    beamGroup.add(emberCore);
+
+    group.add(beamGroup);
+
+    const hazardIndex = hazards.length;
+    hazards.push({
+      kind: 'box',
+      lx: baseLx,
+      lz,
+      halfW: w / 2,
+      halfD: d / 2,
+      bottomY: beamBottomY,
+      topY: beamTopY,
+      yaw: 0,
+    });
+
+    dynamicHazards.push({
+      index: hazardIndex,
+      mesh: beamGroup,
+      kind: 'sweeper_x',
+      baseLx,
+      baseLz: lz,
+      amplitude: amplitudeX,
+      speed,
+      phase,
+    });
+  };
+
+  // =========================================================================
+  // 22-STAGE EXTREME SKYLINE GAUNTLET (Physics-Verified & Brutal)
+  // =========================================================================
+
+  // ACT I — Narrow Precision & Slippery Momentum (Stages 1-6)
+  addPlatform(1, -2.2, 0.72, -8.2, 0.78, 4.2, 0.78, 'post');
+  addPlatform(2, 1.15, 1.25, -11.4, 0.48, 0.35, 2.3, 'beam');
+  addPlatform(3, -0.3, 1.6, -15.9, 0.62, 0.42, 3.0, 'ice');
+  addPlatform(4, 2.1, 1.85, -20.5, 0.58, 0.42, 2.6, 'ice');
+  addPlatform(5, -0.6, 2.15, -25.4, 0.48, 0.35, 2.4, 'beam');
+
+  // Stage 6: Static Neo Wall-Wrap onto compact precision pad
+  addPlatform(6, -0.6, 2.55, -29.8, 0.8, 0.3, 0.8, 'precision');
+  addObstacleBlock(-0.6, 2.1, 5.3, -28.05, 1.18, 0.65, accentRoseMat);
+
+  // ACT II — Headhitter Vaults, Sweeping Ember Blades & Bounces (Stages 7-13)
+  addPlatform(7, -2.4, 2.95, -33.2, 0.62, 5.8, 0.62, 'post');
+  addPlatform(8, -2.4, 3.25, -37.2, 0.95, 0.3, 3.2, 'precision'); // Double-Headhitter Runway
+  addObstacleBlock(-2.4, 5.29, 6.2, -36.1, 1.35, 0.9, accentCyanMat);
+  addObstacleBlock(-2.4, 5.29, 6.2, -38.0, 1.35, 0.9, accentCyanMat);
+
+  addPlatform(9, 0.5, 2.65, -42.5, 1.15, 0.4, 1.15, 'bounce');
+  addPlatform(10, 0.5, 5.15, -46.8, 0.7, 7.5, 0.7, 'post');
+
+  // Stage 11: Narrow Bridge Guarded by Twin Counter-Rotating Ember Blades
+  addPlatform(11, 0.5, 5.5, -52.2, 0.64, 0.35, 4.6, 'beam');
+  addRotatingBladeHazard(0.5, 5.5, -51.4, 3.1, 2.35, 0.2);
+  addRotatingBladeHazard(0.5, 5.5, -53.2, 3.1, -2.55, 1.9);
+
+  addPlatform(12, 0.0, 5.95, -57.7, 0.95, 0.34, 0.95, 'shuttle', 'x', 2.85, 2.55, 0);
+  addPlatform(13, -1.6, 6.45, -61.8, 0.92, 0.34, 0.92, 'shuttle', 'z', 1.85, 2.35, 0.7);
+
+  // ACT III — Piston Spires, Sweeping Ice Beam & Moving Double-Neo (Stages 14-18)
+  addPlatform(14, 1.2, 7.25, -65.9, 0.82, 0.34, 0.82, 'lift', 'piston', 0, 2.4, 0, 1.25);
+
+  // Stage 15: Narrow Ice Strip with Sweeping Ember Gate
+  addPlatform(15, 1.2, 7.75, -70.3, 0.64, 0.42, 3.0, 'ice');
+  addSweepingBeamHazardX(1.2, 7.75, -70.3, 0.34, 0.44, 1.65, 2.5, 0.5);
+
+  // Stage 16: Moving-Wall Neo-Wrap!
+  addPlatform(16, -1.3, 8.2, -75.0, 0.8, 0.3, 0.8, 'precision');
+  addObstacleBlock(0.0, 7.75, 11.1, -73.2, 1.25, 0.65, accentRoseMat, 1.45, 2.1, 0.3);
+
+  // Stage 17: Circular Orbiting Sky Disc + Stage 18: Moving Slime Bounce Pad
+  addPlatform(17, 0.0, 8.75, -78.8, 0.9, 0.34, 0.9, 'shuttle', 'orbit', 2.05, 2.05, 0);
+  addPlatform(18, 0.0, 8.35, -83.4, 1.1, 0.4, 1.1, 'bounce', 'x', 2.1, 2.1, Math.PI);
+
+  // ACT IV — Final Crimson Spire Gauntlet & Rotating Summit Guard (Stages 19-22)
+  addPlatform(19, 2.0, 10.65, -87.4, 0.58, 12.5, 0.58, 'post');
+  addPlatform(20, -0.6, 11.2, -90.1, 0.52, 13.0, 0.52, 'post');
+  addPlatform(21, 0.0, 11.85, -93.4, 0.78, 0.34, 0.78, 'lift', 'diag', 1.95, 2.45, 0.5, 0.55);
+
+  // Final Rotating Ember Blade Floating in the Summit Leap Lane!
+  addRotatingBladeHazard(0.0, 11.95, -95.1, 3.8, -2.25, 0.8);
+
+  // Stage 22: Summit Crown Citadel
+  addPlatform(22, 0.0, 12.4, -98.0, 3.6, 1.4, 3.6, 'goal');
+
+  // Only 3 High-Risk Optional Power-Ups (rewarding bold deviations, never free crutches)
   const powerUps: PowerUpNode[] = [];
   const powerUpSpecs: Array<{
     type: PowerUpType;
@@ -457,13 +730,9 @@ export function buildParkourCourse(
     lz: number;
     color: number;
   }> = [
-    { type: 'speed', label: 'Speed Surge', lx: 1.3, y: 2.0, lz: -10.9, color: 0xf59e0b },
-    { type: 'speed', label: 'Speed Surge', lx: 0.0, y: 2.25, lz: -15.4, color: 0xf59e0b },
-    { type: 'double_jump', label: 'Double Jump', lx: -1.7, y: 2.95, lz: -24.6, color: 0x22d3ee },
-    { type: 'low_gravity', label: 'Feather Float', lx: 0.35, y: 5.2, lz: -35.0, color: 0xa78bfa },
-    { type: 'speed', label: 'Speed Surge', lx: -1.7, y: 6.25, lz: -44.8, color: 0xf59e0b },
-    { type: 'double_jump', label: 'Double Jump', lx: 0.95, y: 6.75, lz: -47.9, color: 0x22d3ee },
-    { type: 'low_gravity', label: 'Feather Float', lx: 0.0, y: 7.9, lz: -50.8, color: 0xa78bfa },
+    { type: 'speed', label: 'Speed Surge', lx: 1.25, y: 3.35, lz: -28.0, color: 0xf59e0b },
+    { type: 'double_jump', label: 'Double Jump', lx: 1.2, y: 9.45, lz: -65.9, color: 0x22d3ee },
+    { type: 'low_gravity', label: 'Feather Float', lx: -3.2, y: 10.65, lz: -84.2, color: 0xa78bfa },
   ];
 
   powerUpSpecs.forEach((spec, id) => {
@@ -505,9 +774,9 @@ export function buildParkourCourse(
     });
   });
 
-  // Rotating Summit Trophy Crystal above Stage 15
+  // Rotating Summit Trophy Crystal above Stage 22
   const trophy = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.58, 0),
+    new THREE.OctahedronGeometry(0.62, 0),
     new THREE.MeshStandardMaterial({
       color: 0xfef08a,
       emissive: 0xf59e0b,
@@ -517,20 +786,21 @@ export function buildParkourCourse(
       flatShading: true,
     })
   );
-  trophy.position.set(0, 9.65, -57.3);
+  trophy.position.set(0, 14.3, -98.0);
   group.add(trophy);
 
   // Consolidated single PointLight for Summit & upper gauntlet sky tier
-  const summitLight = new THREE.PointLight(0xf59e0b, 4.2, 34, 1.45);
-  summitLight.position.set(0, 10.2, -55.0);
+  const summitLight = new THREE.PointLight(0xf59e0b, 4.6, 46, 1.35);
+  summitLight.position.set(0, 15.0, -95.0);
   group.add(summitLight);
 
   scene.add(group);
 
   return {
-    totalStages: 15,
+    totalStages: 22,
     platforms: boxes,
     obstacles,
+    hazards,
     powerUps,
     resetPowerUps: () => {
       for (const pu of powerUps) {
@@ -548,7 +818,7 @@ export function buildParkourCourse(
     update: (elapsed: number) => {
       greeceVista.update(elapsed);
       trophy.rotation.y = elapsed * 1.4;
-      trophy.position.y = 9.65 + Math.sin(elapsed * 2.2) * 0.22;
+      trophy.position.y = 14.3 + Math.sin(elapsed * 2.2) * 0.22;
 
       for (const pu of powerUps) {
         if (!pu.collected) {
@@ -561,24 +831,60 @@ export function buildParkourCourse(
         const box = boxes[spec.id];
         const prevLx = box.lx;
         const prevTopY = box.topY;
+        const prevLz = box.lz;
 
         let nextLx = spec.baseLx;
         let nextTopY = spec.baseTopY;
+        let nextLz = spec.baseLz;
 
+        const theta = elapsed * spec.speed + spec.phase;
         if (spec.moveAxis === 'x') {
-          nextLx = spec.baseLx + Math.sin(elapsed * spec.speed + spec.phase) * spec.amplitude;
+          nextLx = spec.baseLx + Math.sin(theta) * spec.amplitude;
         } else if (spec.moveAxis === 'y') {
-          nextTopY = spec.baseTopY + Math.sin(elapsed * spec.speed + spec.phase) * spec.amplitude;
+          nextTopY = spec.baseTopY + Math.sin(theta) * spec.amplitude;
+        } else if (spec.moveAxis === 'z') {
+          nextLz = spec.baseLz + Math.sin(theta) * spec.amplitude;
+        } else if (spec.moveAxis === 'orbit') {
+          nextLx = spec.baseLx + Math.cos(theta) * spec.amplitude;
+          nextLz = spec.baseLz + Math.sin(theta) * spec.amplitude;
+        } else if (spec.moveAxis === 'piston') {
+          const s = Math.sin(theta);
+          nextTopY = spec.baseTopY + Math.sign(s) * Math.pow(Math.abs(s), 0.72) * spec.amplitudeY;
+        } else if (spec.moveAxis === 'diag') {
+          nextLx = spec.baseLx + Math.sin(theta) * spec.amplitude;
+          nextTopY = spec.baseTopY + Math.cos(theta) * spec.amplitudeY;
         }
 
         box.deltaLx = nextLx - prevLx;
         box.deltaY = nextTopY - prevTopY;
-        box.deltaLz = 0;
+        box.deltaLz = nextLz - prevLz;
 
         box.lx = nextLx;
         box.topY = nextTopY;
+        box.lz = nextLz;
 
-        spec.mesh.position.set(nextLx, nextTopY, spec.baseLz);
+        spec.mesh.position.set(nextLx, nextTopY, nextLz);
+      }
+
+      for (const dynObs of dynamicObstacles) {
+        const obs = obstacles[dynObs.index];
+        const nextLx = dynObs.baseLx + Math.sin(elapsed * dynObs.speed + dynObs.phase) * dynObs.amplitudeX;
+        obs.lx = nextLx;
+        dynObs.mesh.position.set(nextLx, dynObs.baseCenterY, dynObs.baseLz);
+      }
+
+      for (const dynHaz of dynamicHazards) {
+        const haz = hazards[dynHaz.index];
+        if (dynHaz.kind === 'rotator') {
+          const yaw = elapsed * dynHaz.speed + dynHaz.phase;
+          haz.yaw = yaw;
+          dynHaz.mesh.rotation.y = yaw;
+        } else {
+          const nextLx =
+            dynHaz.baseLx + Math.sin(elapsed * dynHaz.speed + dynHaz.phase) * dynHaz.amplitude;
+          haz.lx = nextLx;
+          dynHaz.mesh.position.x = nextLx;
+        }
       }
     },
   };

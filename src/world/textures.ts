@@ -941,7 +941,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
 
     ctx.fillStyle = '#FDBA74';
     ctx.font = '500 34px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('Hard Jump & Run · Beat Your Highscore', 512, 238);
+    ctx.fillText('Extreme Jump & Run · 22 Stages · Highscore', 512, 238);
 
     const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
     tex.wrapS = THREE.ClampToEdgeWrapping;

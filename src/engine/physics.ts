@@ -11,7 +11,12 @@ import type {
   WallSegment,
   WorldLayout,
 } from '../world/layout';
-import type { ParkourObstacleBox, ParkourPlatformBox, ParkourSurface } from '../world/parkour';
+import type {
+  ParkourHazardBox,
+  ParkourObstacleBox,
+  ParkourPlatformBox,
+  ParkourSurface,
+} from '../world/parkour';
 
 const PLAYER_RADIUS = 0.55;
 const PARKOUR_OBSTACLE_RADIUS = 0.3;
@@ -384,6 +389,7 @@ export interface VerticalPhysicsResult {
   landedStage: number | null;
   reachedGoal: boolean;
   fellInAbyss: boolean;
+  hitHazard: boolean;
   inParkourCourse: boolean;
   pastStartGate: boolean;
 }
@@ -391,7 +397,7 @@ export interface VerticalPhysicsResult {
 /**
  * Resolves Minecraft-tuned 3D vertical gravity (-31.5 m/s^2), walkable Lobby Atrium
  * staircases & upper gallery balconies/rooms, 3D soffit/arch ceiling head-bonks,
- * parkour platforms, bounce/ice pads, and abyss resets.
+ * parkour platforms, bounce/ice pads, moving obstacles/hazards, and abyss resets.
  */
 export function resolveVerticalPhysics(
   feetPos: THREE.Vector3,
@@ -403,7 +409,8 @@ export function resolveVerticalPhysics(
   platforms: ParkourPlatformBox[],
   obstacles: ParkourObstacleBox[],
   gravityScale = 1,
-  solidVolumes: AtriumSolidVolume[] = []
+  solidVolumes: AtriumSolidVolume[] = [],
+  hazards: ParkourHazardBox[] = []
 ): { nextFeetY: number; nextVy: number; result: VerticalPhysicsResult } {
   const GRAVITY = -31.5 * gravityScale;
   let nextVy = velocityY + GRAVITY * dt;
@@ -415,9 +422,9 @@ export function resolveVerticalPhysics(
   let lx = relX * parkour.rightX + relZ * parkour.rightZ;
   let lz = -alongForward;
 
-  // Exclude Wardrobe Wing (x > 4.0) from Parkour Course zone!
-  const inParkourCourse = alongForward > 0.15 && Math.abs(lx) < 12.0;
-  const pastStartGate = alongForward > 3.9 && Math.abs(lx) < 11.5 && alongForward < 63;
+  // Exclude Wardrobe Wing (x > 4.0) from Parkour Course zone while covering full 22-stage Gauntlet
+  const inParkourCourse = alongForward > 0.15 && Math.abs(lx) < 13.0;
+  const pastStartGate = alongForward > 3.9 && Math.abs(lx) < 12.5 && alongForward < 108;
 
   let grounded = false;
   let surface: ParkourSurface = 'normal';
@@ -425,6 +432,7 @@ export function resolveVerticalPhysics(
   let headBonked = false;
   let landedStage: number | null = null;
   let reachedGoal = false;
+  let hitHazard = false;
 
   if (!inParkourCourse) {
     // 1. Check solid soffit/arch/deck ceiling overhead above player's feet
@@ -586,13 +594,36 @@ export function resolveVerticalPhysics(
         }
       }
     }
+
+    // 3. Sweeping Ember Blades & Moving Hazard Beams
+    for (let i = 0; i < hazards.length; i++) {
+      const h = hazards[i];
+      if (nextFeetY + 0.14 >= h.topY || nextFeetY + PLAYER_HEIGHT - 0.1 <= h.bottomY) {
+        continue;
+      }
+      const dx = lx - h.lx;
+      const dz = lz - h.lz;
+      if (h.kind === 'sweep_bar') {
+        const c = Math.cos(h.yaw);
+        const s = Math.sin(h.yaw);
+        const localAlong = dx * c - dz * s;
+        const localPerp = dx * s + dz * c;
+        if (Math.abs(localAlong) <= h.halfW + 0.2 && Math.abs(localPerp) <= h.halfD + 0.2) {
+          hitHazard = true;
+          break;
+        }
+      } else if (Math.abs(dx) <= h.halfW + 0.2 && Math.abs(dz) <= h.halfD + 0.2) {
+        hitHazard = true;
+        break;
+      }
+    }
   }
 
   const fellInAbyss =
     inParkourCourse &&
     (nextFeetY < -0.85 ||
-      (!grounded && nextVy < -16.0) ||
-      (!grounded && nextVy < -2.0 && (Math.abs(lx) > 8.5 || alongForward > 62.0)));
+      (!grounded && nextVy < -18.0) ||
+      (!grounded && nextVy < -2.0 && (Math.abs(lx) > 10.5 || alongForward > 104.0)));
 
   return {
     nextFeetY,
@@ -605,6 +636,7 @@ export function resolveVerticalPhysics(
       landedStage,
       reachedGoal,
       fellInAbyss,
+      hitHazard,
       inParkourCourse,
       pastStartGate,
     },
