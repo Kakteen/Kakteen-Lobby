@@ -1,6 +1,11 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type { GameEntry } from '../config/games';
 import { PortalAudioEngine } from '../engine/audio';
 import { FirstPersonInputController } from '../engine/input';
@@ -481,20 +486,22 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
       const renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl && !isMobileDevice,
-        powerPreference: isMobileDevice ? 'default' : 'high-performance',
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+        premultipliedAlpha: false,
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 0.78;
+      renderer.toneMappingExposure = 0.85;
       renderer.setPixelRatio(
         isSoftwareGl
           ? 1
           : isMobileDevice
-          ? Math.min(window.devicePixelRatio, 1.25)
+          ? Math.min(window.devicePixelRatio, 1.5)
           : Math.min(window.devicePixelRatio, 2)
       );
-      renderer.shadowMap.enabled = !isSoftwareGl && !isMobileDevice;
+      // Physically correct soft shadows on every device (desktop & mobile)
+      renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.setSize(container.clientWidth, container.clientHeight);
       renderer.domElement.style.display = 'block';
@@ -515,48 +522,70 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0xc4d0de);
-      scene.fog = new THREE.FogExp2(0xc4d0de, 0.0034);
+      // Realistic sky gradient (deep zenith -> pale horizon) replaces the flat flat backdrop
+      scene.background = new THREE.Color(0x7aa2c2);
+      scene.fog = new THREE.FogExp2(0x7aa2c2, 0.0022);
 
       const camera = new THREE.PerspectiveCamera(
         BASE_FOV,
         container.clientWidth / Math.max(1, container.clientHeight),
         0.3,
-        420
+        520
       );
 
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       const roomEnv = new RoomEnvironment();
-      const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+      const envRT = pmremGenerator.fromScene(roomEnv, 0.06);
       scene.environment = envRT.texture;
-      scene.environmentIntensity = 0.35;
+      scene.environmentIntensity = 0.55;
       roomEnv.dispose();
       pmremGenerator.dispose();
 
-      const hemi = new THREE.HemisphereLight(0xd8e4f2, 0x5c4a38, 0.52);
+      const hemi = new THREE.HemisphereLight(0xdce6f2, 0x4a3b2e, 0.75);
       scene.add(hemi);
 
-      const keyLight = new THREE.DirectionalLight(0xfff1dc, 0.72);
-      keyLight.position.set(-10, 32, 12);
-      keyLight.castShadow = !isSoftwareGl && !isMobileDevice;
-      keyLight.shadow.mapSize.set(1024, 1024);
-      keyLight.shadow.camera.near = 2;
-      keyLight.shadow.camera.far = 90;
-      keyLight.shadow.camera.left = -28;
-      keyLight.shadow.camera.right = 28;
-      keyLight.shadow.camera.top = 28;
-      keyLight.shadow.camera.bottom = -28;
-      keyLight.shadow.bias = -0.0005;
-      keyLight.shadow.normalBias = 0.02;
+      const keyLight = new THREE.DirectionalLight(0xfff6ec, 1.05);
+      keyLight.position.set(-16, 40, 14);
+      keyLight.castShadow = !isSoftwareGl;
+      keyLight.shadow.mapSize.set(2048, 2048);
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 120;
+      keyLight.shadow.camera.left = -40;
+      keyLight.shadow.camera.right = 40;
+      keyLight.shadow.camera.top = 40;
+      keyLight.shadow.camera.bottom = -40;
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.normalBias = 0.015;
       scene.add(keyLight);
 
-      const rimLight = new THREE.DirectionalLight(0xb8cbe6, 0.25);
-      rimLight.position.set(18, 22, -16);
-      scene.add(rimLight);
+      const fillLight = new THREE.DirectionalLight(0xb8d4f5, 0.45);
+      fillLight.position.set(22, 26, -18);
+      scene.add(fillLight);
 
-      const atriumWarmLight = new THREE.PointLight(0xffbe6b, 1.4, 28, 1.4);
-      atriumWarmLight.position.set(0, 5.2, -3.5);
+      const rimLight = new THREE.SpotLight(0xe8f0fa, 1.6, 60, 0.45, 0.5, 1.0);
+      rimLight.position.set(26, 30, -22);
+      rimLight.target.position.set(0, 0, 0);
+      rimLight.castShadow = !isSoftwareGl;
+      rimLight.shadow.mapSize.set(1024, 1024);
+      scene.add(rimLight);
+      scene.add(rimLight.target);
+
+      const atriumWarmLight = new THREE.PointLight(0xffbe6b, 22, 34, 1.6);
+      atriumWarmLight.position.set(0, 5.6, -3.2);
       scene.add(atriumWarmLight);
+
+      // --- Post-Processing Composer (cinematic tone mapping + subtle bloom + FXAA) ---
+      const composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(container.clientWidth, container.clientHeight),
+        0.35, // strength (subtle, only emissive/neon glows)
+        0.85, // radius
+        0.95 // threshold
+      );
+      composer.addPass(bloomPass);
+      composer.addPass(new FXAAPass());
+      composer.addPass(new OutputPass());
 
       const layout = buildWorldLayout(games);
       const maxAniso = Math.min(
@@ -871,6 +900,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
+        composer.setSize(w, h);
       };
       window.addEventListener('resize', handleResize);
 
@@ -1695,7 +1725,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           onHudChangeRef.current({ ...lastHud });
         }
 
-        renderer.render(scene, camera);
+        composer.render();
         if (isSoftwareGl) {
           afterDraw(tick);
         } else {
@@ -1746,6 +1776,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           }
         });
         renderer.dispose();
+        composer.dispose();
       };
     }, [games]);
 

@@ -30,7 +30,7 @@ import {
   type PortalHudSnapshot,
   type PortalViewportHandle,
 } from './components/PortalViewport';
-import { TouchControls } from './components/TouchControls';
+import { TouchControls, type TouchLayout } from './components/TouchControls';
 import { VoxelizerOverlay } from './components/VoxelizerOverlay';
 import {
   loadSavedPlayerName,
@@ -62,6 +62,7 @@ const RELIC_CHECKLIST = [
 ] as const;
 
 const SETTINGS_STORAGE_KEY = 'lobby_atrium_settings_v1';
+const TOUCH_STORAGE_KEY = 'lobby_atrium_touch_v1';
 
 function loadSavedMusicEnabled(): boolean {
   try {
@@ -71,6 +72,59 @@ function loadSavedMusicEnabled(): boolean {
     return parsed.musicEnabled === true;
   } catch {
     return false;
+  }
+}
+
+function loadSavedTouchLayout(): TouchLayout {
+  try {
+    const raw = localStorage.getItem(TOUCH_STORAGE_KEY);
+    if (!raw) return 'left';
+    const parsed = JSON.parse(raw) as { layout?: TouchLayout };
+    const layout = parsed.layout;
+    return layout === 'left' || layout === 'right' || layout === 'custom' ? layout : 'left';
+  } catch {
+    return 'left';
+  }
+}
+
+function loadSavedTouchStickPos(): { x: number; y: number } | null {
+  try {
+    const raw = localStorage.getItem(TOUCH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { stickPos?: { x: number; y: number } };
+    return parsed.stickPos && typeof parsed.stickPos.x === 'number' && typeof parsed.stickPos.y === 'number'
+      ? parsed.stickPos
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadSavedTouchJumpPos(): { x: number; y: number } | null {
+  try {
+    const raw = localStorage.getItem(TOUCH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { jumpPos?: { x: number; y: number } };
+    return parsed.jumpPos && typeof parsed.jumpPos.x === 'number' && typeof parsed.jumpPos.y === 'number'
+      ? parsed.jumpPos
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveTouchSettings(next: {
+  layout?: TouchLayout;
+  stickPos?: { x: number; y: number } | null;
+  jumpPos?: { x: number; y: number } | null;
+}) {
+  try {
+    const raw = localStorage.getItem(TOUCH_STORAGE_KEY);
+    const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    const merged = { ...prev, ...next };
+    localStorage.setItem(TOUCH_STORAGE_KEY, JSON.stringify(merged));
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -121,6 +175,9 @@ export default function App() {
       !window.matchMedia('(pointer: fine)').matches
     );
   });
+  const [touchLayout, setTouchLayout] = useState<TouchLayout>(() => loadSavedTouchLayout());
+  const [touchStickPos, setTouchStickPos] = useState<{ x: number; y: number } | null>(() => loadSavedTouchStickPos());
+  const [touchJumpPos, setTouchJumpPos] = useState<{ x: number; y: number } | null>(() => loadSavedTouchJumpPos());
   const [muted, setMuted] = useState(false);
   const [musicEnabled, setMusicEnabled] = useState<boolean>(() => loadSavedMusicEnabled());
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -170,6 +227,18 @@ export default function App() {
       lobbyRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    saveTouchSettings({ layout: touchLayout });
+  }, [touchLayout]);
+
+  useEffect(() => {
+    saveTouchSettings({ stickPos: touchStickPos });
+  }, [touchStickPos]);
+
+  useEffect(() => {
+    saveTouchSettings({ jumpPos: touchJumpPos });
+  }, [touchJumpPos]);
 
   const handleTeleportComplete = useCallback((game: GameEntry) => {
     window.location.assign(game.playUrl);
@@ -786,9 +855,14 @@ export default function App() {
       {touchMode && (
         <TouchControls
           disabled={Boolean(hud.teleportGame)}
+          layout={touchLayout}
+          stickPos={touchStickPos}
+          jumpPos={touchJumpPos}
           onMove={(x, y) => viewportRef.current?.setTouchMove(x, y)}
           onLook={(dx, dy) => viewportRef.current?.addTouchLook(dx, dy)}
           onJumpChange={(pressed) => viewportRef.current?.setTouchJump(pressed)}
+          onStickPosChange={(pos) => setTouchStickPos(pos)}
+          onJumpPosChange={(pos) => setTouchJumpPos(pos)}
         />
       )}
 
@@ -1036,6 +1110,61 @@ export default function App() {
                 Reset
               </button>
             </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <Gamepad2 className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Touch-Steuerung</span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Position des virtuellen Joysticks und der Sprungtaste
+                </p>
+              </div>
+              <div className="flex gap-1">
+                {(['left', 'right', 'custom'] as const).map((value) => {
+                  const label = value === 'left' ? 'Links' : value === 'right' ? 'Rechts' : 'Frei';
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setTouchLayout(value)}
+                      className={`shrink-0 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        touchLayout === value
+                          ? 'border-amber-400/60 bg-amber-500/22 text-amber-100 hover:bg-amber-500/30'
+                          : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/12'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {touchLayout === 'custom' && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                    <RefreshCw className="h-3.5 w-3.5 text-slate-400" />
+                    <span>Positionen zurücksetzen</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    Joystick und Sprungtaste an Standardplatz setzen
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTouchStickPos(null);
+                    setTouchJumpPos(null);
+                  }}
+                  className="shrink-0 rounded-md border border-rose-400/35 bg-rose-500/12 px-3 py-1.5 text-xs font-semibold text-rose-200 transition-colors hover:bg-rose-500/22"
+                >
+                  Reset
+                </button>
+              </div>
+            )}
           </div>
         </section>
       )}

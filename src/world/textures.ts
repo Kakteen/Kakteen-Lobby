@@ -103,41 +103,49 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     ctx.fillStyle = '#C9BCAA';
     ctx.fillRect(0, 0, 512, 512);
 
+    // Wear & dust grain across the floor
+    for (let i = 0; i < 900; i++) {
+      const gx = (i * 71) % 512;
+      const gy = (i * 151) % 512;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(34, 26, 18, 0.10)' : 'rgba(220, 208, 188, 0.09)';
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+
     const drawTile = (ox: number, oy: number, darkCenter: boolean) => {
       const s = 256;
       const cx = ox + s / 2;
       const cy = oy + s / 2;
 
       // Warm cream-sandstone tile base + taupe border
-      ctx.fillStyle = '#CFC3B0';
-      ctx.fillRect(ox + 2, oy + 2, s - 4, s - 4);
-      ctx.strokeStyle = '#9F8E78';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(ox + 6, oy + 6, s - 12, s - 12);
+      ctx.fillStyle = '#D5C8B6';
+      ctx.fillRect(ox + 3, oy + 3, s - 6, s - 6);
+      ctx.strokeStyle = '#8F7E68';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(ox + 7, oy + 7, s - 14, s - 14);
 
       // Terracotta-rose octagonal/diamond ribbon
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(Math.PI / 4);
-      ctx.fillStyle = darkCenter ? '#A35E4C' : '#B2725F';
+      ctx.fillStyle = darkCenter ? '#8F5444' : '#A86A58';
       ctx.fillRect(-74, -74, 148, 148);
-      ctx.fillStyle = '#CBC0AD';
+      ctx.fillStyle = '#CDC0AD';
       ctx.fillRect(-58, -58, 116, 116);
 
       // Dark charcoal/slate diamond medallion vs sandstone medallion
-      ctx.fillStyle = darkCenter ? '#222834' : '#7D634F';
+      ctx.fillStyle = darkCenter ? '#1E242E' : '#755C4C';
       ctx.fillRect(-40, -40, 80, 80);
 
       // Crisp warm ivory inset rosette
       ctx.rotate(-Math.PI / 4);
-      ctx.fillStyle = '#DDD3C4';
+      ctx.fillStyle = '#E4D9C8';
       ctx.beginPath();
-      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
       // Corner terracotta lozenge accents
-      ctx.fillStyle = '#755647';
+      ctx.fillStyle = '#6E5042';
       for (const [dx, dy] of [
         [ox + 22, oy + 22],
         [ox + s - 22, oy + 22],
@@ -162,16 +170,25 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     ctx.fillStyle = '#AE9A7E';
     ctx.fillRect(0, 0, 512, 512);
 
-    const bandCount = 8;
+    // Stone grain speckles
+    for (let i = 0; i < 700; i++) {
+      const gx = (i * 83) % 512;
+      const gy = (i * 149) % 512;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(42, 32, 20, 0.14)' : 'rgba(200, 186, 162, 0.12)';
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+
+    const bandCount = 10;
     const bandH = 512 / bandCount;
     for (let i = 0; i < bandCount; i++) {
       const y = i * bandH;
-      ctx.fillStyle = i % 2 === 0 ? '#C2B096' : '#958064';
+      ctx.fillStyle = i % 2 === 0 ? '#C6B49A' : '#998368';
       ctx.fillRect(0, y + 2, 512, bandH - 4);
-      ctx.fillStyle = 'rgba(255, 246, 232, 0.16)';
-      ctx.fillRect(0, y + 2, 512, 5);
-      ctx.fillStyle = 'rgba(54, 38, 22, 0.28)';
-      ctx.fillRect(0, y + bandH - 4, 512, 4);
+      // Highlight & shadow mortar lines
+      ctx.fillStyle = 'rgba(255, 246, 232, 0.14)';
+      ctx.fillRect(0, y + 2, 512, 4);
+      ctx.fillStyle = 'rgba(46, 34, 22, 0.26)';
+      ctx.fillRect(0, y + bandH - 5, 512, 5);
     }
     return track(finalizeTexture(canvas, maxAnisotropy, 1, 2));
   })();
@@ -198,18 +215,45 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
   // 4. Polished Cream-White Marble (Staircase Treads, Balustrades, Columns & Pedestal)
   const atriumMarble = (() => {
     const [canvas, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = '#D4CBBF';
+    ctx.fillStyle = '#E8E3DA';
     ctx.fillRect(0, 0, 512, 512);
 
-    ctx.strokeStyle = 'rgba(130, 114, 96, 0.34)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 14; i++) {
-      ctx.beginPath();
-      const y0 = (i * 41) % 512;
-      ctx.moveTo(0, y0);
-      ctx.bezierCurveTo(150, y0 + 28, 340, y0 - 22, 512, (y0 + 18) % 512);
-      ctx.stroke();
+    // Subtle crystalline grain across the whole slab
+    for (let i = 0; i < 1200; i++) {
+      const gx = (i * 97) % 512;
+      const gy = (i * 163) % 512;
+      ctx.fillStyle = i % 4 === 0 ? 'rgba(60, 52, 42, 0.05)' : 'rgba(255, 255, 255, 0.06)';
+      ctx.fillRect(gx, gy, 2, 2);
     }
+
+    // Deep, varied marble veins (multiple layers of flowing bezier strokes)
+    const veinLayers = [
+      { color: 'rgba(130, 114, 96, 0.30)', width: 3.2 },
+      { color: 'rgba(175, 152, 128, 0.22)', width: 2.0 },
+      { color: 'rgba(92, 76, 62, 0.18)', width: 1.4 },
+      { color: 'rgba(210, 198, 182, 0.28)', width: 1.6 },
+    ];
+    for (let i = 0; i < 22; i++) {
+      const y0 = (i * 37) % 512;
+      for (const layer of veinLayers) {
+        ctx.strokeStyle = layer.color;
+        ctx.lineWidth = layer.width;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, y0);
+        ctx.bezierCurveTo(90, y0 + 30, 260, y0 - 26, 512, (y0 + 14) % 512);
+        ctx.stroke();
+      }
+    }
+
+    // Soft polishing highlights
+    const grad = ctx.createLinearGradient(0, 0, 512, 512);
+    grad.addColorStop(0, 'rgba(255,255,255,0.10)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.02)');
+    grad.addColorStop(1, 'rgba(255,255,255,0.12)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+
     return track(finalizeTexture(canvas, maxAnisotropy, 1, 1));
   })();
 
