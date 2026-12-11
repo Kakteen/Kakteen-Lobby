@@ -178,6 +178,9 @@ export default function App() {
   const [touchLayout, setTouchLayout] = useState<TouchLayout>(() => loadSavedTouchLayout());
   const [touchStickPos, setTouchStickPos] = useState<{ x: number; y: number } | null>(() => loadSavedTouchStickPos());
   const [touchJumpPos, setTouchJumpPos] = useState<{ x: number; y: number } | null>(() => loadSavedTouchJumpPos());
+  const [editingTouchLayout, setEditingTouchLayout] = useState(false);
+  const editingTouchLayoutRef = useRef(false);
+  editingTouchLayoutRef.current = editingTouchLayout;
   const [muted, setMuted] = useState(false);
   const [musicEnabled, setMusicEnabled] = useState<boolean>(() => loadSavedMusicEnabled());
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -303,7 +306,9 @@ export default function App() {
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'mouse' && performance.now() - lastTouchAt > 750) {
-        setTouchMode(false);
+        if (!editingTouchLayoutRef.current) {
+          setTouchMode(false);
+        }
       } else if (e.pointerType === 'touch') {
         lastTouchAt = performance.now();
         setTouchMode(true);
@@ -856,6 +861,7 @@ export default function App() {
         <TouchControls
           disabled={Boolean(hud.teleportGame)}
           layout={touchLayout}
+          editingLayout={editingTouchLayout}
           stickPos={touchStickPos}
           jumpPos={touchJumpPos}
           onMove={(x, y) => viewportRef.current?.setTouchMove(x, y)}
@@ -864,6 +870,33 @@ export default function App() {
           onStickPosChange={(pos) => setTouchStickPos(pos)}
           onJumpPosChange={(pos) => setTouchJumpPos(pos)}
         />
+      )}
+
+      {touchMode && editingTouchLayout && touchLayout === 'custom' && (
+        <div className="fixed inset-x-0 top-20 z-40 flex justify-center px-4">
+          <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-400/50 bg-[#0B101D]/95 px-4 py-2.5 text-xs text-slate-200 shadow-2xl">
+            <span className="font-medium text-amber-200">
+              Joystick & Sprungtaste frei verschieben
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setTouchStickPos(null);
+                setTouchJumpPos(null);
+              }}
+              className="rounded-md border border-rose-400/35 bg-rose-500/15 px-2.5 py-1 font-semibold text-rose-200 hover:bg-rose-500/25"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingTouchLayout(false)}
+              className="rounded-md border border-amber-400/60 bg-amber-500/25 px-3 py-1 font-semibold text-amber-100 hover:bg-amber-500/35"
+            >
+              Fertig
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Controls Reference & Relic Tracker Modal */}
@@ -981,7 +1014,7 @@ export default function App() {
       {showSettings && (
         <section
           aria-label="Atrium Settings"
-          className={`fixed right-4 z-30 w-[min(360px,calc(100vw-2rem))] rounded-xl border border-white/15 bg-[#0B101D]/95 p-4 shadow-2xl ${
+          className={`fixed right-4 z-30 max-h-[72dvh] w-[min(360px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-white/15 bg-[#0B101D]/95 p-4 shadow-2xl ${
             hud.parkour.inParkour ? 'top-36' : 'top-20'
           }`}
         >
@@ -1128,7 +1161,12 @@ export default function App() {
                     <button
                       key={value}
                       type="button"
-                      onClick={() => setTouchLayout(value)}
+                      onClick={() => {
+                        setTouchLayout(value);
+                        if (value !== 'custom') {
+                          setEditingTouchLayout(false);
+                        }
+                      }}
                       className={`shrink-0 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                         touchLayout === value
                           ? 'border-amber-400/60 bg-amber-500/22 text-amber-100 hover:bg-amber-500/30'
@@ -1146,23 +1184,36 @@ export default function App() {
               <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                    <RefreshCw className="h-3.5 w-3.5 text-slate-400" />
-                    <span>Positionen zurücksetzen</span>
+                    <RefreshCw className="h-3.5 w-3.5 text-amber-300" />
+                    <span>Positionen anpassen</span>
                   </div>
                   <p className="mt-0.5 text-[11px] text-slate-400">
-                    Joystick und Sprungtaste an Standardplatz setzen
+                    Joystick & Sprungtaste frei auf dem Bildschirm platzieren
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTouchStickPos(null);
-                    setTouchJumpPos(null);
-                  }}
-                  className="shrink-0 rounded-md border border-rose-400/35 bg-rose-500/12 px-3 py-1.5 text-xs font-semibold text-rose-200 transition-colors hover:bg-rose-500/22"
-                >
-                  Reset
-                </button>
+                <div className="flex shrink-0 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTouchMode(true);
+                      setShowSettings(false);
+                      setEditingTouchLayout(true);
+                    }}
+                    className="rounded-md border border-amber-400/50 bg-amber-500/20 px-2.5 py-1.5 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-500/30"
+                  >
+                    Anpassen
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTouchStickPos(null);
+                      setTouchJumpPos(null);
+                    }}
+                    className="rounded-md border border-rose-400/35 bg-rose-500/12 px-2.5 py-1.5 text-xs font-semibold text-rose-200 transition-colors hover:bg-rose-500/22"
+                  >
+                    Reset
+                  </button>
+                </div>
               </div>
             )}
           </div>

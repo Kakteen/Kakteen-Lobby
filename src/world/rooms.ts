@@ -281,7 +281,6 @@ function decorateBiolabRoom(
   roomGroup: THREE.Group,
   placement: RoomPlacement,
   textures: TextureLibrary,
-  skipTransmission: boolean,
   propColliders: CircleCollider[],
   animators: Array<(elapsed: number) => void>,
   extStoneMat: THREE.Material,
@@ -338,13 +337,12 @@ function decorateBiolabRoom(
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0xa5f3fc,
-    roughness: 0.08,
-    metalness: 0.05,
-    transmission: skipTransmission ? 0 : 0.88,
+    roughness: 0.06,
+    metalness: 0.1,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
     transparent: true,
-    opacity: skipTransmission ? 0.32 : 1.0,
-    ior: 1.48,
-    thickness: 0.4,
+    opacity: 0.28,
     depthWrite: false,
   });
 
@@ -1472,7 +1470,6 @@ function decorateCipherMeshRoom(
   roomGroup: THREE.Group,
   placement: RoomPlacement,
   textures: TextureLibrary,
-  skipTransmission: boolean,
   propColliders: CircleCollider[],
   animators: Array<(elapsed: number) => void>,
   extStoneMat: THREE.Material,
@@ -1652,13 +1649,12 @@ function decorateCipherMeshRoom(
   // 4 Encrypted Server & Zero-Trust Mesh Monoliths in Sanctum Corners
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x99f6e4,
-    roughness: 0.1,
-    metalness: 0.1,
-    transmission: skipTransmission ? 0 : 0.86,
+    roughness: 0.06,
+    metalness: 0.12,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
     transparent: true,
-    opacity: skipTransmission ? 0.34 : 1.0,
-    ior: 1.5,
-    thickness: 0.35,
+    opacity: 0.3,
     depthWrite: false,
   });
 
@@ -2606,11 +2602,378 @@ function decorateSunlineDriftRoom(
   });
 }
 
+/** Theme 9: Trash Cash Casino — Gritty Back-Alley Street Gambling Courtyard */
+function decorateTrashCashRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  textures: TextureLibrary,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const cDepth = placement.corridorDepth ?? 16.0;
+  const cHalfW = placement.corridorHalfWidth ?? 0.86;
+  const cWidth = cHalfW * 2;
+  const cHeight = 4.44; // Keeps exterior trim cleanly below y = 4.68 upper passage slab
+
+  const vWidth = placement.roomWidth;
+  const vTotalDepth = placement.roomDepth;
+  const vDepth = vTotalDepth - cDepth;
+  const vHeight = 4.68;
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.casinoFloor,
+    bumpMap: textures.asphaltBump,
+    bumpScale: 0.02,
+    roughness: 0.42,
+    metalness: 0.18,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.casinoWall,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.025,
+    roughness: 0.84,
+    metalness: 0.08,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0x0a0b10,
+    roughness: 0.9,
+    metalness: 0.15,
+  });
+  const rustySteelMat = new THREE.MeshStandardMaterial({
+    color: 0x3b383c,
+    roughness: 0.58,
+    metalness: 0.72,
+  });
+  const woodCrateMat = new THREE.MeshStandardMaterial({
+    map: textures.timber,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.018,
+    roughness: 0.82,
+    metalness: 0.04,
+  });
+  const neonGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xfacc15,
+    emissiveIntensity: 1.75,
+    roughness: 0.2,
+  });
+  const neonPinkMat = new THREE.MeshStandardMaterial({
+    color: 0xf9a8d4,
+    emissive: 0xec4899,
+    emissiveIntensity: 1.65,
+    roughness: 0.2,
+  });
+
+  // 1. Back-Alley Entry Corridor (lz: -0.29 .. -cDepth, cleanly clear of Pathogenesis & GaslightTogether)
+  const cFloorLen = cDepth + 0.18;
+  const cFloor = new THREE.Mesh(new THREE.PlaneGeometry(cWidth + 0.08, cFloorLen), floorMat);
+  cFloor.rotation.x = -Math.PI / 2;
+  cFloor.position.set(0, 0.024, 0.18 - cFloorLen / 2);
+  cFloor.receiveShadow = true;
+
+  const cWallLen = cDepth - 0.45;
+  const cWallMidZ = -(0.29 + (cDepth - 0.16)) / 2;
+  const cCeiling = new THREE.Mesh(new THREE.PlaneGeometry(cWidth - 0.02, cWallLen), ceilingMat);
+  cCeiling.rotation.x = Math.PI / 2;
+  cCeiling.position.set(0, cHeight, cWallMidZ);
+  roomGroup.add(cFloor, cCeiling);
+
+  // 0.10m side walls sit cleanly inside the 1.94m alley gap without touching adjacent stone cladding
+  const cWallGeo = new THREE.BoxGeometry(0.1, cHeight, cWallLen);
+  const cLeft = new THREE.Mesh(cWallGeo, wallMat);
+  cLeft.position.set(-cHalfW - 0.05, cHeight / 2, cWallMidZ);
+  const cRight = new THREE.Mesh(cWallGeo, wallMat);
+  cRight.position.set(cHalfW + 0.05, cHeight / 2, cWallMidZ);
+  roomGroup.add(cLeft, cRight);
+
+  // Exterior Neo-Renaissance roof cap along back-alley tunnel (cleanly below y = 4.68 and clear of neighbors)
+  const cExtRoof = new THREE.Mesh(new THREE.BoxGeometry(cWidth + 0.18, 0.16, cWallLen - 0.08), extTrimMat);
+  cExtRoof.position.set(0, cHeight + 0.1, cWallMidZ);
+  roomGroup.add(cExtRoof);
+
+  // Header above doorway inside alley corridor
+  const headerH = cHeight - 3.37;
+  if (headerH > 0.05) {
+    const header = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.02, headerH, 0.2), wallMat);
+    header.position.set(0, 3.36 + headerH / 2, -0.42);
+    roomGroup.add(header);
+  }
+
+  // Overhead Pipe Conduit Arches & Neon Alley Guide Strips
+  const pipeBars: THREE.Mesh[] = [];
+  for (let lz = -2.2; lz >= -cDepth + 1.4; lz -= 3.1) {
+    const pipeTop = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.04, 0.14, 0.2), rustySteelMat);
+    pipeTop.position.set(0, cHeight - 0.09, lz);
+    const pipeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, cHeight - 0.26, 0.16), rustySteelMat);
+    pipeL.position.set(-cHalfW + 0.05, 0.06 + (cHeight - 0.26) / 2, lz);
+    const pipeR = new THREE.Mesh(new THREE.BoxGeometry(0.08, cHeight - 0.26, 0.16), rustySteelMat);
+    pipeR.position.set(cHalfW - 0.05, 0.06 + (cHeight - 0.26) / 2, lz);
+
+    const tube = new THREE.Mesh(
+      new THREE.BoxGeometry(cWidth - 0.24, 0.05, 0.08),
+      Math.round(Math.abs(lz)) % 2 === 0 ? neonGoldMat : neonPinkMat
+    );
+    tube.position.set(0, cHeight - 0.19, lz);
+    pipeBars.push(tube);
+
+    const floorStripe = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.016, 0.12), neonGoldMat);
+    floorStripe.position.set(0, 0.036, lz);
+    roomGroup.add(pipeTop, pipeL, pipeR, tube, floorStripe);
+  }
+
+  // 2. Main Street Gambling Courtyard Shell (lz: -cDepth .. -vTotalDepth)
+  const vCenterZ = -cDepth - vDepth / 2;
+  const vFloor = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.12, vDepth - 0.02), floorMat);
+  vFloor.rotation.x = -Math.PI / 2;
+  vFloor.position.set(0, 0.024, vCenterZ - 0.01);
+  vFloor.receiveShadow = true;
+  const vCeiling = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.16, vDepth - 0.28), ceilingMat);
+  vCeiling.rotation.x = Math.PI / 2;
+  vCeiling.position.set(0, vHeight, vCenterZ);
+  roomGroup.add(vFloor, vCeiling);
+
+  const vSideLen = vDepth - 0.34;
+  const vSideGeo = new THREE.BoxGeometry(0.32, vHeight, vSideLen);
+  const vLeft = new THREE.Mesh(vSideGeo, wallMat);
+  vLeft.position.set(-vWidth / 2, vHeight / 2, vCenterZ);
+  const vRight = new THREE.Mesh(vSideGeo, wallMat);
+  vRight.position.set(vWidth / 2, vHeight / 2, vCenterZ);
+  const vBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.32, vHeight, 0.34), wallMat);
+  vBack.position.set(0, vHeight / 2, -vTotalDepth);
+  roomGroup.add(vLeft, vRight, vBack);
+
+  // Front return walls meeting alley corridor cleanly at lz = -cDepth
+  const wingW = (vWidth - cWidth) / 2;
+  const frontL = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
+  frontL.position.set(-cHalfW - (wingW + 0.16) / 2, vHeight / 2, -cDepth);
+  const frontR = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
+  frontR.position.set(cHalfW + (wingW + 0.16) / 2, vHeight / 2, -cDepth);
+  const hallHeaderH = vHeight - cHeight;
+  if (hallHeaderH > 0.06) {
+    const hallHeader = new THREE.Mesh(
+      new THREE.BoxGeometry(cWidth - 0.02, hallHeaderH, 0.3),
+      wallMat
+    );
+    hallHeader.position.set(0, cHeight + hallHeaderH / 2, -cDepth);
+    roomGroup.add(hallHeader);
+  }
+  roomGroup.add(frontL, frontR);
+
+  // Exterior Neo-Renaissance Cladding on Pavilion
+  const extPavH = vHeight + 0.12;
+  const extSide = new THREE.BoxGeometry(0.18, extPavH, vDepth + 0.24);
+  const extL = new THREE.Mesh(extSide, extStoneMat);
+  extL.position.set(-vWidth / 2 - 0.25, extPavH / 2, vCenterZ - 0.04);
+  const extR = new THREE.Mesh(extSide, extStoneMat);
+  extR.position.set(vWidth / 2 + 0.25, extPavH / 2, vCenterZ - 0.04);
+  const extBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.68, extPavH, 0.2), extStoneMat);
+  extBack.position.set(0, extPavH / 2, -vTotalDepth - 0.27);
+  const extWingSpan = wingW + 0.12;
+  const extFrontL = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extPavH, 0.18), extStoneMat);
+  extFrontL.position.set(-cHalfW - 0.2 - extWingSpan / 2, extPavH / 2, -cDepth + 0.25);
+  const extFrontR = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extPavH, 0.18), extStoneMat);
+  extFrontR.position.set(cHalfW + 0.2 + extWingSpan / 2, extPavH / 2, -cDepth + 0.25);
+  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.74, 0.2, vDepth + 0.42), extTrimMat);
+  extRoof.position.set(0, extPavH + 0.1, vCenterZ - 0.05);
+  roomGroup.add(extL, extR, extBack, extFrontL, extFrontR, extRoof);
+
+  // Giant Back-Wall Glowing Neon Marquee ("TRASH CASH CASINO")
+  const marqueeTex = textures.createTrashCashNeonTexture();
+  const marqueeFaceMat = new THREE.MeshStandardMaterial({
+    map: marqueeTex,
+    emissiveMap: marqueeTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 1.05,
+    roughness: 0.25,
+  });
+  const marqueeSign = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.75, 0.16), [
+    rustySteelMat,
+    rustySteelMat,
+    rustySteelMat,
+    rustySteelMat,
+    marqueeFaceMat,
+    rustySteelMat,
+  ]);
+  marqueeSign.position.set(0, 3.2, -vTotalDepth + 0.28);
+  roomGroup.add(marqueeSign);
+
+  // Warm Festoon String Lights Overhead
+  for (const zLine of [-cDepth - 3.0, -cDepth - 6.6, -cDepth - 10.2]) {
+    const wire = new THREE.Mesh(new THREE.BoxGeometry(vWidth - 0.6, 0.03, 0.03), rustySteelMat);
+    wire.position.set(0, 4.18, zLine);
+    roomGroup.add(wire);
+    for (let b = -3; b <= 3; b++) {
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 8, 6),
+        b % 2 === 0 ? neonGoldMat : neonPinkMat
+      );
+      bulb.position.set(b * 1.35, 4.02 + Math.abs(b) * 0.025, zLine);
+      roomGroup.add(bulb);
+    }
+  }
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+
+  // 4 Street Craps & Alley Poker Tables on Oil Drums / Cable Spools
+  const feltMat = new THREE.MeshStandardMaterial({
+    map: textures.casinoTableFelt,
+    roughness: 0.85,
+  });
+  const diceWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28 });
+  const cashGreenMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x15803d,
+    emissiveIntensity: 0.22,
+    roughness: 0.7,
+  });
+  const chipColors = [0xfacc15, 0xec4899, 0x38bdf8, 0xef4444];
+  const floatingDice: THREE.Mesh[] = [];
+
+  const tableSpots: Array<[number, number, number]> = [
+    [-3.35, -cDepth - 3.1, 0.18],
+    [3.35, -cDepth - 3.1, -0.18],
+    [-3.35, -vTotalDepth + 3.2, -0.22],
+    [3.35, -vTotalDepth + 3.2, 0.22],
+  ];
+
+  tableSpots.forEach(([tx, tz, yaw], idx) => {
+    const tbl = new THREE.Group();
+    tbl.position.set(tx, 0, tz);
+    tbl.rotation.y = yaw;
+
+    // Two weathered steel drums supporting a wooden street table board
+    for (const dx of [-0.65, 0.65]) {
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.82, 12), rustySteelMat);
+      drum.position.set(dx, 0.41, 0);
+      tbl.add(drum);
+    }
+
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.1, 1.15), woodCrateMat);
+    slab.position.y = 0.86;
+    tbl.add(slab);
+
+    const felt = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.025, 0.98), feltMat);
+    felt.position.y = 0.92;
+    tbl.add(felt);
+
+    // Pair of giant street dice + poker chip stacks + stacked green cash bricks
+    const d1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), diceWhiteMat);
+    d1.position.set(-0.24, 1.03, 0.06);
+    d1.rotation.set(0.25, 0.5, 0.15);
+    const d2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), diceWhiteMat);
+    d2.position.set(0.08, 1.03, -0.08);
+    d2.rotation.set(-0.15, 0.9, 0.3);
+    tbl.add(d1, d2);
+    floatingDice.push(d1, d2);
+
+    for (let c = 0; c < 3; c++) {
+      const stackH = 0.14 + ((c + idx) % 3) * 0.08;
+      const chipStack = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, stackH, 10),
+        new THREE.MeshStandardMaterial({
+          color: chipColors[(c + idx) % chipColors.length],
+          roughness: 0.3,
+        })
+      );
+      chipStack.position.set(0.45 + c * 0.14, 0.93 + stackH / 2, (c % 2 === 0 ? 1 : -1) * 0.16);
+      tbl.add(chipStack);
+    }
+
+    for (let b = 0; b < 3; b++) {
+      const cashBrick = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.12), cashGreenMat);
+      cashBrick.position.set(-0.62 + b * 0.08, 0.95 + b * 0.04, -0.18);
+      cashBrick.rotation.y = (b - 1) * 0.25;
+      tbl.add(cashBrick);
+    }
+
+    roomGroup.add(tbl);
+    const [wx, wz] = toWorld(tx, tz);
+    propColliders.push({ x: wx, z: wz, radius: 1.08, minY: 0, maxY: 2.2 });
+  });
+
+  // 4 Glowing Trash Barrel Fire Braziers along the Alley Side Walls
+  const fireEmberMat = new THREE.MeshStandardMaterial({
+    color: 0xfdba74,
+    emissive: 0xf97316,
+    emissiveIntensity: 1.9,
+    roughness: 0.2,
+  });
+  const flamePlumes: THREE.Mesh[] = [];
+  const barrelSpots: Array<[number, number]> = [
+    [-4.35, vCenterZ - 1.4],
+    [4.35, vCenterZ - 1.4],
+    [-4.35, vCenterZ + 1.5],
+    [4.35, vCenterZ + 1.5],
+  ];
+
+  barrelSpots.forEach(([bx, bz]) => {
+    const barrel = new THREE.Group();
+    barrel.position.set(bx, 0, bz);
+
+    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.96, 12), rustySteelMat);
+    can.position.y = 0.48;
+    barrel.add(can);
+
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.03, 6, 14), rustySteelMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.96;
+    barrel.add(rim);
+
+    const embers = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.12, 10), fireEmberMat);
+    embers.position.y = 0.92;
+    barrel.add(embers);
+
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.48, 7), fireEmberMat);
+    flame.position.y = 1.18;
+    barrel.add(flame);
+    flamePlumes.push(flame);
+
+    roomGroup.add(barrel);
+    const [wx, wz] = toWorld(bx, bz);
+    propColliders.push({ x: wx, z: wz, radius: 0.65, minY: 0, maxY: 2.0 });
+  });
+
+  // Stacked Street Cash Crates & Trash Bags by the Back Wall Corners
+  for (const side of [-1, 1]) {
+    const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.75), woodCrateMat);
+    c1.position.set(side * 4.1, 0.36, -vTotalDepth + 0.9);
+    const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.54, 0.62), woodCrateMat);
+    c2.position.set(side * 4.12, 0.99, -vTotalDepth + 0.9);
+    c2.rotation.y = side * 0.22;
+    roomGroup.add(c1, c2);
+    const [wx, wz] = toWorld(side * 4.1, -vTotalDepth + 0.9);
+    propColliders.push({ x: wx, z: wz, radius: 0.78, minY: 0, maxY: 2.0 });
+  }
+
+  animators.push((elapsed) => {
+    pipeBars.forEach((bar, i) => {
+      const m = bar.material as THREE.MeshStandardMaterial;
+      m.emissiveIntensity = 1.35 + Math.sin(elapsed * 4.0 + i * 1.1) * 0.45;
+    });
+    flamePlumes.forEach((flame, i) => {
+      const s = 0.85 + Math.sin(elapsed * 8.5 + i * 2.1) * 0.22;
+      flame.scale.set(s, 0.85 + Math.cos(elapsed * 10.5 + i) * 0.28, s);
+      flame.rotation.y = elapsed * 2.0 + i;
+    });
+    floatingDice.forEach((d, i) => {
+      d.rotation.y += 0.008 * (i % 2 === 0 ? 1 : -1);
+    });
+  });
+}
+
 export function buildThemedRooms(
   scene: THREE.Scene,
   layout: WorldLayout,
   textures: TextureLibrary,
-  skipTransmission: boolean
+  _skipTransmission: boolean
 ): RoomsUpdateContext {
   const rooms: ActiveRoomHandle[] = [];
   const propColliders: CircleCollider[] = [];
@@ -2622,11 +2985,15 @@ export function buildThemedRooms(
 
   const extStoneMat = new THREE.MeshStandardMaterial({
     map: textures.atriumUpperStone,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.02,
     roughness: 0.68,
     metalness: 0.04,
   });
   const extTrimMat = new THREE.MeshStandardMaterial({
     map: textures.atriumMarble,
+    bumpMap: textures.marbleBump,
+    bumpScale: 0.01,
     roughness: 0.36,
     metalness: 0.06,
   });
@@ -2643,7 +3010,6 @@ export function buildThemedRooms(
         roomGroup,
         placement,
         textures,
-        skipTransmission,
         propColliders,
         anims,
         extStoneMat,
@@ -2694,7 +3060,6 @@ export function buildThemedRooms(
         roomGroup,
         placement,
         textures,
-        skipTransmission,
         propColliders,
         anims,
         extStoneMat,
@@ -2712,6 +3077,16 @@ export function buildThemedRooms(
       );
     } else if (placement.game.theme === 'sunline_drift') {
       decorateSunlineDriftRoom(
+        roomGroup,
+        placement,
+        textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
+    } else if (placement.game.theme === 'trash_cash') {
+      decorateTrashCashRoom(
         roomGroup,
         placement,
         textures,
@@ -2765,7 +3140,7 @@ export function buildThemedRooms(
       playerZ: number
     ) => {
       let nearestIdx = -1;
-      let nearestDistSq = 25 * 25;
+      let nearestDistSq = 20 * 20;
 
       for (let i = 0; i < rooms.length; i++) {
         const room = rooms[i];
@@ -2780,7 +3155,7 @@ export function buildThemedRooms(
         }
 
         // Only update teleporter voxel swarms & room props when near enough to see inside
-        if (distSq < 26 * 26 || activeTeleportGameId === room.placement.game.id) {
+        if (distSq < 20 * 20 || activeTeleportGameId === room.placement.game.id) {
           roomAnimators[i].animate(elapsed);
           const charge =
             activeTeleportGameId === room.placement.game.id ? teleportProgress : 0;

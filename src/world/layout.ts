@@ -405,6 +405,19 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
         teleporterLocalForward: 8.0,
       },
     },
+    {
+      side: 'west',
+      slotIndex: 2, // z = 0.0, 16.0m Neon Back-Alley Passage -> Trash Cash Casino
+      floorY: 0,
+      overrides: {
+        doorOpeningWidth: 1.86,
+        roomWidth: 10.6,
+        roomDepth: 29.2,
+        corridorDepth: 16.0,
+        corridorHalfWidth: 0.86,
+        teleporterLocalForward: 22.6,
+      },
+    },
   ];
 
   const groundSlotMap = new Map<string, BayPlacementSpec>();

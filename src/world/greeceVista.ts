@@ -198,7 +198,7 @@ function buildAmphitheater(marbleMat: THREE.Material, stoneMat: THREE.Material):
  */
 export function buildAncientGreeceVista(
   parentGroup: THREE.Group,
-  fogColorHex = 0xc4d0de
+  fogColorHex = 0xb8cbe0
 ): GreeceVistaContext {
   const vista = new THREE.Group();
   vista.name = 'AncientGreeceVista';
@@ -266,23 +266,20 @@ export function buildAncientGreeceVista(
     color: 0xc8b89b,
     roughness: 0.88,
     metalness: 0.03,
-    flatShading: true,
   });
   const warmCliffMat = new THREE.MeshStandardMaterial({
     color: 0xa68d6f,
     roughness: 0.92,
     metalness: 0.02,
-    flatShading: true,
   });
   const scrubGrassMat = new THREE.MeshStandardMaterial({
     color: 0x6b7f4f,
     roughness: 0.9,
     metalness: 0.02,
-    flatShading: true,
   });
   const greekMarbleMat = new THREE.MeshStandardMaterial({
     color: 0xd9cfc0,
-    roughness: 0.46,
+    roughness: 0.42,
     metalness: 0.06,
   });
   const terracottaMat = new THREE.MeshStandardMaterial({
@@ -307,12 +304,10 @@ export function buildAncientGreeceVista(
   const distantMountainMat = new THREE.MeshStandardMaterial({
     color: 0x7b8ea3,
     roughness: 0.95,
-    flatShading: true,
   });
   const farMountainMat = new THREE.MeshStandardMaterial({
     color: 0x99abc0,
     roughness: 0.96,
-    flatShading: true,
   });
 
   // 2. Sunken Marble Gorge & Classical Ruins Directly Beneath the Parkour (y = -12.4 .. -5.2)
@@ -334,14 +329,14 @@ export function buildAncientGreeceVista(
   ];
   for (const r of ruinGorgeSpecs) {
     const mound = new THREE.Mesh(
-      new THREE.CylinderGeometry(r.rTop, r.rBot, r.h, 8),
+      new THREE.CylinderGeometry(r.rTop, r.rBot, r.h, 14),
       warmCliffMat
     );
     mound.position.set(r.x, -12.5 + r.h / 2, r.z);
     vista.add(mound);
     if (r.grass) {
       const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(r.rTop * 0.92, r.rTop * 1.02, 0.55, 8),
+        new THREE.CylinderGeometry(r.rTop * 0.92, r.rTop * 1.02, 0.55, 14),
         scrubGrassMat
       );
       cap.position.set(r.x, -12.5 + r.h + 0.15, r.z);
@@ -377,14 +372,14 @@ export function buildAncientGreeceVista(
     hasGrassCap = true
   ) => {
     const h = topY - -12.5;
-    const hill = new THREE.Mesh(new THREE.CylinderGeometry(radiusX * 0.78, radiusX, h, 9), warmCliffMat);
+    const hill = new THREE.Mesh(new THREE.CylinderGeometry(radiusX * 0.78, radiusX, h, 14), warmCliffMat);
     hill.scale.set(1, 1, radiusZ / radiusX);
     hill.position.set(x, -12.5 + h / 2, z);
     vista.add(hill);
 
     if (hasGrassCap) {
       const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(radiusX * 0.74, radiusX * 0.8, 0.9, 9),
+        new THREE.CylinderGeometry(radiusX * 0.74, radiusX * 0.8, 0.9, 14),
         scrubGrassMat
       );
       cap.scale.set(1, 1, radiusZ / radiusX);
@@ -508,13 +503,11 @@ export function buildAncientGreeceVista(
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.92 });
   const cypressLeafMat = new THREE.MeshStandardMaterial({
     color: 0x2d4a31,
-    roughness: 0.88,
-    flatShading: true,
+    roughness: 0.86,
   });
   const oliveLeafMat = new THREE.MeshStandardMaterial({
     color: 0x6f875e,
-    roughness: 0.86,
-    flatShading: true,
+    roughness: 0.84,
   });
 
   const cTrunks = new THREE.InstancedMesh(

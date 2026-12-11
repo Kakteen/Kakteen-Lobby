@@ -153,7 +153,6 @@ function buildBalustradeSegment(
 
   const topRail = new THREE.Mesh(new THREE.BoxGeometry(length, 0.16, 0.36), marbleMat);
   topRail.position.y = height - 0.08;
-  topRail.castShadow = true;
   group.add(topRail);
 
   const count = Math.max(2, Math.floor(length / 0.48));
@@ -344,7 +343,7 @@ export function buildLobbyAtrium(
     toneMapped: true,
     uniforms: {
       uTime: { value: 0 },
-      uHorizonColor: { value: new THREE.Color(0xc4d0de) },
+      uHorizonColor: { value: new THREE.Color(0xb8cbe0) },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -381,29 +380,40 @@ export function buildLobbyAtrium(
   });
   atriumGroup.add(new THREE.Mesh(skyGeo, skyMat));
 
-  // Shared Neo-Renaissance Materials
+  // Shared Neo-Renaissance Materials with Tactile Bump & Roughness Relief
   const mosaicFloorMat = new THREE.MeshStandardMaterial({
     map: textures.atriumMosaic,
-    roughness: 0.42,
+    bumpMap: textures.marbleBump,
+    bumpScale: 0.012,
+    roughnessMap: textures.marbleRoughness,
+    roughness: 0.85,
     metalness: 0.08,
   });
   const rusticatedMat = new THREE.MeshStandardMaterial({
     map: textures.atriumRusticated,
-    roughness: 0.72,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.026,
+    roughness: 0.74,
     metalness: 0.04,
   });
   const upperStoneMat = new THREE.MeshStandardMaterial({
     map: textures.atriumUpperStone,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.02,
     roughness: 0.68,
     metalness: 0.04,
   });
   const marbleMat = new THREE.MeshStandardMaterial({
     map: textures.atriumMarble,
+    bumpMap: textures.marbleBump,
+    bumpScale: 0.01,
     roughness: 0.34,
     metalness: 0.06,
   });
   const roseMarbleMat = new THREE.MeshStandardMaterial({
     color: 0xa28f7f,
+    bumpMap: textures.marbleBump,
+    bumpScale: 0.008,
     roughness: 0.36,
     metalness: 0.1,
   });
@@ -602,12 +612,10 @@ export function buildLobbyAtrium(
   const shrubMat = new THREE.MeshStandardMaterial({
     color: 0x265c36,
     roughness: 0.82,
-    flatShading: true,
   });
   const canopyMat = new THREE.MeshStandardMaterial({
     color: 0x1e4a2b,
     roughness: 0.78,
-    flatShading: true,
   });
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
   const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xa65336, roughness: 0.78 });

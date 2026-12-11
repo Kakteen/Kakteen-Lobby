@@ -39,6 +39,14 @@ export interface TextureLibrary {
   observatoryDome: THREE.CanvasTexture;
   vaultFloor: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
+  stoneBump: THREE.CanvasTexture;
+  marbleBump: THREE.CanvasTexture;
+  marbleRoughness: THREE.CanvasTexture;
+  woodBump: THREE.CanvasTexture;
+  asphaltBump: THREE.CanvasTexture;
+  casinoFloor: THREE.CanvasTexture;
+  casinoWall: THREE.CanvasTexture;
+  casinoTableFelt: THREE.CanvasTexture;
   createMarqueeTexture: (game: GameEntry) => THREE.CanvasTexture;
   createUpperRoomSignTexture: (
     title: string,
@@ -47,6 +55,7 @@ export interface TextureLibrary {
   ) => THREE.CanvasTexture;
   createGalleryPaintingTexture: (variant: number) => THREE.CanvasTexture;
   createSchafkopfCardTexture: (suit: 'eichel' | 'gras' | 'herz' | 'schellen') => THREE.CanvasTexture;
+  createTrashCashNeonTexture: () => THREE.CanvasTexture;
   createParkourMarqueeTexture: () => THREE.CanvasTexture;
   createWardrobeMarqueeTexture: () => THREE.CanvasTexture;
   createParkourLeaderboardTexture: () => DynamicSignTexture;
@@ -1392,6 +1401,268 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   };
 
+  // 31. Procedural Micro-Detail Bump & Roughness Maps (Linear NoColorSpace)
+  const stoneBump = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#888888';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2400; i++) {
+      const x = (i * 73 + 11) % 256;
+      const y = (i * 139 + 29) % 256;
+      const v = 105 + ((i * 37) % 58);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x, y, 2 + (i % 3), 1 + (i % 2));
+    }
+    ctx.strokeStyle = '#484848';
+    ctx.lineWidth = 3;
+    for (let y = 0; y < 256; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(256, y);
+      ctx.stroke();
+      const offset = (y / 64) % 2 === 0 ? 0 : 64;
+      for (let x = offset; x < 256; x += 128) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + 64);
+        ctx.stroke();
+      }
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 3, false));
+  })();
+
+  const marbleBump = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#929292';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = 'rgba(210, 210, 210, 0.35)';
+    ctx.lineWidth = 2;
+    for (let v = 0; v < 8; v++) {
+      ctx.beginPath();
+      ctx.moveTo(0, (v * 34) % 256);
+      ctx.bezierCurveTo(85, ((v * 57) % 256), 170, ((v * 93) % 256), 256, ((v * 34 + 40) % 256));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#585858';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, 126, 126);
+    ctx.strokeRect(129, 129, 126, 126);
+    return track(finalizeTexture(canvas, maxAnisotropy, 4, 4, false));
+  })();
+
+  const marbleRoughness = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#626262'; // polished ~0.38 roughness base
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 650; i++) {
+      const x = (i * 89) % 256;
+      const y = (i * 149) % 256;
+      const v = 80 + (i % 45);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x, y, 4, 2);
+    }
+    // Matte grout seams
+    ctx.strokeStyle = '#C8C8C8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(0, 0, 128, 128);
+    ctx.strokeRect(128, 128, 128, 128);
+    ctx.strokeRect(128, 0, 128, 128);
+    ctx.strokeRect(0, 128, 128, 128);
+    return track(finalizeTexture(canvas, maxAnisotropy, 4, 4, false));
+  })();
+
+  const woodBump = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 3) {
+      const v = 108 + ((y * 19) % 42);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(0, y, 256, 2);
+    }
+    ctx.fillStyle = '#4A4A4A';
+    for (let y = 0; y < 256; y += 64) {
+      ctx.fillRect(0, y, 256, 2);
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 2, 2, false));
+  })();
+
+  const asphaltBump = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#7E7E7E';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 3200; i++) {
+      const x = (i * 61 + 7) % 256;
+      const y = (i * 113 + 19) % 256;
+      const v = 85 + ((i * 53) % 90);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 5, 5, false));
+  })();
+
+  // 32. Trash Cash Casino — Street Gambling Wet Asphalt, Alley Brick, Felt & Neon Marquee
+  const casinoFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#181A20';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Aggregate street grit & rain-puddle sheen patches
+    for (let i = 0; i < 2400; i++) {
+      const x = (i * 83 + 17) % 512;
+      const y = (i * 179 + 41) % 512;
+      ctx.fillStyle =
+        i % 7 === 0
+          ? 'rgba(250, 204, 21, 0.08)'
+          : i % 5 === 0
+          ? 'rgba(236, 72, 153, 0.07)'
+          : i % 2 === 0
+          ? 'rgba(255, 255, 255, 0.05)'
+          : 'rgba(0, 0, 0, 0.28)';
+      ctx.fillRect(x, y, 2 + (i % 3), 2 + (i % 2));
+    }
+
+    // Faded yellow street-line & chalked alley craps/betting markings
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.28)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([22, 18]);
+    ctx.beginPath();
+    ctx.moveTo(256, 0);
+    ctx.lineTo(256, 512);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Scattered crumpled cash scraps & bottle caps
+    for (let b = 0; b < 14; b++) {
+      const bx = (b * 137 + 40) % 480;
+      const by = (b * 211 + 30) % 480;
+      ctx.fillStyle = b % 3 === 0 ? 'rgba(74, 222, 128, 0.35)' : 'rgba(250, 204, 21, 0.32)';
+      ctx.fillRect(bx, by, 10, 5);
+    }
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 4, 5));
+  })();
+
+  const casinoWall = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#241817';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Mortar base
+    ctx.fillStyle = '#140F12';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const rowH = 32;
+    const colW = 64;
+    for (let r = 0; r < 16; r++) {
+      const offset = (r % 2) * (colW / 2);
+      for (let c = -1; c < 9; c++) {
+        const bx = c * colW + offset;
+        const by = r * rowH;
+        const shade = ((r * 13 + c * 7) % 5) * 6;
+        ctx.fillStyle = `rgb(${68 + shade}, ${34 + Math.floor(shade * 0.5)}, ${32 + Math.floor(shade * 0.4)})`;
+        ctx.fillRect(bx + 2, by + 2, colW - 4, rowH - 4);
+      }
+    }
+
+    // Bottom damp alley grime gradient
+    const grime = ctx.createLinearGradient(0, 320, 0, 512);
+    grime.addColorStop(0, 'rgba(10, 12, 16, 0)');
+    grime.addColorStop(1, 'rgba(10, 12, 16, 0.72)');
+    ctx.fillStyle = grime;
+    ctx.fillRect(0, 320, 512, 192);
+
+    // Subtle street-casino graffiti stencil ("$$$" & "ALL IN")
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+    ctx.font = '800 54px "Outfit", sans-serif';
+    ctx.fillText('$$$', 54, 210);
+    ctx.fillStyle = 'rgba(236, 72, 153, 0.22)';
+    ctx.font = '800 36px "Outfit", sans-serif';
+    ctx.fillText('ALL IN', 290, 145);
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 4, 2));
+  })();
+
+  const casinoTableFelt = (() => {
+    const [canvas, ctx] = makeCanvas(512, 256);
+    ctx.fillStyle = '#0D4A2E';
+    ctx.fillRect(0, 0, 512, 256);
+
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(14, 14, 484, 228);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(28, 28, 456, 200);
+
+    // Chalk betting boxes
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.65)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      ctx.strokeRect(52 + i * 144, 54, 120, 148);
+    }
+
+    ctx.fillStyle = '#FDE047';
+    ctx.font = '800 28px "Outfit", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('PASS · CASH', 112, 128);
+    ctx.fillText('7 / 11', 256, 128);
+    ctx.fillText('DOUBLE', 400, 128);
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
+  const createTrashCashNeonTexture = (): THREE.CanvasTexture => {
+    const [canvas, ctx] = makeCanvas(1024, 320);
+    const bg = ctx.createLinearGradient(0, 0, 1024, 320);
+    bg.addColorStop(0, '#160B1E');
+    bg.addColorStop(0.5, '#1F122B');
+    bg.addColorStop(1, '#140B18');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 1024, 320);
+
+    // Marquee double neon border
+    ctx.strokeStyle = '#EC4899';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(14, 14, 996, 292);
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(28, 28, 968, 264);
+
+    // Marquee bulbs around perimeter
+    for (let bx = 48; bx <= 976; bx += 42) {
+      for (const by of [21, 299]) {
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(bx, by, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#FACC15';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = '#FEF08A';
+    ctx.font = '900 84px "Outfit", sans-serif';
+    ctx.fillText('TRASH CASH CASINO', 512, 134, 900);
+
+    ctx.shadowColor = '#EC4899';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#F472B6';
+    ctx.font = '700 32px "JetBrains Mono", monospace';
+    ctx.fillText('BACK-ALLEY DICE · HIGH STAKES · CASH OUT', 512, 232, 880);
+    ctx.shadowBlur = 0;
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  };
+
   return {
     atriumMosaic,
     atriumRusticated,
@@ -1425,10 +1696,19 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     observatoryDome,
     vaultFloor,
     contactShadow,
+    stoneBump,
+    marbleBump,
+    marbleRoughness,
+    woodBump,
+    asphaltBump,
+    casinoFloor,
+    casinoWall,
+    casinoTableFelt,
     createMarqueeTexture,
     createUpperRoomSignTexture,
     createGalleryPaintingTexture,
     createSchafkopfCardTexture,
+    createTrashCashNeonTexture,
     createParkourMarqueeTexture,
     createWardrobeMarqueeTexture,
     createParkourLeaderboardTexture,

@@ -19,6 +19,7 @@ export type RoomTheme =
   | 'ciphermesh'
   | 'stickman_fighter'
   | 'sunline_drift'
+  | 'trash_cash'
   | 'arcade';
 
 export interface GameEntry {
@@ -140,5 +141,17 @@ export const GAMES: GameEntry[] = [
     secondaryColor: '#38BDF8',
     wingCode: 'WING 08',
     floorLabel: '1F',
+  },
+  {
+    id: 'trash-cash-casino',
+    title: 'Trash Cash Casino',
+    subtitle: 'Back-Alley Street Gambling',
+    tagline: 'High-stakes alley dice, dumpster jackpots, and neon street hustles.',
+    playUrl: 'https://kakteen.github.io/Trash-Cash-Casino/',
+    repoUrl: 'https://github.com/Kakteen/Trash-Cash-Casino',
+    theme: 'trash_cash',
+    accentColor: '#FACC15',
+    secondaryColor: '#EC4899',
+    wingCode: 'WING 09',
   },
 ];

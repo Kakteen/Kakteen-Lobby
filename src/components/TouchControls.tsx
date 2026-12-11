@@ -3,16 +3,22 @@ import { ArrowUp } from 'lucide-react';
 
 export type TouchLayout = 'left' | 'right' | 'custom';
 
+export interface TouchControlPoint {
+  x: number;
+  y: number;
+}
+
 interface TouchControlsProps {
   disabled?: boolean;
   layout: TouchLayout;
-  stickPos: { x: number; y: number } | null;
-  jumpPos: { x: number; y: number } | null;
+  editingLayout?: boolean;
+  stickPos: TouchControlPoint | null;
+  jumpPos: TouchControlPoint | null;
   onMove: (x: number, y: number) => void;
   onLook: (dx: number, dy: number) => void;
   onJumpChange: (pressed: boolean) => void;
-  onStickPosChange: (pos: { x: number; y: number }) => void;
-  onJumpPosChange: (pos: { x: number; y: number }) => void;
+  onStickPosChange: (pos: TouchControlPoint) => void;
+  onJumpPosChange: (pos: TouchControlPoint) => void;
 }
 
 function findTouch(touches: TouchList, id: number): Touch | null {
@@ -23,16 +29,21 @@ function findTouch(touches: TouchList, id: number): Touch | null {
   return null;
 }
 
-const STICK_SIZE = 110;
-const STICK_BASE_SIZE = 84;
+function clamp(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
+}
+
+const STICK_SIZE = 112;
+const STICK_BASE_SIZE = 86;
 const STICK_KNOB_SIZE = 50;
-const JUMP_SIZE = 86;
-const MAX_RADIUS = 40;
-const REPOSITION_THRESHOLD = 14;
+const JUMP_SIZE = 88;
+const MAX_RADIUS = 42;
+const EDGE_PADDING = 10;
 
 export const TouchControls: React.FC<TouchControlsProps> = ({
   disabled = false,
   layout = 'left',
+  editingLayout = false,
   stickPos: initialStickPos,
   jumpPos: initialJumpPos,
   onMove,
@@ -44,9 +55,17 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const [isSprinting, setIsSprinting] = useState(false);
   const [jumpPressed, setJumpPressed] = useState(false);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 800,
+    h: typeof window !== 'undefined' ? window.innerHeight : 600,
+  }));
 
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
+  const editingRef = useRef(editingLayout);
+  editingRef.current = editingLayout;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
 
   const stickRef = useRef<HTMLDivElement | null>(null);
   const lookRef = useRef<HTMLDivElement | null>(null);
@@ -71,49 +90,59 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
   const mouseStickActive = useRef(false);
   const mouseLookActive = useRef(false);
+  const mouseJumpActive = useRef(false);
   const resetAllTouchesRef = useRef<() => void>(() => {});
 
-  // Reposition drag state (custom layout only)
-  const repositioningStick = useRef(false);
-  const repositioningJump = useRef(false);
-  const stickAnchor = useRef({ x: 0, y: 0 });
-  const jumpAnchor = useRef({ x: 0, y: 0 });
-  const stickTouchStart = useRef({ x: 0, y: 0 });
-  const jumpTouchStart = useRef({ x: 0, y: 0 });
-  const stickPosRef = useRef<{ x: number; y: number } | null>(initialStickPos ?? null);
-  const jumpPosRef = useRef<{ x: number; y: number } | null>(initialJumpPos ?? null);
+  // Explicit layout drag state (only active when editingLayout === true)
+  const dragPointerStart = useRef({ x: 0, y: 0 });
+  const stickDragStartPos = useRef({ x: 0, y: 0 });
+  const jumpDragStartPos = useRef({ x: 0, y: 0 });
+  const stickPosRef = useRef<TouchControlPoint | null>(initialStickPos ?? null);
+  const jumpPosRef = useRef<TouchControlPoint | null>(initialJumpPos ?? null);
 
-  // Keep refs in sync with initial props (e.g. restored from localStorage on mount)
   useEffect(() => {
     stickPosRef.current = initialStickPos ?? null;
     jumpPosRef.current = initialJumpPos ?? null;
   }, [initialStickPos, initialJumpPos]);
 
-  const resolveStickPos = useCallback((): { left: number; bottom: number } => {
-    const winW = window.innerWidth;
-    const winH = window.innerHeight;
-    const pos = layout === 'custom' ? stickPosRef.current : null;
-    if (pos) {
-      return { left: pos.x, bottom: winH - pos.y - STICK_SIZE };
-    }
-    const left = layout === 'right' ? winW - STICK_SIZE - 16 : 16;
-    return { left, bottom: 130 };
-  }, [layout]);
+  useEffect(() => {
+    const onResize = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
-  const resolveJumpPos = useCallback((): { left: number; bottom: number } => {
-    const winW = window.innerWidth;
-    const winH = window.innerHeight;
-    const pos = layout === 'custom' ? jumpPosRef.current : null;
-    if (pos) {
-      return { left: pos.x, bottom: winH - pos.y - JUMP_SIZE };
-    }
-    const left = layout === 'right' ? 16 : winW - JUMP_SIZE - 16;
-    return { left, bottom: 150 };
-  }, [layout]);
+  const clampPos = useCallback(
+    (x: number, y: number, size: number): TouchControlPoint => ({
+      x: clamp(x, EDGE_PADDING, Math.max(EDGE_PADDING, viewport.w - size - EDGE_PADDING)),
+      y: clamp(y, EDGE_PADDING, Math.max(EDGE_PADDING, viewport.h - size - EDGE_PADDING)),
+    }),
+    [viewport.h, viewport.w]
+  );
 
-  const stickOnLeft =
-    layout === 'left' ||
-    (layout === 'custom' ? (stickPosRef.current?.x ?? 0) < window.innerWidth / 2 : false);
+  const resolveStickPos = useCallback((): TouchControlPoint => {
+    const defaultLeft = layout === 'right' ? viewport.w - STICK_SIZE - 18 : 18;
+    const defaultTop = viewport.h - 132 - STICK_SIZE;
+    if (layout === 'custom' && initialStickPos) {
+      return clampPos(initialStickPos.x, initialStickPos.y, STICK_SIZE);
+    }
+    return clampPos(defaultLeft, defaultTop, STICK_SIZE);
+  }, [clampPos, initialStickPos, layout, viewport.h, viewport.w]);
+
+  const resolveJumpPos = useCallback((): TouchControlPoint => {
+    const defaultLeft = layout === 'right' ? 18 : viewport.w - JUMP_SIZE - 18;
+    const defaultTop = viewport.h - 150 - JUMP_SIZE;
+    if (layout === 'custom' && initialJumpPos) {
+      return clampPos(initialJumpPos.x, initialJumpPos.y, JUMP_SIZE);
+    }
+    return clampPos(defaultLeft, defaultTop, JUMP_SIZE);
+  }, [clampPos, initialJumpPos, layout, viewport.h, viewport.w]);
+
+  const resolveStickPosRef = useRef(resolveStickPos);
+  resolveStickPosRef.current = resolveStickPos;
+  const resolveJumpPosRef = useRef(resolveJumpPos);
+  resolveJumpPosRef.current = resolveJumpPos;
 
   useEffect(() => {
     const stickEl = stickRef.current;
@@ -121,9 +150,13 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     const jumpEl = jumpRef.current;
     if (!stickEl || !lookEl || !jumpEl) return;
 
-    const computeStickAnchor = () => {
-      const rect = stickEl.getBoundingClientRect();
-      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    const clampToViewport = (x: number, y: number, size: number): TouchControlPoint => {
+      const winW = window.innerWidth;
+      const winH = window.innerHeight;
+      return {
+        x: clamp(x, EDGE_PADDING, Math.max(EDGE_PADDING, winW - size - EDGE_PADDING)),
+        y: clamp(y, EDGE_PADDING, Math.max(EDGE_PADDING, winH - size - EDGE_PADDING)),
+      };
     };
 
     const updateStick = (clientX: number, clientY: number) => {
@@ -150,27 +183,37 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       onMoveRef.current(0, 0);
     };
 
-    const repositionStickTo = (clientX: number, clientY: number) => {
-      const el = stickRef.current;
-      if (!el) return;
-      const dx = clientX - stickTouchStart.current.x;
-      const dy = clientY - stickTouchStart.current.y;
-      const next = { x: stickAnchor.current.x + dx, y: stickAnchor.current.y + dy };
-      stickPosRef.current = next;
-      // Immediate visual feedback via inline style (React render will confirm on next pass)
-      el.style.left = `${next.x}px`;
-      el.style.bottom = `calc(100vh - ${next.y}px - ${STICK_SIZE}px)`;
+    const resetJump = () => {
+      jumpTouchId.current = null;
+      mouseJumpActive.current = false;
+      setJumpPressed(false);
+      onJumpChangeRef.current(false);
     };
 
-    const repositionJumpTo = (clientX: number, clientY: number) => {
-      const el = jumpRef.current;
-      if (!el) return;
-      const dx = clientX - jumpTouchStart.current.x;
-      const dy = clientY - jumpTouchStart.current.y;
-      const next = { x: jumpAnchor.current.x + dx, y: jumpAnchor.current.y + dy };
+    const dragStickTo = (clientX: number, clientY: number) => {
+      const dx = clientX - dragPointerStart.current.x;
+      const dy = clientY - dragPointerStart.current.y;
+      const next = clampToViewport(
+        stickDragStartPos.current.x + dx,
+        stickDragStartPos.current.y + dy,
+        STICK_SIZE
+      );
+      stickPosRef.current = next;
+      stickEl.style.left = `${next.x}px`;
+      stickEl.style.top = `${next.y}px`;
+    };
+
+    const dragJumpTo = (clientX: number, clientY: number) => {
+      const dx = clientX - dragPointerStart.current.x;
+      const dy = clientY - dragPointerStart.current.y;
+      const next = clampToViewport(
+        jumpDragStartPos.current.x + dx,
+        jumpDragStartPos.current.y + dy,
+        JUMP_SIZE
+      );
       jumpPosRef.current = next;
-      el.style.left = `${next.x}px`;
-      el.style.bottom = `calc(100vh - ${next.y}px - ${JUMP_SIZE}px)`;
+      jumpEl.style.left = `${next.x}px`;
+      jumpEl.style.top = `${next.y}px`;
     };
 
     const persistStick = () => {
@@ -178,6 +221,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
         onStickPosChangeRef.current(stickPosRef.current);
       }
     };
+
     const persistJump = () => {
       if (jumpPosRef.current) {
         onJumpPosChangeRef.current(jumpPosRef.current);
@@ -187,39 +231,51 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     // --- Native Non-Passive Touch Handlers ---
     const onStickTouchStart = (e: TouchEvent) => {
       if (disabledRef.current) return;
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
       e.stopPropagation();
-      if (moveTouchId.current !== null || e.changedTouches.length === 0) return;
+      if (moveTouchId.current !== null && findTouch(e.touches, moveTouchId.current)) return;
       const touch = e.changedTouches[0];
+      if (!touch) return;
       moveTouchId.current = touch.identifier;
+
+      if (editingRef.current && layoutRef.current === 'custom') {
+        const cur = stickPosRef.current ?? resolveStickPosRef.current();
+        stickDragStartPos.current = { x: cur.x, y: cur.y };
+        dragPointerStart.current = { x: touch.clientX, y: touch.clientY };
+        return;
+      }
+
       const rect = stickEl.getBoundingClientRect();
       moveOrigin.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      stickTouchStart.current = { x: touch.clientX, y: touch.clientY };
-      stickAnchor.current = stickPosRef.current
-        ? { x: stickPosRef.current.x, y: stickPosRef.current.y }
-        : { x: rect.left, y: window.innerHeight - rect.bottom };
       updateStick(touch.clientX, touch.clientY);
     };
 
     const onLookTouchStart = (e: TouchEvent) => {
-      if (disabledRef.current) return;
-      e.preventDefault();
-      if (lookTouchId.current !== null || e.changedTouches.length === 0) return;
+      if (disabledRef.current || editingRef.current) return;
+      if (e.cancelable) e.preventDefault();
+      if (lookTouchId.current !== null && findTouch(e.touches, lookTouchId.current)) return;
       const touch = e.changedTouches[0];
+      if (!touch) return;
       lookTouchId.current = touch.identifier;
       lastLook.current = { x: touch.clientX, y: touch.clientY };
     };
 
     const onJumpTouchStart = (e: TouchEvent) => {
       if (disabledRef.current) return;
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
       e.stopPropagation();
-      if (jumpTouchId.current !== null || e.changedTouches.length === 0) return;
-      jumpTouchId.current = e.changedTouches[0].identifier;
-      jumpTouchStart.current = { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
-      jumpAnchor.current = jumpPosRef.current
-        ? { x: jumpPosRef.current.x, y: jumpPosRef.current.y }
-        : { x: e.changedTouches[0].clientX, y: window.innerHeight - e.changedTouches[0].clientY };
+      if (jumpTouchId.current !== null && findTouch(e.touches, jumpTouchId.current)) return;
+      const touch = e.changedTouches[0];
+      if (!touch) return;
+      jumpTouchId.current = touch.identifier;
+
+      if (editingRef.current && layoutRef.current === 'custom') {
+        const cur = jumpPosRef.current ?? resolveJumpPosRef.current();
+        jumpDragStartPos.current = { x: cur.x, y: cur.y };
+        dragPointerStart.current = { x: touch.clientX, y: touch.clientY };
+        return;
+      }
+
       setJumpPressed(true);
       onJumpChangeRef.current(true);
     };
@@ -231,15 +287,8 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       if (moveTouchId.current !== null) {
         const t = findTouch(e.touches, moveTouchId.current);
         if (t) {
-          const moved = Math.hypot(
-            t.clientX - stickTouchStart.current.x,
-            t.clientY - stickTouchStart.current.y
-          );
-          if (layout === 'custom' && moved > REPOSITION_THRESHOLD && !repositioningStick.current) {
-            repositioningStick.current = true;
-          }
-          if (repositioningStick.current) {
-            repositionStickTo(t.clientX, t.clientY);
+          if (editingRef.current && layoutRef.current === 'custom') {
+            dragStickTo(t.clientX, t.clientY);
           } else {
             updateStick(t.clientX, t.clientY);
           }
@@ -250,19 +299,8 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       if (jumpTouchId.current !== null) {
         const t = findTouch(e.touches, jumpTouchId.current);
         if (t) {
-          const moved = Math.hypot(
-            t.clientX - jumpTouchStart.current.x,
-            t.clientY - jumpTouchStart.current.y
-          );
-          if (layout === 'custom' && moved > REPOSITION_THRESHOLD && !repositioningJump.current) {
-            repositioningJump.current = true;
-            setJumpPressed(false);
-            onJumpChangeRef.current(false);
-          }
-          if (repositioningJump.current) {
-            repositionJumpTo(t.clientX, t.clientY);
-          } else if (lookTouchId.current === null) {
-            // Jump button not a look zone; only handle look via lookRef
+          if (editingRef.current && layoutRef.current === 'custom') {
+            dragJumpTo(t.clientX, t.clientY);
           }
           handled = true;
         }
@@ -286,55 +324,73 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
     const onWindowTouchEnd = (e: TouchEvent) => {
       if (moveTouchId.current !== null && !findTouch(e.touches, moveTouchId.current)) {
-        if (repositioningStick.current) {
-          repositioningStick.current = false;
+        if (editingRef.current && layoutRef.current === 'custom') {
+          moveTouchId.current = null;
           persistStick();
         } else {
           resetStick();
         }
-        moveTouchId.current = null;
       }
       if (lookTouchId.current !== null && !findTouch(e.touches, lookTouchId.current)) {
         lookTouchId.current = null;
       }
       if (jumpTouchId.current !== null && !findTouch(e.touches, jumpTouchId.current)) {
-        if (repositioningJump.current) {
-          repositioningJump.current = false;
+        if (editingRef.current && layoutRef.current === 'custom') {
+          jumpTouchId.current = null;
           persistJump();
         } else {
-          jumpTouchId.current = null;
-          setJumpPressed(false);
-          onJumpChangeRef.current(false);
+          resetJump();
         }
       }
     };
 
-    // --- Desktop Mouse Fallback ---
+    // --- Mouse Fallback (supports desktop testing & drag-editing custom positions) ---
     const onStickMouseDown = (e: MouseEvent) => {
       if (disabledRef.current || e.button !== 0) return;
       e.stopPropagation();
       mouseStickActive.current = true;
+      if (editingRef.current && layoutRef.current === 'custom') {
+        const cur = stickPosRef.current ?? resolveStickPosRef.current();
+        stickDragStartPos.current = { x: cur.x, y: cur.y };
+        dragPointerStart.current = { x: e.clientX, y: e.clientY };
+        return;
+      }
       const rect = stickEl.getBoundingClientRect();
       moveOrigin.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      stickTouchStart.current = { x: e.clientX, y: e.clientY };
-      stickAnchor.current = stickPosRef.current
-        ? { x: stickPosRef.current.x, y: stickPosRef.current.y }
-        : { x: rect.left, y: window.innerHeight - rect.bottom };
       updateStick(e.clientX, e.clientY);
     };
 
     const onLookMouseDown = (e: MouseEvent) => {
-      if (disabledRef.current || e.button !== 0) return;
+      if (disabledRef.current || editingRef.current || e.button !== 0) return;
       mouseLookActive.current = true;
       lastLook.current = { x: e.clientX, y: e.clientY };
     };
 
+    const onJumpMouseDown = (e: MouseEvent) => {
+      if (disabledRef.current || e.button !== 0) return;
+      e.stopPropagation();
+      mouseJumpActive.current = true;
+      if (editingRef.current && layoutRef.current === 'custom') {
+        const cur = jumpPosRef.current ?? resolveJumpPosRef.current();
+        jumpDragStartPos.current = { x: cur.x, y: cur.y };
+        dragPointerStart.current = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      setJumpPressed(true);
+      onJumpChangeRef.current(true);
+    };
+
     const onWindowMouseMove = (e: MouseEvent) => {
       if (disabledRef.current) return;
-      if (repositioningStick.current && mouseStickActive.current) {
-        repositionStickTo(e.clientX, e.clientY);
-      } else if (mouseStickActive.current) {
-        updateStick(e.clientX, e.clientY);
+      if (mouseStickActive.current) {
+        if (editingRef.current && layoutRef.current === 'custom') {
+          dragStickTo(e.clientX, e.clientY);
+        } else {
+          updateStick(e.clientX, e.clientY);
+        }
+      }
+      if (mouseJumpActive.current && editingRef.current && layoutRef.current === 'custom') {
+        dragJumpTo(e.clientX, e.clientY);
       }
       if (mouseLookActive.current) {
         const dx = e.clientX - lastLook.current.x;
@@ -344,36 +400,31 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       }
     };
 
-    const onWindowMouseUp = (e: MouseEvent) => {
+    const onWindowMouseUp = () => {
       if (mouseStickActive.current) {
-        if (repositioningStick.current) {
-          repositioningStick.current = false;
+        if (editingRef.current && layoutRef.current === 'custom') {
+          mouseStickActive.current = false;
           persistStick();
         } else {
           resetStick();
         }
-        mouseStickActive.current = false;
       }
-      if (repositioningJump.current) {
-        repositioningJump.current = false;
-        persistJump();
+      if (mouseJumpActive.current) {
+        if (editingRef.current && layoutRef.current === 'custom') {
+          mouseJumpActive.current = false;
+          persistJump();
+        } else {
+          resetJump();
+        }
       }
       mouseLookActive.current = false;
-      if (jumpPressed) {
-        setJumpPressed(false);
-        onJumpChangeRef.current(false);
-      }
     };
 
     const resetAllTouches = () => {
       resetStick();
+      resetJump();
       lookTouchId.current = null;
       mouseLookActive.current = false;
-      jumpTouchId.current = null;
-      repositioningStick.current = false;
-      repositioningJump.current = false;
-      setJumpPressed(false);
-      onJumpChangeRef.current(false);
     };
     resetAllTouchesRef.current = resetAllTouches;
 
@@ -392,6 +443,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
     stickEl.addEventListener('mousedown', onStickMouseDown);
     lookEl.addEventListener('mousedown', onLookMouseDown);
+    jumpEl.addEventListener('mousedown', onJumpMouseDown);
     window.addEventListener('mousemove', onWindowMouseMove);
     window.addEventListener('mouseup', onWindowMouseUp);
 
@@ -406,6 +458,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       stickEl.removeEventListener('mousedown', onStickMouseDown);
       lookEl.removeEventListener('mousedown', onLookMouseDown);
+      jumpEl.removeEventListener('mousedown', onJumpMouseDown);
       window.removeEventListener('mousemove', onWindowMouseMove);
       window.removeEventListener('mouseup', onWindowMouseUp);
       onMoveRef.current(0, 0);
@@ -414,70 +467,85 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   }, []);
 
   useEffect(() => {
-    if (disabled) {
+    if (disabled || editingLayout) {
       resetAllTouchesRef.current();
     }
-  }, [disabled]);
+  }, [disabled, editingLayout]);
 
-  const { left: stickLeft, bottom: stickBottom } = resolveStickPos();
-  const { left: jumpLeft, bottom: jumpBottom } = resolveJumpPos();
+  const stickCoords = resolveStickPos();
+  const jumpCoords = resolveJumpPos();
+  const isEditingCustom = editingLayout && layout === 'custom';
 
   return (
     <div
       className={`pointer-events-none fixed inset-0 z-10 select-none ${disabled ? 'invisible opacity-0' : ''}`}
       aria-hidden={disabled}
     >
-      {/* Touch look zone (opposite side of the joystick) */}
+      {/* Full-viewport touch look zone behind stick & jump buttons */}
       <div
         ref={lookRef}
-        className={`absolute top-0 bottom-0 ${
-          stickOnLeft ? 'left-[48%] right-0' : 'left-0 right-[48%]'
-        } touch-none ${disabled ? 'pointer-events-none' : 'pointer-events-auto'} `}
+        className={`absolute inset-0 touch-none ${
+          disabled || isEditingCustom ? 'pointer-events-none' : 'pointer-events-auto'
+        }`}
         aria-label="Touch area to look around"
-      >
-        {!disabled && layout === 'custom' && (
-          <div className="absolute inset-0 bg-gradient-to-transparent from-white/5 to-transparent pointer-events-none" />
-        )}
-      </div>
+      />
 
       {/* Virtual movement joystick */}
       <div
         ref={stickRef}
         className={[
-          'absolute z-20 flex touch-none items-center justify-center rounded-full border bg-[#0B101D]/82 shadow-xl backdrop-blur-sm',
-          `h-[${STICK_SIZE}px] w-[${STICK_SIZE}px]`,
-          disabled ? 'pointer-events-none sm:pointer-events-none' : 'pointer-events-auto sm:pointer-events-auto',
-          isSprinting
-            ? 'border-cyan-400/70 ring-1 ring-cyan-400/40'
-            : 'border-white/20 ring-1 ring-white/10',
+          'absolute z-20 flex touch-none items-center justify-center rounded-full border bg-[#0B101D]/86 shadow-xl',
+          disabled ? 'pointer-events-none' : 'pointer-events-auto',
+          isEditingCustom
+            ? 'cursor-grab border-amber-400 ring-2 ring-amber-400/50'
+            : isSprinting
+            ? 'border-cyan-400/80 ring-1 ring-cyan-400/45'
+            : 'border-white/25 ring-1 ring-white/10',
         ].join(' ')}
-        style={{ left: stickLeft, bottom: stickBottom }}
+        style={{
+          left: stickCoords.x,
+          top: stickCoords.y,
+          width: STICK_SIZE,
+          height: STICK_SIZE,
+        }}
         aria-label="Virtual movement joystick"
       >
         <div
           className={[
-            `h-[${STICK_BASE_SIZE}px] w-[${STICK_BASE_SIZE}px] rounded-full border bg-white/4`,
-            isSprinting ? 'border-cyan-400/35' : 'border-white/12',
+            'rounded-full border bg-white/[0.04]',
+            isSprinting ? 'border-cyan-400/40' : 'border-white/15',
           ].join(' ')}
+          style={{
+            width: STICK_BASE_SIZE,
+            height: STICK_BASE_SIZE,
+          }}
         />
         <span
-          className={`pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 text-[9px] font-semibold tracking-wider uppercase ${isSprinting ? 'text-cyan-300' : 'text-cyan-200/60'}`}
+          className={`pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-semibold tracking-wider uppercase ${
+            isEditingCustom
+              ? 'text-amber-300'
+              : isSprinting
+              ? 'text-cyan-300'
+              : 'text-cyan-200/70'
+          }`}
         >
-          Sprint
+          {isEditingCustom ? 'Ziehen' : 'Sprint'}
         </span>
         <div
           className={[
-            `pointer-events-none absolute h-[${STICK_KNOB_SIZE}px] w-[${STICK_KNOB_SIZE}px] rounded-full border shadow-xl`,
+            'pointer-events-none absolute rounded-full border shadow-xl',
             isSprinting
-              ? 'border-cyan-300 bg-cyan-400/45 ring-1 ring-cyan-300/50'
-              : 'border-amber-300/70 bg-amber-400/30 ring-1 ring-amber-400/20',
+              ? 'border-cyan-300 bg-cyan-400/50 ring-1 ring-cyan-300/50'
+              : 'border-amber-300/80 bg-amber-400/35 ring-1 ring-amber-400/25',
           ].join(' ')}
           style={{
+            width: STICK_KNOB_SIZE,
+            height: STICK_KNOB_SIZE,
             transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
           }}
         />
-        {layout === 'custom' && (
-          <div className="absolute inset-0 rounded-full border border-dashed border-white/20 pointer-events-none opacity-40" />
+        {isEditingCustom && (
+          <div className="pointer-events-none absolute inset-1 rounded-full border border-dashed border-amber-300/70" />
         )}
       </div>
 
@@ -485,40 +553,37 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       <button
         ref={jumpRef}
         type="button"
-        onMouseDown={(e) => {
-          if (disabledRef.current) return;
-          e.stopPropagation();
-          setJumpPressed(true);
-          onJumpChange(true);
-        }}
-        onMouseUp={(e) => {
-          e.stopPropagation();
-          setJumpPressed(false);
-          onJumpChange(false);
-        }}
-        onMouseLeave={() => {
-          if (jumpPressed) {
-            setJumpPressed(false);
-            onJumpChange(false);
-          }
-        }}
         className={[
-          'absolute z-20 touch-none flex-col items-center justify-center rounded-full border shadow-xl backdrop-blur-sm',
-          `h-[${JUMP_SIZE}px] w-[${JUMP_SIZE}px]`,
+          'absolute z-20 flex touch-none flex-col items-center justify-center rounded-full border shadow-xl transition-transform',
           disabled ? 'pointer-events-none' : 'pointer-events-auto',
-          jumpPressed
-            ? 'scale-95 border-rose-400 bg-rose-500/40 text-white transition-transform'
-            : 'border-rose-400/55 bg-[#0B101D]/88 text-rose-100 ring-1 ring-rose-400/20 transition-transform',
+          isEditingCustom
+            ? 'cursor-grab border-amber-400 bg-[#0B101D]/90 text-amber-100 ring-2 ring-amber-400/50'
+            : jumpPressed
+            ? 'scale-95 border-rose-400 bg-rose-500/45 text-white'
+            : 'border-rose-400/65 bg-[#0B101D]/88 text-rose-100 ring-1 ring-rose-400/25',
         ].join(' ')}
-        style={{ left: jumpLeft, bottom: jumpBottom }}
+        style={{
+          left: jumpCoords.x,
+          top: jumpCoords.y,
+          width: JUMP_SIZE,
+          height: JUMP_SIZE,
+        }}
         aria-label="Jump"
       >
-        <ArrowUp className={`h-6 w-6 ${jumpPressed ? 'text-white' : 'text-rose-200'}`} />
-        <span className={`text-[10px] font-semibold ${jumpPressed ? 'text-white' : 'text-rose-100/90'}`}>
-          Jump
+        <ArrowUp
+          className={`h-6 w-6 ${
+            isEditingCustom ? 'text-amber-300' : jumpPressed ? 'text-white' : 'text-rose-200'
+          }`}
+        />
+        <span
+          className={`text-[10px] font-semibold ${
+            isEditingCustom ? 'text-amber-200' : jumpPressed ? 'text-white' : 'text-rose-100/90'
+          }`}
+        >
+          {isEditingCustom ? 'Ziehen' : 'Jump'}
         </span>
-        {layout === 'custom' && (
-          <div className="absolute inset-0 rounded-full border border-dashed border-rose-400/40 pointer-events-none opacity-50" />
+        {isEditingCustom && (
+          <div className="pointer-events-none absolute inset-1 rounded-full border border-dashed border-amber-300/70" />
         )}
       </button>
     </div>

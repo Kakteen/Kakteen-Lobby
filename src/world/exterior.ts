@@ -150,21 +150,29 @@ export function buildAtriumExterior(
   // Shared exterior architectural & Acropolis cliff materials
   const marbleMat = new THREE.MeshStandardMaterial({
     map: textures.atriumMarble,
+    bumpMap: textures.marbleBump,
+    bumpScale: 0.01,
     roughness: 0.36,
     metalness: 0.06,
   });
   const upperStoneMat = new THREE.MeshStandardMaterial({
     map: textures.atriumUpperStone,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.02,
     roughness: 0.7,
     metalness: 0.04,
   });
   const rusticatedMat = new THREE.MeshStandardMaterial({
     map: textures.atriumRusticated,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.025,
     roughness: 0.76,
     metalness: 0.04,
   });
   const roseMarbleMat = new THREE.MeshStandardMaterial({
     color: 0xa28f7f,
+    bumpMap: textures.marbleBump,
+    bumpScale: 0.008,
     roughness: 0.38,
     metalness: 0.1,
   });
@@ -175,20 +183,22 @@ export function buildAtriumExterior(
   });
   const limestoneMat = new THREE.MeshStandardMaterial({
     color: 0xc8b89b,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.025,
     roughness: 0.85,
     metalness: 0.03,
   });
   const cliffMat = new THREE.MeshStandardMaterial({
     color: 0xa68d6f,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.035,
     roughness: 0.92,
     metalness: 0.02,
-    flatShading: true,
   });
   const grassMat = new THREE.MeshStandardMaterial({
     color: 0x6b7f4f,
     roughness: 0.9,
     metalness: 0.02,
-    flatShading: true,
   });
   const terracottaMat = new THREE.MeshStandardMaterial({
     color: 0xb45c3e,
@@ -291,6 +301,8 @@ export function buildAtriumExterior(
   addWingFoundation(25.75, 15.85, 7.9, 4.7, -6.8);
   // East CipherMesh Sanctum Fortress Bastion (x = +29.9..+43.7, z = -5.6..+5.6)
   addWingFoundation(36.8, 0, 13.8, 11.4, -6.8);
+  // West Trash Cash Casino Back-Alley Pavilion (x = -29.9..-43.7, z = -5.6..+5.6)
+  addWingFoundation(-36.8, 0, 13.8, 11.4, -6.8);
 
   // Sculpted Aegean Acropolis Coastal Rock Shelves rising out of y = -12.5 up to y = -4.8
   // (Kept strictly below the wings and clear of the South Parkour sea gorge at |x| < 12, z > 28!)
@@ -298,17 +310,18 @@ export function buildAtriumExterior(
     [0, -14, -4.6, 20, 16, false],
     [-22, -4, -4.8, 18, 22, true],
     [-24, 19, -5.2, 16, 14, true],
+    [-38, 0, -5.2, 16, 14, true],
     [22, -4, -4.8, 18, 22, true],
     [22, 19, -5.2, 16, 14, true],
     [38, 0, -5.2, 16, 14, true],
-    [-40, -10, -4.2, 15, 16, true],
+    [-44, -12, -4.2, 15, 16, true],
     [48, -12, -4.5, 14, 15, true],
     [-8, -28, -4.0, 22, 14, true],
     [14, -27, -4.2, 20, 14, true],
   ];
   for (const [cx, cz, topY, rx, rz, hasGrass] of cliffClusters) {
     const h = topY - SEA_Y;
-    const rock = new THREE.Mesh(new THREE.CylinderGeometry(rx * 0.78, rx * 1.05, h, 9), cliffMat);
+    const rock = new THREE.Mesh(new THREE.CylinderGeometry(rx * 0.78, rx * 1.05, h, 14), cliffMat);
     rock.scale.set(1, 1, rz / rx);
     rock.position.set(cx, SEA_Y + h / 2, cz);
     rock.receiveShadow = true;
@@ -316,7 +329,7 @@ export function buildAtriumExterior(
 
     if (hasGrass) {
       const ledge = new THREE.Mesh(
-        new THREE.CylinderGeometry(rx * 0.72, rx * 0.8, 0.75, 9),
+        new THREE.CylinderGeometry(rx * 0.72, rx * 0.8, 0.75, 14),
         grassMat
       );
       ledge.scale.set(1, 1, rz / rx);
@@ -327,9 +340,9 @@ export function buildAtriumExterior(
 
   // Coastal Mediterranean Cypress Trees & Olive Clusters on outer Acropolis cliff shoulders
   const cliffTrees: Array<[number, number, number, number]> = [
-    [-37, -4.1, -15, 1.15],
-    [-41, -4.1, -6, 1.35],
-    [-39, -4.1, 4, 1.1],
+    [-44, -4.1, -16, 1.15],
+    [-48, -4.1, -6, 1.35],
+    [-47, -4.1, 4, 1.1],
     [-36, -5.1, 24, 1.05],
     [35, -5.1, 24, 1.05],
     [47, -4.4, -14, 1.25],
@@ -340,9 +353,9 @@ export function buildAtriumExterior(
     [16, -3.9, -29, 1.25],
   ];
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d4a31, roughness: 0.88, flatShading: true });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d4a31, roughness: 0.86 });
   const cTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.22, 1.6, 6), trunkMat, cliffTrees.length);
-  const cCrowns = new THREE.InstancedMesh(new THREE.ConeGeometry(0.95, 5.4, 7), leafMat, cliffTrees.length);
+  const cCrowns = new THREE.InstancedMesh(new THREE.ConeGeometry(0.95, 5.4, 9), leafMat, cliffTrees.length);
   const dummy = new THREE.Object3D();
   cliffTrees.forEach(([tx, ty, tz, s], idx) => {
     dummy.position.set(tx, ty + 0.75 * s, tz);
@@ -721,6 +734,43 @@ export function buildAtriumExterior(
     cEastWin.position.set(43.78, 2.32, wz);
     cEastWin.rotation.y = Math.PI / 2;
     ext.add(cEastWin);
+  }
+
+  // E2. Trash Cash Casino Tunnel Junction Collars & West Street-Casino Pavilion (x = -29.86..-43.77, z = ±5.74)
+  for (const tSide of [-1, 1]) {
+    addBox(-29.85, 2.37, tSide * 1.12, 0.22, 4.74, 0.22, marbleMat);
+  }
+  const tcRoof = buildTerracottaHipRoof(13.0, 10.6, 1.1, slateRoofMat);
+  tcRoof.position.set(-36.8, 5.0, 0);
+  ext.add(tcRoof);
+
+  for (const cx of [-31.2, -36.8, -42.6]) {
+    for (const sz of [-5.84, 5.84]) {
+      addBox(cx, 2.39, sz, 0.48, 4.78, 0.18, marbleMat);
+    }
+  }
+  for (const cz of [-4.6, 0, 4.6]) {
+    addBox(-43.87, 2.39, cz, 0.18, 4.78, 0.48, marbleMat);
+  }
+  const goldWindowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xfacc15,
+    emissiveIntensity: 0.85,
+    roughness: 0.22,
+  });
+  for (const wx of [-34.0, -39.7]) {
+    for (const sz of [-1, 1]) {
+      const tcWin = buildExteriorArchedWindow(1.25, 2.15, marbleMat, goldWindowMat);
+      tcWin.position.set(wx, 2.32, sz * 5.75);
+      if (sz < 0) tcWin.rotation.y = Math.PI;
+      ext.add(tcWin);
+    }
+  }
+  for (const wz of [-2.3, 2.3]) {
+    const tcWestWin = buildExteriorArchedWindow(1.35, 2.2, marbleMat, goldWindowMat);
+    tcWestWin.position.set(-43.78, 2.32, wz);
+    tcWestWin.rotation.y = -Math.PI / 2;
+    ext.add(tcWestWin);
   }
 
   // F. Warm Exterior Sconce Orbs along projecting South/East pilasters (night/day jewel accents)

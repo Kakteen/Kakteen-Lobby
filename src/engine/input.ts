@@ -177,8 +177,8 @@ export class FirstPersonInputController {
   }
 
   public consumeLookDeltas(): { yaw: number; pitch: number } {
-    const yaw = this.yawDelta - this.touch.lookDeltaX * 0.0048;
-    const pitch = this.pitchDelta - this.touch.lookDeltaY * 0.0042;
+    const yaw = this.yawDelta - this.touch.lookDeltaX * 0.0058;
+    const pitch = this.pitchDelta - this.touch.lookDeltaY * 0.0048;
     this.yawDelta = 0;
     this.pitchDelta = 0;
     this.touch.lookDeltaX = 0;
