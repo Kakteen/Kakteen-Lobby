@@ -32,6 +32,7 @@ import {
 } from './components/PortalViewport';
 import { TouchControls, type TouchLayout } from './components/TouchControls';
 import { VoxelizerOverlay } from './components/VoxelizerOverlay';
+import { VolumeShaderBenchmark } from './components/VolumeShaderBenchmark';
 import {
   loadSavedPlayerName,
   PublicLobbyController,
@@ -187,6 +188,7 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false);
   const [showWardrobe, setShowWardrobe] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showVolumeBenchmark, setShowVolumeBenchmark] = useState(false);
   const [appearance, setAppearance] = useState<AvatarAppearance>(() => loadSavedAppearance());
   const [enteredOnce, setEnteredOnce] = useState(false);
   const [playerName, setPlayerName] = useState<string>(() => loadSavedPlayerName());
@@ -385,6 +387,7 @@ export default function App() {
         initialMusicEnabled={musicEnabled}
         localBaseColor={localBaseColor}
         onOpenWardrobe={openWardrobePanel}
+        onOpenBenchmark={() => setShowVolumeBenchmark(true)}
         onHudChange={setHud}
         onTeleportComplete={handleTeleportComplete}
         onPlayerPositionChange={(x, y, z, yaw, speed, grounded, aura, sitting) =>
@@ -1418,6 +1421,10 @@ export default function App() {
           </button>
         </div>
       </nav>
+
+      {showVolumeBenchmark && (
+        <VolumeShaderBenchmark onClose={() => setShowVolumeBenchmark(false)} />
+      )}
 
       {/* Voxelization Screen Dissolve & Redirect Overlay */}
       <VoxelizerOverlay
