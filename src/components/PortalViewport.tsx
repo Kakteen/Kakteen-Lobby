@@ -719,6 +719,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       let nearbySwitchSpec: (typeof layout.secretSwitches)[number] | null = null;
       let nearbyBenchSpec: BenchSpec | null = null;
       let nearBenchmarkButton = false;
+      let benchmarkButtonWasPressed = false;
       let inWardrobeZone = false;
       let discoveryBanner: string | null = null;
       let discoveryUntilMs = 0;
@@ -1318,7 +1319,11 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         }
 
         const zone = detectPlayerZone(sim.feetPos, layout);
-        nearBenchmarkButton = !parkourRun.inCourse && Math.hypot(sim.feetPos.x, sim.feetPos.z - 5.5) < 2.15;
+        nearBenchmarkButton = !parkourRun.inCourse && Math.hypot(sim.feetPos.x, sim.feetPos.z - 5.5) < 0.92;
+        if (nearBenchmarkButton && !benchmarkButtonWasPressed && sim.grounded && sim.feetPos.y < 0.25) {
+          triggerInteract();
+        }
+        benchmarkButtonWasPressed = nearBenchmarkButton;
         nearbySwitchSpec = zone.nearSwitch;
         nearbyBenchSpec = zone.nearBench;
         inWardrobeZone = zone.inWardrobe;
@@ -1656,7 +1661,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           : sim.sittingBench
           ? 'Seated on Marble Bench · Look around · Press E, Space, or Move to Stand Up'
           : nearbyInteractLabel
-          ? `Press E to ${nearbyInteractLabel}`
+          ? interactKind === 'benchmark' ? 'Step on the button to run the benchmark' : `Press E to ${nearbyInteractLabel}`
           : zone.nearTeleporter
           ? `Step onto the center pad to launch ${zone.nearTeleporter.game.title}`
           : zone.nearParkourArch && !parkourRun.inCourse
