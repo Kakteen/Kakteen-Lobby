@@ -63,7 +63,7 @@ export interface PortalHudSnapshot {
   activeGame: GameEntry | null;
   nearbyPrompt: string | null;
   nearbyInteractLabel: string | null;
-  interactKind: 'switch' | 'bench' | 'wardrobe' | 'stand' | null;
+  interactKind: 'switch' | 'bench' | 'wardrobe' | 'stand' | 'benchmark' | null;
   sittingBench: boolean;
   inWardrobe: boolean;
   activeDoorCountdownSec: number | null;
@@ -106,6 +106,7 @@ interface PortalViewportProps {
   initialMusicEnabled?: boolean;
   localBaseColor?: number;
   onOpenWardrobe?: () => void;
+  onOpenBenchmark?: () => void;
   onHudChange: (snapshot: PortalHudSnapshot) => void;
   onTeleportComplete: (game: GameEntry) => void;
   onPlayerPositionChange: (
@@ -257,6 +258,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       initialMusicEnabled = false,
       localBaseColor = 0x22d3ee,
       onOpenWardrobe,
+      onOpenBenchmark,
       onHudChange,
       onTeleportComplete,
       onPlayerPositionChange,
@@ -275,6 +277,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
 
     const onOpenWardrobeRef = useRef(onOpenWardrobe);
     onOpenWardrobeRef.current = onOpenWardrobe;
+    const onOpenBenchmarkRef = useRef(onOpenBenchmark);
+    onOpenBenchmarkRef.current = onOpenBenchmark;
     const onHudChangeRef = useRef(onHudChange);
     onHudChangeRef.current = onHudChange;
     const onTeleportCompleteRef = useRef(onTeleportComplete);
@@ -714,6 +718,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
 
       let nearbySwitchSpec: (typeof layout.secretSwitches)[number] | null = null;
       let nearbyBenchSpec: BenchSpec | null = null;
+      let nearBenchmarkButton = false;
       let inWardrobeZone = false;
       let discoveryBanner: string | null = null;
       let discoveryUntilMs = 0;
@@ -766,6 +771,11 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         if (inWardrobeZone) {
           input.exitPointerLock();
           onOpenWardrobeRef.current?.();
+          return;
+        }
+        if (nearBenchmarkButton && sim.feetPos.y < 1.8) {
+          input.exitPointerLock();
+          onOpenBenchmarkRef.current?.();
           return;
         }
         if (nearbyBenchSpec && sim.feetPos.y < 1.2) {
@@ -1308,6 +1318,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         }
 
         const zone = detectPlayerZone(sim.feetPos, layout);
+        nearBenchmarkButton = !parkourRun.inCourse && Math.hypot(sim.feetPos.x, sim.feetPos.z - 5.5) < 2.15;
         nearbySwitchSpec = zone.nearSwitch;
         nearbyBenchSpec = zone.nearBench;
         inWardrobeZone = zone.inWardrobe;
@@ -1631,6 +1642,9 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           } else if (zone.inWardrobe) {
             interactKind = 'wardrobe';
             nearbyInteractLabel = 'Customize Skin & Accessories';
+          } else if (nearBenchmarkButton && sim.feetPos.y < 1.8) {
+            interactKind = 'benchmark';
+            nearbyInteractLabel = 'Lustiger Knopf';
           } else if (zone.nearBench && sim.feetPos.y < 1.2) {
             interactKind = 'bench';
             nearbyInteractLabel = zone.nearBench.label;
