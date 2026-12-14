@@ -2647,6 +2647,54 @@ export function buildLobbyAtrium(
 
   buildAtriumExterior(atriumGroup, layout, textures);
 
+  // The oversized red button sits in the central aisle, just in front of the staircase.
+  const funnyButton = new THREE.Group();
+  funnyButton.name = 'Lustiger Knopf';
+  const buttonBaseMat = new THREE.MeshStandardMaterial({ color: 0x25334a, metalness: 0.72, roughness: 0.28 });
+  const buttonGoldMat = new THREE.MeshStandardMaterial({ color: 0xd7a94b, metalness: 0.82, roughness: 0.22 });
+  const buttonRedMat = new THREE.MeshStandardMaterial({ color: 0xf0263d, emissive: 0x8c0719, emissiveIntensity: 0.65, metalness: 0.18, roughness: 0.22 });
+  const buttonFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.9, 0.2, 48), buttonBaseMat);
+  buttonFoot.position.y = 0.1;
+  buttonFoot.castShadow = true;
+  buttonFoot.receiveShadow = true;
+  funnyButton.add(buttonFoot);
+  const goldTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.67, 0.72, 0.16, 48), buttonGoldMat);
+  goldTrim.position.y = 0.27;
+  goldTrim.castShadow = true;
+  funnyButton.add(goldTrim);
+  const redCap = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 0.22, 48), buttonRedMat);
+  redCap.position.y = 0.45;
+  redCap.castShadow = true;
+  funnyButton.add(redCap);
+  const labelCanvas = document.createElement('canvas');
+  labelCanvas.width = 768;
+  labelCanvas.height = 192;
+  const labelContext = labelCanvas.getContext('2d');
+  if (labelContext) {
+    labelContext.clearRect(0, 0, labelCanvas.width, labelCanvas.height);
+    labelContext.fillStyle = '#fff8e7';
+    labelContext.font = '700 82px Arial, sans-serif';
+    labelContext.textAlign = 'center';
+    labelContext.textBaseline = 'middle';
+    labelContext.shadowColor = '#101827';
+    labelContext.shadowBlur = 12;
+    labelContext.fillText('Lustiger Knopf', 384, 96);
+  }
+  const labelTexture = new THREE.CanvasTexture(labelCanvas);
+  labelTexture.colorSpace = THREE.SRGBColorSpace;
+  const labelMaterial = new THREE.MeshBasicMaterial({ map: labelTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.62), labelMaterial);
+  label.position.set(0, 1.42, 0);
+  funnyButton.add(label);
+  const labelBack = label.clone();
+  labelBack.rotation.y = Math.PI;
+  funnyButton.add(labelBack);
+  const glow = new THREE.PointLight(0xff263f, 3.2, 5.5, 2);
+  glow.position.y = 0.9;
+  funnyButton.add(glow);
+  funnyButton.position.set(0, 0, 5.5);
+  atriumGroup.add(funnyButton);
+
   scene.add(atriumGroup);
 
   const dropDummy = new THREE.Object3D();
