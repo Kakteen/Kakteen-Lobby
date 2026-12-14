@@ -44,6 +44,7 @@ export interface TextureLibrary {
   marbleRoughness: THREE.CanvasTexture;
   woodBump: THREE.CanvasTexture;
   asphaltBump: THREE.CanvasTexture;
+  barkBump: THREE.CanvasTexture;
   casinoFloor: THREE.CanvasTexture;
   casinoWall: THREE.CanvasTexture;
   casinoTableFelt: THREE.CanvasTexture;
@@ -345,7 +346,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
   // 7. Ancient Greek Travertine Flagstone (Skyline Gauntlet Launch Deck)
   const parkourStone = (() => {
     const [canvas, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = '#A89882';
+    ctx.fillStyle = '#A08F78';
     ctx.fillRect(0, 0, 512, 512);
 
     const rows = 4;
@@ -362,12 +363,26 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
         const shade = shades[(r * 7 + c * 3 + 16) % shades.length];
         ctx.fillStyle = shade;
         ctx.fillRect(x + 4, y + 4, cellW - 8, cellH - 8);
-        ctx.fillStyle = 'rgba(255,250,240,0.28)';
+        ctx.fillStyle = 'rgba(255,250,240,0.3)';
         ctx.fillRect(x + 4, y + 4, cellW - 8, 5);
-        ctx.fillStyle = 'rgba(92,72,48,0.16)';
+        ctx.fillStyle = 'rgba(92,72,48,0.22)';
         ctx.fillRect(x + 4, y + cellH - 9, cellW - 8, 5);
       }
     }
+
+    // Natural travertine pores, mineral speckles, and subtle Aegean coastal moss/lichen flecks
+    for (let i = 0; i < 1600; i++) {
+      const gx = (i * 89 + 13) % 512;
+      const gy = (i * 157 + 29) % 512;
+      ctx.fillStyle =
+        i % 19 === 0
+          ? 'rgba(94, 118, 72, 0.14)'
+          : i % 3 === 0
+          ? 'rgba(58, 44, 30, 0.11)'
+          : 'rgba(255, 250, 240, 0.10)';
+      ctx.fillRect(gx, gy, 2 + (i % 3), 1 + (i % 2));
+    }
+
     return track(finalizeTexture(canvas, maxAnisotropy, 3, 3));
   })();
 
@@ -1088,16 +1103,29 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return { texture: tex, update };
   };
 
-  // 22. Conservatory Garden Moss & Turf
+  // 22. Conservatory Garden Moss, Clover & Lush Turf
   const gardenTurf = (() => {
     const [canvas, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#2B5335';
+    ctx.fillStyle = '#254A2E';
     ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 650; i++) {
-      const gx = (i * 73) % 256;
-      const gy = (i * 137) % 256;
-      ctx.fillStyle = i % 3 === 0 ? '#3A6B44' : i % 3 === 1 ? '#23442B' : '#4A7C52';
-      ctx.fillRect(gx, gy, 3, 5);
+    for (let i = 0; i < 400; i++) {
+      const sx = (i * 59 + 11) % 256;
+      const sy = (i * 113 + 23) % 256;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(38, 26, 16, 0.28)' : 'rgba(28, 62, 34, 0.35)';
+      ctx.fillRect(sx, sy, 5, 5);
+    }
+    for (let i = 0; i < 1400; i++) {
+      const gx = (i * 73 + 7) % 256;
+      const gy = (i * 137 + 19) % 256;
+      ctx.fillStyle =
+        i % 5 === 0
+          ? '#4E8654'
+          : i % 4 === 0
+          ? '#3F7648'
+          : i % 3 === 0
+          ? '#2F6239'
+          : '#1E4026';
+      ctx.fillRect(gx, gy, 2, 4 + (i % 4));
     }
     return track(finalizeTexture(canvas, maxAnisotropy, 3, 2));
   })();
@@ -1501,6 +1529,25 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(finalizeTexture(canvas, maxAnisotropy, 5, 5, false));
   })();
 
+  const barkBump = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#7A7A7A';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 6) {
+      const ridge = 92 + ((x * 29) % 72);
+      ctx.fillStyle = `rgb(${ridge},${ridge},${ridge})`;
+      ctx.fillRect(x, 0, 4, 256);
+    }
+    for (let i = 0; i < 900; i++) {
+      const bx = (i * 53 + 9) % 256;
+      const by = (i * 127 + 17) % 256;
+      const v = i % 2 === 0 ? 48 : 178;
+      ctx.fillStyle = `rgba(${v},${v},${v},0.45)`;
+      ctx.fillRect(bx, by, 3, 14 + (i % 18));
+    }
+    return track(finalizeTexture(canvas, maxAnisotropy, 2, 3, false));
+  })();
+
   // 32. Trash Cash Casino — Street Gambling Wet Asphalt, Alley Brick, Felt & Neon Marquee
   const casinoFloor = (() => {
     const [canvas, ctx] = makeCanvas(512, 512);
@@ -1701,6 +1748,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     marbleRoughness,
     woodBump,
     asphaltBump,
+    barkBump,
     casinoFloor,
     casinoWall,
     casinoTableFelt,

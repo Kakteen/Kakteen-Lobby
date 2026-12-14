@@ -61,15 +61,20 @@ export function buildUpperRooms(
   const Y0 = layout.upperGalleryY; // 5.0
   const CEIL_Y = Y0 + 4.55; // 9.55
 
-  // Shared materials
+  // Shared materials with tactile PBR relief
   const stoneMat = new THREE.MeshStandardMaterial({
     map: textures.atriumUpperStone,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.02,
     roughness: 0.72,
     metalness: 0.04,
   });
   const marbleMat = new THREE.MeshStandardMaterial({
     map: textures.atriumMarble,
-    roughness: 0.36,
+    bumpMap: textures.marbleBump,
+    bumpScale: 0.01,
+    roughnessMap: textures.marbleRoughness,
+    roughness: 0.62,
     metalness: 0.06,
   });
   const brassMat = new THREE.MeshStandardMaterial({
@@ -84,6 +89,8 @@ export function buildUpperRooms(
   });
   const walnutMat = new THREE.MeshStandardMaterial({
     map: textures.libraryWood,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.016,
     roughness: 0.62,
     metalness: 0.05,
   });
@@ -107,6 +114,8 @@ export function buildUpperRooms(
   });
   const slateFloorMat = new THREE.MeshStandardMaterial({
     color: 0x171d29,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.014,
     roughness: 0.45,
     metalness: 0.14,
   });
@@ -124,7 +133,10 @@ export function buildUpperRooms(
   });
   const vaultFloorMat = new THREE.MeshStandardMaterial({
     map: textures.vaultFloor,
-    roughness: 0.36,
+    bumpMap: textures.marbleBump,
+    bumpScale: 0.01,
+    roughnessMap: textures.marbleRoughness,
+    roughness: 0.58,
     metalness: 0.22,
   });
   const vaultWallMat = new THREE.MeshStandardMaterial({
@@ -1168,13 +1180,15 @@ export function buildUpperRooms(
     }
 
     let idx = 0;
-    for (const item of relicMeshes.values()) {
-      if (!item.collected) {
-        item.group.position.y = item.baseY + Math.sin(elapsed * 2.4 + idx * 0.9) * 0.12;
-        item.group.rotation.y = elapsed * 1.45 + idx;
-        item.ringMesh.rotation.z = -elapsed * 1.8;
+    if (!isLowEnd || playerPos.y >= 3.4) {
+      for (const item of relicMeshes.values()) {
+        if (!item.collected) {
+          item.group.position.y = item.baseY + Math.sin(elapsed * 2.4 + idx * 0.9) * 0.12;
+          item.group.rotation.y = elapsed * 1.45 + idx;
+          item.ringMesh.rotation.z = -elapsed * 1.8;
+        }
+        idx++;
       }
-      idx++;
     }
 
     // Track nearest 1st-floor chamber with our single dynamicUpperLight
@@ -1211,7 +1225,7 @@ export function buildUpperRooms(
     setCollectedRelics,
     update: (elapsed: number, dt: number, playerPos: THREE.Vector3) => {
       update(elapsed, dt, playerPos);
-      if (observatoryObj) {
+      if (observatoryObj && (!isLowEnd || playerPos.y >= 3.5)) {
         observatoryObj.rotation.y = elapsed * 0.35;
         if (observatoryObj.children[1]) observatoryObj.children[1].rotation.x = elapsed * 0.52;
         if (observatoryObj.children[2]) observatoryObj.children[2].rotation.y = -elapsed * 0.44;

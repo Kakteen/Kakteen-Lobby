@@ -205,12 +205,13 @@ export function buildAncientGreeceVista(
 
   const fogColor = new THREE.Color(fogColorHex);
 
-  // 1. Infinite-Looking Shimmering Aegean Sea (sits at y = -12.5, strictly below Atrium y = 0)
+  // 1. Realistic Shimmering Aegean Sea with Fresnel Sky Reflection & Whitewater Foam (y = -12.5)
   const seaMat = new THREE.ShaderMaterial({
     toneMapped: true,
     uniforms: {
       uTime: { value: 0 },
       uFogColor: { value: fogColor },
+      uSunDir: { value: new THREE.Vector3(-22, 34, 20).normalize() },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -227,25 +228,43 @@ export function buildAncientGreeceVista(
       varying vec2 vLocalXZ;
       uniform float uTime;
       uniform vec3 uFogColor;
+      uniform vec3 uSunDir;
 
       void main() {
         float dist = length(vWorldPos.xz - vec2(0.0, 28.0));
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
 
-        // Sunlit Aegean turquoise shallows -> deep cobalt offshore
-        vec3 shallow = vec3(0.08, 0.38, 0.48);
-        vec3 deepSea = vec3(0.03, 0.16, 0.30);
+        // Sunlit Aegean turquoise shallows -> deep Mediterranean sapphire offshore
+        vec3 shallow = vec3(0.07, 0.42, 0.52);
+        vec3 deepSea = vec3(0.025, 0.14, 0.28);
 
-        float coastBand = exp(-pow(abs(vLocalXZ.x) / 48.0, 2.0)) * smoothstep(-260.0, 10.0, vLocalXZ.y);
-        vec3 water = mix(deepSea, shallow, clamp(coastBand * 0.72 + 0.18, 0.0, 1.0));
+        float coastBand = exp(-pow(abs(vLocalXZ.x) / 52.0, 2.0)) * smoothstep(-260.0, 12.0, vLocalXZ.y);
+        vec3 water = mix(deepSea, shallow, clamp(coastBand * 0.78 + 0.16, 0.0, 1.0));
 
-        // Subtle dual-wave shimmer & sunlit specular sparkle
-        float w1 = sin(vWorldPos.x * 0.28 + uTime * 1.15 + vWorldPos.z * 0.14);
-        float w2 = cos(vWorldPos.z * 0.34 - uTime * 0.9 + vWorldPos.x * 0.11);
-        float glint = smoothstep(0.62, 0.98, (w1 * w2 + 1.0) * 0.5);
-        water += vec3(0.12, 0.20, 0.24) * glint * (1.0 - smoothstep(45.0, 250.0, dist));
-        water += vec3(0.025, 0.05, 0.07) * w1 * 0.35;
+        // Layered swells & realistic micro-ripple normal perturbation
+        float w1 = sin(vWorldPos.x * 0.30 + uTime * 1.15 + vWorldPos.z * 0.15);
+        float w2 = cos(vWorldPos.z * 0.36 - uTime * 0.92 + vWorldPos.x * 0.12);
+        float w3 = sin((vWorldPos.x - vWorldPos.z) * 0.52 + uTime * 1.65);
+        vec3 waveNorm = normalize(vec3(
+          (w1 * 0.14 + w3 * 0.08),
+          1.0,
+          (w2 * 0.14 - w3 * 0.08)
+        ));
 
-        // Smooth atmospheric haze blending seamlessly into horizon sky dome
+        // Grazing Fresnel sky reflection + crisp sunlit specular crest glints
+        float fresnel = pow(1.0 - max(dot(viewDir, waveNorm), 0.0), 3.4);
+        water = mix(water, uFogColor * 0.92, clamp(fresnel * 0.55, 0.0, 0.65));
+
+        vec3 halfVec = normalize(uSunDir + viewDir);
+        float spec = pow(max(dot(waveNorm, halfVec), 0.0), 64.0);
+        float shimmer = smoothstep(0.66, 0.99, (w1 * w2 + 1.0) * 0.5);
+        water += vec3(0.95, 0.92, 0.84) * (spec * 0.42 + shimmer * 0.14) * (1.0 - smoothstep(55.0, 260.0, dist));
+
+        // Subtle turquoise-white surf foam around shallow gorge rocks & wave crests
+        float crestFoam = smoothstep(0.84, 0.99, (w1 + w2) * 0.5 + 0.25 * w3) * coastBand;
+        water = mix(water, vec3(0.88, 0.95, 0.98), crestFoam * 0.32 * (1.0 - smoothstep(45.0, 180.0, dist)));
+
+        // Seamless horizon haze blend
         float haze = smoothstep(130.0, 345.0, dist);
         vec3 col = mix(water, uFogColor, haze);
         gl_FragColor = vec4(col, 1.0);
@@ -477,7 +496,7 @@ export function buildAncientGreeceVista(
     vista.add(ridge);
   }
 
-  // 5. Instanced Mediterranean Flora, Whitewashed Greek Villages & Classical Column Ruins
+  // 5. Instanced Mediterranean Flora (Cypress, Olive Trees, Umbrella Pines, Flowering Scrub & Boulders)
   const cypressSpecs: Array<[number, number, number, number]> = [];
   const addCypressCluster = (cx: number, cy: number, cz: number, count: number, spread: number) => {
     for (let i = 0; i < count; i++) {
@@ -487,26 +506,32 @@ export function buildAncientGreeceVista(
       cypressSpecs.push([cx + Math.cos(a) * d, cy, cz + Math.sin(a) * d, s]);
     }
   };
-  addCypressCluster(-44, 4.8, -76, 18, 17);
-  addCypressCluster(-52, 0.8, -46, 14, 14);
-  addCypressCluster(40, 2.5, -64, 16, 16);
-  addCypressCluster(34, -2.1, -34, 10, 11);
-  addCypressCluster(8, 9.8, -118, 22, 24);
-  addCypressCluster(-14, 5.8, -124, 14, 16);
-  addCypressCluster(-84, 3.3, -26, 16, 20);
-  addCypressCluster(86, 2.8, -24, 16, 20);
-  addCypressCluster(-12.5, -5.8, -16, 5, 3.8);
-  addCypressCluster(13.0, -5.4, -20, 5, 3.8);
-  addCypressCluster(-14.0, -5.0, -42, 6, 4.4);
-  addCypressCluster(15.0, -4.8, -46, 6, 4.4);
+  addCypressCluster(-44, 4.8, -76, 22, 18);
+  addCypressCluster(-52, 0.8, -46, 18, 16);
+  addCypressCluster(40, 2.5, -64, 20, 17);
+  addCypressCluster(34, -2.1, -34, 14, 12);
+  addCypressCluster(8, 9.8, -118, 26, 25);
+  addCypressCluster(-14, 5.8, -124, 18, 17);
+  addCypressCluster(-84, 3.3, -26, 20, 21);
+  addCypressCluster(86, 2.8, -24, 20, 21);
+  addCypressCluster(-88, 6.8, -92, 16, 18);
+  addCypressCluster(92, 7.3, -98, 16, 18);
+  addCypressCluster(-12.5, -5.8, -16, 6, 4.2);
+  addCypressCluster(13.0, -5.4, -20, 6, 4.2);
+  addCypressCluster(-14.0, -5.0, -42, 7, 4.8);
+  addCypressCluster(15.0, -4.8, -46, 7, 4.8);
 
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.92 });
   const cypressLeafMat = new THREE.MeshStandardMaterial({
-    color: 0x2d4a31,
+    color: 0xffffff,
     roughness: 0.86,
   });
   const oliveLeafMat = new THREE.MeshStandardMaterial({
-    color: 0x6f875e,
+    color: 0xffffff,
+    roughness: 0.84,
+  });
+  const pineCanopyMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
     roughness: 0.84,
   });
 
@@ -516,43 +541,131 @@ export function buildAncientGreeceVista(
     cypressSpecs.length
   );
   const cCrowns = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.85, 5.2, 7),
+    new THREE.ConeGeometry(0.85, 5.2, 8),
     cypressLeafMat,
     cypressSpecs.length
   );
   const dummy = new THREE.Object3D();
+  const floraTint = new THREE.Color();
   cypressSpecs.forEach(([x, y, z, s], i) => {
     dummy.position.set(x, y + 0.65 * s, z);
+    dummy.rotation.set(0, i * 0.7, 0);
     dummy.scale.setScalar(s);
     dummy.updateMatrix();
     cTrunks.setMatrixAt(i, dummy.matrix);
 
     dummy.position.set(x, y + 3.4 * s, z);
-    dummy.scale.setScalar(s);
+    dummy.scale.set(s, s * 1.04, s);
     dummy.updateMatrix();
     cCrowns.setMatrixAt(i, dummy.matrix);
+
+    floraTint.setHex(i % 3 === 0 ? 0x26442a : i % 3 === 1 ? 0x2f5334 : 0x375f3b);
+    cCrowns.setColorAt(i, floraTint);
   });
   cTrunks.computeBoundingSphere();
   cCrowns.computeBoundingSphere();
+  if (cCrowns.instanceColor) cCrowns.instanceColor.needsUpdate = true;
   vista.add(cTrunks, cCrowns);
 
-  // Olive Trees
+  // Olive Trees (multi-tiered silver-green crowns + trunks)
   const oliveSpecs = cypressSpecs
     .filter((_, idx) => idx % 2 === 0)
-    .map(([x, y, z, s], i) => [x + (i % 3 - 1) * 1.4, y, z + ((i % 2) * 2 - 1) * 1.2, s * 0.95]);
+    .map(([x, y, z, s], i) => [x + ((i % 3) - 1) * 1.6, y, z + ((i % 2) * 2 - 1) * 1.3, s * 0.98]);
+  const oTrunks = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.15, 0.24, 1.35, 6),
+    trunkMat,
+    oliveSpecs.length
+  );
   const oCrowns = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1.35, 0),
+    new THREE.DodecahedronGeometry(1.38, 1),
     oliveLeafMat,
     oliveSpecs.length
   );
   oliveSpecs.forEach(([x, y, z, s], i) => {
-    dummy.position.set(x, y + 1.8 * s, z);
-    dummy.scale.set(s * 1.2, s * 0.85, s * 1.1);
+    dummy.position.set(x, y + 0.65 * s, z);
+    dummy.rotation.set(0.05 * (i % 2 === 0 ? 1 : -1), i * 1.2, 0.04);
+    dummy.scale.setScalar(s);
+    dummy.updateMatrix();
+    oTrunks.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x, y + 1.85 * s, z);
+    dummy.scale.set(s * 1.22, s * 0.84, s * 1.12);
     dummy.updateMatrix();
     oCrowns.setMatrixAt(i, dummy.matrix);
+
+    floraTint.setHex(i % 3 === 0 ? 0x6f885b : i % 3 === 1 ? 0x7b9467 : 0x5f7a4d);
+    oCrowns.setColorAt(i, floraTint);
   });
+  oTrunks.computeBoundingSphere();
   oCrowns.computeBoundingSphere();
-  vista.add(oCrowns);
+  if (oCrowns.instanceColor) oCrowns.instanceColor.needsUpdate = true;
+  vista.add(oTrunks, oCrowns);
+
+  // Broad-crowned Mediterranean Umbrella Pines & Coastal Bougainvillea Shrubs + Boulders
+  const pineSpecs = cypressSpecs.filter((_, idx) => idx % 4 === 1);
+  const pTrunks = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.14, 0.22, 3.4, 6),
+    trunkMat,
+    pineSpecs.length
+  );
+  const pCrowns = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(1.9, 1),
+    pineCanopyMat,
+    pineSpecs.length
+  );
+  pineSpecs.forEach(([x, y, z, s], i) => {
+    const px = x + 1.8;
+    const pz = z - 1.5;
+    dummy.position.set(px, y + 1.65 * s, pz);
+    dummy.rotation.set(0.03, i * 0.8, 0.04);
+    dummy.scale.setScalar(s);
+    dummy.updateMatrix();
+    pTrunks.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(px, y + 3.65 * s, pz);
+    dummy.scale.set(s * 1.32, s * 0.48, s * 1.25);
+    dummy.updateMatrix();
+    pCrowns.setMatrixAt(i, dummy.matrix);
+
+    floraTint.setHex(i % 2 === 0 ? 0x3b683b : 0x497844);
+    pCrowns.setColorAt(i, floraTint);
+  });
+  pTrunks.computeBoundingSphere();
+  pCrowns.computeBoundingSphere();
+  if (pCrowns.instanceColor) pCrowns.instanceColor.needsUpdate = true;
+  vista.add(pTrunks, pCrowns);
+
+  // Flowering Coastal Shrubs & Limestone Boulders along gorge cliffs
+  const shrubSpecs = cypressSpecs.filter((_, idx) => idx % 3 === 0);
+  const cShrubs = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(0.75, 0),
+    pineCanopyMat,
+    shrubSpecs.length
+  );
+  const cBoulders = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(0.85, 0),
+    warmCliffMat,
+    shrubSpecs.length
+  );
+  shrubSpecs.forEach(([x, y, z, s], i) => {
+    dummy.position.set(x - 1.2, y + 0.35, z + 1.1);
+    dummy.rotation.set(0.2, i * 1.4, 0.1);
+    dummy.scale.set(s * 1.15, s * 0.72, s);
+    dummy.updateMatrix();
+    cShrubs.setMatrixAt(i, dummy.matrix);
+    floraTint.setHex(i % 5 === 0 ? 0xe11d74 : i % 4 === 0 ? 0xf59e0b : 0x4b7443);
+    cShrubs.setColorAt(i, floraTint);
+
+    dummy.position.set(x + 1.35, y + 0.28, z + 0.8);
+    dummy.rotation.set(i * 0.5, i * 1.1, 0.2);
+    dummy.scale.set(s * 1.1, s * 0.6, s * 0.9);
+    dummy.updateMatrix();
+    cBoulders.setMatrixAt(i, dummy.matrix);
+  });
+  cShrubs.computeBoundingSphere();
+  cBoulders.computeBoundingSphere();
+  if (cShrubs.instanceColor) cShrubs.instanceColor.needsUpdate = true;
+  vista.add(cShrubs, cBoulders);
 
   // Scattered Whitewashed Greek Villages & Terracotta Roofs on Coastal Slopes
   const villageSpecs: Array<[number, number, number, number, number]> = [];
@@ -677,7 +790,33 @@ export function buildAncientGreeceVista(
     });
   });
 
+  // 7. Soaring Aegean Seagulls circling coastal cliffs & sea (InstancedMesh wing pairs)
+  const gullCount = 14;
+  const gullMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.55,
+    side: THREE.DoubleSide,
+  });
+  const gullWings = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(0.92, 0.24),
+    gullMat,
+    gullCount * 2
+  );
+  gullWings.frustumCulled = false;
+  const gullSpecs = Array.from({ length: gullCount }, (_, i) => ({
+    cx: (i % 2 === 0 ? -1 : 1) * (16 + (i % 5) * 12),
+    cz: -28 - (i * 9) % 75,
+    rx: 12 + (i % 4) * 5,
+    rz: 9 + (i % 3) * 4,
+    y: 4.5 + (i % 6) * 2.2,
+    speed: 0.16 + (i % 4) * 0.035,
+    phase: i * 0.9,
+  }));
+  vista.add(gullWings);
+
   parentGroup.add(vista);
+
+  const gullDummy = new THREE.Object3D();
 
   return {
     update: (elapsed: number) => {
@@ -690,6 +829,27 @@ export function buildAncientGreeceVista(
         b.group.rotation.z = Math.sin(elapsed * 1.1 + b.phase) * 0.04;
         b.group.rotation.y = dir >= 0 ? 0 : Math.PI;
       }
+
+      for (let i = 0; i < gullCount; i++) {
+        const g = gullSpecs[i];
+        const t = elapsed * g.speed + g.phase;
+        const gx = g.cx + Math.cos(t) * g.rx;
+        const gz = g.cz + Math.sin(t) * g.rz;
+        const gy = g.y + Math.sin(t * 2.0) * 1.1;
+        const heading = Math.atan2(-Math.sin(t) * g.rx, Math.cos(t) * g.rz);
+        const flap = Math.sin(elapsed * 4.2 + g.phase * 2.0) * 0.36;
+
+        for (let w = 0; w < 2; w++) {
+          const side = w === 0 ? -1 : 1;
+          gullDummy.position.set(gx, gy, gz);
+          gullDummy.rotation.set(Math.PI / 2, heading, side * flap);
+          gullDummy.scale.set(1, 1, 1);
+          gullDummy.translateX(side * 0.42);
+          gullDummy.updateMatrix();
+          gullWings.setMatrixAt(i * 2 + w, gullDummy.matrix);
+        }
+      }
+      gullWings.instanceMatrix.needsUpdate = true;
     },
   };
 }

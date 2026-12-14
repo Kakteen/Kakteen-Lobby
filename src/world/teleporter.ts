@@ -11,7 +11,8 @@ const _dummy = new THREE.Object3D();
 export function createTeleporterPad(
   accentHex: string,
   secondaryHex: string,
-  textures: TextureLibrary
+  textures: TextureLibrary,
+  isLowEnd = false
 ): TeleporterInstance {
   const group = new THREE.Group();
   const accent = new THREE.Color(accentHex);
@@ -36,7 +37,6 @@ export function createTeleporterPad(
     color: 0x1e2538,
     roughness: 0.72,
     metalness: 0.25,
-    flatShading: true,
   });
   const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.42, 0.2, 8), baseMat);
   basePlinth.position.y = 0.1;
@@ -128,8 +128,8 @@ export function createTeleporterPad(
   beam.position.y = 2.4;
   group.add(beam);
 
-  // 7. Ambient + Charging Instanced Voxel Swarm (140 cubes)
-  const voxelCount = 140;
+  // 7. Ambient + Charging Instanced Voxel Swarm (140 desktop / 64 mobile)
+  const voxelCount = isLowEnd ? 64 : 140;
   const voxelGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
   const voxelMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,

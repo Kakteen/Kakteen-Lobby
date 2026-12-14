@@ -335,7 +335,7 @@ export function buildLobbyAtrium(
   const atriumGroup = new THREE.Group();
   atriumGroup.name = 'LobbyAtrium';
 
-  // 1. Bright Diffused Daylight Sky Dome (visible through glass skylight & South Ancient Greece horizon)
+  // 1. Realistic Sunlit Atmospheric Sky Dome with Drifting Layered Clouds
   const skyGeo = new THREE.SphereGeometry(380, 28, 20);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -344,6 +344,7 @@ export function buildLobbyAtrium(
     uniforms: {
       uTime: { value: 0 },
       uHorizonColor: { value: new THREE.Color(0xb8cbe0) },
+      uSunDir: { value: new THREE.Vector3(-22, 34, 20).normalize() },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -357,20 +358,62 @@ export function buildLobbyAtrium(
       varying vec3 vWorldPos;
       uniform float uTime;
       uniform vec3 uHorizonColor;
+      uniform vec3 uSunDir;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float noise2(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      float cloudFbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 3; i++) {
+          v += a * noise2(p);
+          p = p * 2.04 + vec2(11.3, 7.1);
+          a *= 0.5;
+        }
+        return v;
+      }
+
       void main() {
         vec3 dir = normalize(vWorldPos);
         float h = clamp(dir.y, -0.15, 1.0);
 
         vec3 horizon = uHorizonColor;
-        vec3 midSky = vec3(0.28, 0.48, 0.72);
-        vec3 zenith = vec3(0.42, 0.60, 0.82);
+        vec3 midSky = vec3(0.24, 0.46, 0.73);
+        vec3 zenith = vec3(0.32, 0.54, 0.80);
 
-        vec3 col = mix(horizon, midSky, smoothstep(0.01, 0.34, h));
-        col = mix(col, zenith, smoothstep(0.34, 0.9, h));
+        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.32, h));
+        col = mix(col, zenith, smoothstep(0.32, 0.92, h));
 
-        // Soft diffused sunlit cloud sheen overhead
-        float cloud = sin(dir.x * 4.5 + uTime * 0.03) * cos(dir.z * 3.8 - uTime * 0.025);
-        col += vec3(0.03, 0.03, 0.03) * smoothstep(0.0, 0.9, cloud) * smoothstep(0.15, 0.7, h);
+        // Warm Rayleigh/Mie solar glow matching keyLight direction
+        float sunAmt = max(dot(dir, uSunDir), 0.0);
+        col += vec3(0.95, 0.84, 0.65) * pow(sunAmt, 8.0) * 0.18;
+        col += vec3(1.0, 0.96, 0.86) * pow(sunAmt, 160.0) * 0.45;
+
+        // Soft drifting Mediterranean cumulus & high cirrus wisps
+        if (h > 0.02) {
+          vec2 uv = dir.xz / (h + 0.24);
+          float c1 = cloudFbm(uv * 1.15 + vec2(uTime * 0.008, -uTime * 0.005));
+          float c2 = cloudFbm(uv * 2.4 - vec2(uTime * 0.012, uTime * 0.007));
+          float density = smoothstep(0.49, 0.82, c1 * 0.7 + c2 * 0.3);
+          float horizonFade = smoothstep(0.02, 0.22, h);
+          vec3 cloudCol = mix(vec3(0.88, 0.91, 0.96), vec3(1.0, 0.97, 0.90), pow(sunAmt, 3.0) * 0.6);
+          col = mix(col, cloudCol, density * 0.58 * horizonFade);
+        }
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -508,7 +551,7 @@ export function buildLobbyAtrium(
   basinBand.position.y = 0.19;
   fountainGroup.add(basinBand);
 
-  // Glowing animated cerulean water surface shader
+  // Crystalline sunlit water surface shader with concentric ripples & caustics
   const fountainWaterMat = new THREE.ShaderMaterial({
     transparent: true,
     uniforms: {
@@ -527,13 +570,16 @@ export function buildLobbyAtrium(
       void main() {
         vec2 p = (vUv - 0.5) * 2.0;
         float r = length(p);
-        float wave1 = sin(r * 22.0 - uTime * 3.8);
-        float wave2 = cos(p.x * 16.0 + p.y * 14.0 + uTime * 2.4);
-        float caustic = smoothstep(0.35, 0.95, wave1 * 0.5 + wave2 * 0.5);
-        vec3 deep = vec3(0.08, 0.38, 0.58);
-        vec3 shallow = vec3(0.24, 0.72, 0.92);
-        vec3 col = mix(deep, shallow, caustic * 0.55 + (1.0 - smoothstep(0.0, 1.0, r)) * 0.3);
-        gl_FragColor = vec4(col, 0.88);
+        float ripple = sin(r * 28.0 - uTime * 4.4) * 0.5 + 0.5;
+        float waveA = sin(p.x * 18.0 + uTime * 2.6) * cos(p.y * 16.0 - uTime * 2.1);
+        float waveB = cos((p.x - p.y) * 14.0 + uTime * 3.0);
+        float caustic = smoothstep(0.32, 0.96, ripple * 0.48 + (waveA * 0.5 + 0.5) * 0.32 + (waveB * 0.5 + 0.5) * 0.25);
+        vec3 deep = vec3(0.06, 0.34, 0.54);
+        vec3 shallow = vec3(0.24, 0.74, 0.92);
+        vec3 sparkle = vec3(0.86, 0.96, 1.0);
+        vec3 col = mix(deep, shallow, caustic * 0.62 + (1.0 - smoothstep(0.0, 1.0, r)) * 0.28);
+        col += sparkle * pow(caustic, 3.0) * 0.38;
+        gl_FragColor = vec4(col, 0.87);
       }
     `,
   });
@@ -601,27 +647,45 @@ export function buildLobbyAtrium(
 
   gardenGroup.add(fountainGroup);
 
-  // 4 Symmetrical Conservatory Parterre Garden Beds (trimmed hedges, cypress/laurel topiaries, colorful blossoms, lanterns)
+  // 4 Symmetrical Conservatory Parterre Garden Beds (trimmed hedges, cypress/laurel topiaries, ferns, flowers, river stones)
   const turfMat = new THREE.MeshStandardMaterial({
     map: textures.gardenTurf,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.015,
     roughness: 0.88,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
   const shrubMat = new THREE.MeshStandardMaterial({
-    color: 0x265c36,
+    color: 0x2a663b,
     roughness: 0.82,
   });
   const canopyMat = new THREE.MeshStandardMaterial({
-    color: 0x1e4a2b,
+    color: 0x20522f,
     roughness: 0.78,
   });
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
-  const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xa65336, roughness: 0.78 });
+  const oliveLeafIndoorMat = new THREE.MeshStandardMaterial({
+    color: 0x627c4d,
+    roughness: 0.82,
+  });
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: 0x5c3a21,
+    bumpMap: textures.barkBump,
+    bumpScale: 0.028,
+    roughness: 0.9,
+  });
+  const terracottaMat = new THREE.MeshStandardMaterial({
+    color: 0xa65336,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.012,
+    roughness: 0.78,
+  });
   const flowerColors = [0xf472b6, 0xfbbf24, 0xfef3c7, 0xc084fc];
 
   const bedCenters = layout.gardenBedCenters;
+  const fernPositions: Array<[number, number, number, number, number]> = [];
+  const riverStonePositions: Array<[number, number, number, number]> = [];
 
   bedCenters.forEach(([bx, bz], bedIdx) => {
     const bed = new THREE.Group();
@@ -673,17 +737,30 @@ export function buildLobbyAtrium(
       bed.add(cypress);
     }
 
+    // Arching broad-leaf fern fronds & smooth decorative river stones around each bed
+    for (let f = 0; f < 10; f++) {
+      const ang = (f / 10) * Math.PI * 2 + bedIdx * 0.4;
+      const fx = bx + Math.cos(ang) * 0.62;
+      const fz = bz + Math.sin(ang) * 0.44;
+      fernPositions.push([fx, 0.43, fz, ang, 0.82 + (f % 3) * 0.14]);
+    }
+    for (let s = 0; s < 6; s++) {
+      const rx = bx + ((s % 3) - 1) * 0.88 + (s % 2 === 0 ? 0.18 : -0.18);
+      const rz = bz + (s < 3 ? -0.52 : 0.52);
+      riverStonePositions.push([rx, 0.42, rz, 0.85 + (s % 3) * 0.2]);
+    }
+
     // Colorful flowering shrub blossoms dotted inside each garden bed
-    for (let f = 0; f < 6; f++) {
-      const fx = ((f % 3) - 1) * 0.78 + (f % 2 === 0 ? 0.14 : -0.14);
-      const fz = f < 3 ? -0.34 : 0.34;
+    for (let f = 0; f < 8; f++) {
+      const fx = ((f % 4) - 1.5) * 0.66 + (f % 2 === 0 ? 0.1 : -0.1);
+      const fz = f < 4 ? -0.32 : 0.32;
       const flowerMat = new THREE.MeshStandardMaterial({
         color: flowerColors[(f + bedIdx) % flowerColors.length],
         emissive: flowerColors[(f + bedIdx) % flowerColors.length],
-        emissiveIntensity: 0.18,
+        emissiveIntensity: 0.16,
         roughness: 0.55,
       });
-      const bloom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.12, 0), flowerMat);
+      const bloom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), flowerMat);
       bloom.position.set(fx, 0.54, fz);
       bed.add(bloom);
     }
@@ -699,6 +776,211 @@ export function buildLobbyAtrium(
 
     gardenGroup.add(bed);
   });
+
+  // Instanced broad-leaf ferns & river stones across all 4 garden beds (2 draw calls)
+  const fernFrondGeo = new THREE.ConeGeometry(0.14, 0.55, 5);
+  fernFrondGeo.translate(0, 0.275, 0);
+  const fernsMesh = new THREE.InstancedMesh(fernFrondGeo, shrubMat, fernPositions.length);
+  const stonePebbleMat = new THREE.MeshStandardMaterial({
+    color: 0x9ca3af,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.015,
+    roughness: 0.72,
+  });
+  const pebbleMesh = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(0.13, 1),
+    stonePebbleMat,
+    riverStonePositions.length
+  );
+  const gDummy = new THREE.Object3D();
+  fernPositions.forEach(([fx, fy, fz, ang, sc], idx) => {
+    gDummy.position.set(fx, fy, fz);
+    gDummy.rotation.set(0.65, ang, 0);
+    gDummy.scale.set(sc * 1.1, sc, sc * 0.45);
+    gDummy.updateMatrix();
+    fernsMesh.setMatrixAt(idx, gDummy.matrix);
+  });
+  riverStonePositions.forEach(([rx, ry, rz, sc], idx) => {
+    gDummy.position.set(rx, ry, rz);
+    gDummy.rotation.set(0.15 * idx, idx * 0.7, 0);
+    gDummy.scale.set(sc * 1.35, sc * 0.62, sc);
+    gDummy.updateMatrix();
+    pebbleMesh.setMatrixAt(idx, gDummy.matrix);
+  });
+  fernsMesh.computeBoundingSphere();
+  pebbleMesh.computeBoundingSphere();
+  gardenGroup.add(fernsMesh, pebbleMesh);
+
+  // Sculpted Colonnade Olive & Bay-Laurel Urn Planters (tucked cleanly flush with inner piers & terrace corners)
+  const planterLocations: Array<[number, number, number, boolean]> = [
+    // Ground floor arcade piers (inside edge at |x| = 10.44 -> clear at |x| = 10.0, zero walkway obstruction)
+    [-10.0, 0, -3.1, true],
+    [10.0, 0, -3.1, true],
+    [-10.0, 0, 3.1, false],
+    [10.0, 0, 3.1, false],
+    [-10.0, 0, 15.5, true],
+    [10.0, 0, 15.5, true],
+    [-10.0, 0, 21.7, false],
+    [10.0, 0, 21.7, false],
+    // South Portico Framing Planters (clear of Gauntlet arch ±1.8 and Highscore Monument -3.85)
+    [-7.4, 0, 26.8, true],
+    [7.4, 0, 26.8, true],
+    // Upper Gallery Corner Terrace Planters (y = 5.0)
+    [-10.3, layout.upperGalleryY, -14.8, true],
+    [10.3, layout.upperGalleryY, -14.8, true],
+    [-10.3, layout.upperGalleryY, 24.3, false],
+    [10.3, layout.upperGalleryY, 24.3, false],
+  ];
+
+  const planterPotMesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.42, 0.28, 0.56, 10),
+    terracottaMat,
+    planterLocations.length
+  );
+  const planterRimMesh = new THREE.InstancedMesh(
+    new THREE.TorusGeometry(0.42, 0.055, 6, 12),
+    terracottaMat,
+    planterLocations.length
+  );
+  const planterTrunkMesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.065, 0.1, 1.15, 7),
+    trunkMat,
+    planterLocations.length
+  );
+  const planterCanopyMain = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(0.64, 1),
+    oliveLeafIndoorMat,
+    planterLocations.length
+  );
+  const planterCanopySub = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(0.44, 1),
+    shrubMat,
+    planterLocations.length
+  );
+
+  const leafTintColor = new THREE.Color();
+  planterLocations.forEach(([px, py, pz, isOlive], idx) => {
+    gDummy.rotation.set(0, idx * 1.1, 0);
+    gDummy.scale.setScalar(1);
+    gDummy.position.set(px, py + 0.28, pz);
+    gDummy.updateMatrix();
+    planterPotMesh.setMatrixAt(idx, gDummy.matrix);
+
+    gDummy.position.set(px, py + 0.56, pz);
+    gDummy.rotation.set(Math.PI / 2, 0, 0);
+    gDummy.updateMatrix();
+    planterRimMesh.setMatrixAt(idx, gDummy.matrix);
+
+    gDummy.rotation.set(0, idx * 0.9, 0.04 * (idx % 2 === 0 ? 1 : -1));
+    gDummy.position.set(px, py + 1.08, pz);
+    gDummy.updateMatrix();
+    planterTrunkMesh.setMatrixAt(idx, gDummy.matrix);
+
+    gDummy.position.set(px, py + 1.85, pz);
+    gDummy.scale.set(isOlive ? 1.18 : 0.92, isOlive ? 0.88 : 1.25, isOlive ? 1.12 : 0.92);
+    gDummy.updateMatrix();
+    planterCanopyMain.setMatrixAt(idx, gDummy.matrix);
+
+    gDummy.position.set(px + (idx % 2 === 0 ? 0.24 : -0.24), py + 2.24, pz + 0.14);
+    gDummy.scale.setScalar(isOlive ? 0.92 : 0.78);
+    gDummy.updateMatrix();
+    planterCanopySub.setMatrixAt(idx, gDummy.matrix);
+
+    leafTintColor.setHex(isOlive ? 0x8ea874 : 0x3f7a4b).offsetHSL(0, 0, (idx % 3) * 0.03 - 0.03);
+    planterCanopyMain.setColorAt(idx, leafTintColor);
+  });
+  planterPotMesh.computeBoundingSphere();
+  planterRimMesh.computeBoundingSphere();
+  planterTrunkMesh.computeBoundingSphere();
+  planterCanopyMain.computeBoundingSphere();
+  planterCanopySub.computeBoundingSphere();
+  if (planterCanopyMain.instanceColor) planterCanopyMain.instanceColor.needsUpdate = true;
+  gardenGroup.add(
+    planterPotMesh,
+    planterRimMesh,
+    planterTrunkMesh,
+    planterCanopyMain,
+    planterCanopySub
+  );
+
+  // Cascading Atrium Ivy Garlands & Hanging Blossoms along Upper Gallery Balconies & Piers
+  const ivySpots: Array<[number, number, number]> = [];
+  for (const side of [-1, 1]) {
+    for (const iz of [-6.2, -3.1, 0, 3.1, 6.2, 9.3, 12.4, 15.5, 18.6, 21.7]) {
+      ivySpots.push([side * 10.72, 4.92, iz]);
+    }
+  }
+  for (const ix of [-8.0, -4.5, 4.5, 8.0]) {
+    ivySpots.push([ix, 4.92, -9.65]);
+    ivySpots.push([ix, 4.92, 24.85]);
+  }
+
+  const ivyLeafMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.84,
+  });
+  const ivyClusters = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(0.24, 0),
+    ivyLeafMat,
+    ivySpots.length * 4
+  );
+  const ivyColor = new THREE.Color();
+  ivySpots.forEach(([ix, iy, iz], sIdx) => {
+    for (let k = 0; k < 4; k++) {
+      const mIdx = sIdx * 4 + k;
+      const drop = k * 0.34;
+      gDummy.position.set(
+        ix + Math.sin(mIdx * 1.7) * 0.14,
+        iy - drop,
+        iz + Math.cos(mIdx * 2.1) * 0.18
+      );
+      gDummy.rotation.set(mIdx * 0.4, mIdx * 0.9, 0);
+      const sc = 1.15 - k * 0.18;
+      gDummy.scale.set(sc, sc * 1.25, sc * 0.9);
+      gDummy.updateMatrix();
+      ivyClusters.setMatrixAt(mIdx, gDummy.matrix);
+      ivyColor.setHex(k === 3 && sIdx % 3 === 0 ? 0xf472b6 : k % 2 === 0 ? 0x2d6a3e : 0x3f844e);
+      ivyClusters.setColorAt(mIdx, ivyColor);
+    }
+  });
+  ivyClusters.computeBoundingSphere();
+  if (ivyClusters.instanceColor) ivyClusters.instanceColor.needsUpdate = true;
+  gardenGroup.add(ivyClusters);
+
+  // 16 Animated Fluttering Conservatory Butterflies hovering over Garden Beds & Fountain
+  const butterflyCount = 16;
+  const butterflyMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0x332211,
+    emissiveIntensity: 0.25,
+    roughness: 0.5,
+    side: THREE.DoubleSide,
+  });
+  const butterflyWings = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(0.14, 0.09),
+    butterflyMat,
+    butterflyCount * 2
+  );
+  butterflyWings.frustumCulled = false;
+  const bColors = [0xfbbf24, 0x38bdf8, 0xf472b6, 0xfef08a];
+  const bColor = new THREE.Color();
+  const butterflySpecs = Array.from({ length: butterflyCount }, (_, i) => {
+    const bed = bedCenters[i % bedCenters.length];
+    bColor.setHex(bColors[i % bColors.length]);
+    butterflyWings.setColorAt(i * 2, bColor);
+    butterflyWings.setColorAt(i * 2 + 1, bColor);
+    return {
+      cx: bed[0],
+      cz: bed[1],
+      rx: 0.75 + (i % 3) * 0.35,
+      rz: 0.55 + (i % 2) * 0.3,
+      baseY: 1.05 + (i % 4) * 0.24,
+      speed: 0.55 + (i % 5) * 0.12,
+      phase: i * 1.45,
+    };
+  });
+  if (butterflyWings.instanceColor) butterflyWings.instanceColor.needsUpdate = true;
+  gardenGroup.add(butterflyWings);
 
   // 2 Sittable Carved Marble Garden Benches positioned along the wide Fountain Promenade (x = ±4.72, z = 7.0)
   for (const benchSpec of layout.benches) {
@@ -2402,6 +2684,28 @@ export function buildLobbyAtrium(
         waterDrops.setMatrixAt(i, dropDummy.matrix);
       }
       waterDrops.instanceMatrix.needsUpdate = true;
+
+      // Animate fluttering Conservatory butterflies above garden beds
+      for (let i = 0; i < butterflyCount; i++) {
+        const b = butterflySpecs[i];
+        const t = elapsed * b.speed + b.phase;
+        const bx = b.cx + Math.cos(t) * b.rx;
+        const bz = b.cz + Math.sin(t * 1.3) * b.rz;
+        const by = b.baseY + Math.sin(t * 2.7) * 0.22;
+        const heading = Math.atan2(Math.cos(t * 1.3) * b.rz * 1.3, -Math.sin(t) * b.rx);
+        const flap = Math.sin(elapsed * 14.0 + b.phase * 3.0) * 0.72;
+
+        for (let w = 0; w < 2; w++) {
+          const side = w === 0 ? -1 : 1;
+          dropDummy.position.set(bx, by, bz);
+          dropDummy.rotation.set(Math.PI / 2, heading, side * flap);
+          dropDummy.scale.set(1, 1, 1);
+          dropDummy.translateX(side * 0.065);
+          dropDummy.updateMatrix();
+          butterflyWings.setMatrixAt(i * 2 + w, dropDummy.matrix);
+        }
+      }
+      butterflyWings.instanceMatrix.needsUpdate = true;
     },
   };
 }

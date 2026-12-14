@@ -492,10 +492,10 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         isSoftwareGl
           ? 1
           : isMobileDevice
-          ? Math.min(window.devicePixelRatio, 1.25)
+          ? Math.min(window.devicePixelRatio, 1.15)
           : Math.min(window.devicePixelRatio, 1.5)
       );
-      // Crisp single-pass shadow map on every device (desktop & mobile)
+      // Crisp single-pass shadow map on every device (cached statically on mobile)
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFShadowMap;
       renderer.setSize(container.clientWidth, container.clientHeight);
@@ -542,7 +542,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.55);
       keyLight.position.set(-22, 34, 20);
       keyLight.castShadow = !isSoftwareGl;
-      const shadowRes = isMobileDevice ? 1024 : 1536;
+      const shadowRes = isMobileDevice ? 768 : 1536;
       keyLight.shadow.mapSize.set(shadowRes, shadowRes);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 96;
@@ -642,6 +642,20 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         upperRoomsCtx.setCollectedRelics(collectedRelics);
       };
       syncSecretState();
+
+      // Freeze world matrices for purely static Atrium & Exterior architecture
+      scene.updateMatrixWorld(true);
+      const atriumObj = scene.getObjectByName('LobbyAtrium');
+      if (atriumObj) {
+        atriumObj.traverse((obj) => {
+          obj.matrixAutoUpdate = false;
+        });
+      }
+
+      if (isMobileDevice && !isSoftwareGl) {
+        renderer.shadowMap.autoUpdate = false;
+        renderer.shadowMap.needsUpdate = true;
+      }
 
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
@@ -977,6 +991,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         };
         frameId = window.setTimeout(poll, 5);
       };
+
+      let lastMobileShadowRefreshMs = 0;
 
       const tick = (timestamp?: number) => {
         if (disposed) return;
@@ -1663,7 +1679,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
 
         if (
           changedDiscrete ||
-          ((sim.teleportGame || parkourRun.active || hasActivePowerUp) && nowMs - lastHudPush > 45)
+          ((sim.teleportGame || parkourRun.active || hasActivePowerUp) &&
+            nowMs - lastHudPush > (isMobileDevice ? 90 : 45))
         ) {
           lastHudPush = nowMs;
           lastHud.currentZoneTitle = nextTitle;
@@ -1701,6 +1718,17 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
             powerUpBanner: activePickup,
           };
           onHudChangeRef.current({ ...lastHud });
+        }
+
+        if (
+          isMobileDevice &&
+          !isSoftwareGl &&
+          remoteAvatars.size > 0 &&
+          remotePlayersVisibleRef.current &&
+          nowMs - lastMobileShadowRefreshMs > 250
+        ) {
+          lastMobileShadowRefreshMs = nowMs;
+          renderer.shadowMap.needsUpdate = true;
         }
 
         renderer.render(scene, camera);

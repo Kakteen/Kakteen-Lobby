@@ -338,27 +338,47 @@ export function buildAtriumExterior(
     }
   }
 
-  // Coastal Mediterranean Cypress Trees & Olive Clusters on outer Acropolis cliff shoulders
+  // Coastal Mediterranean Cypress, Olive Trees, Umbrella Pines, Flowering Scrub & Mossy Boulders
   const cliffTrees: Array<[number, number, number, number]> = [
     [-44, -4.1, -16, 1.15],
     [-48, -4.1, -6, 1.35],
     [-47, -4.1, 4, 1.1],
     [-36, -5.1, 24, 1.05],
+    [-34, -5.1, 14, 1.2],
     [35, -5.1, 24, 1.05],
+    [33, -5.1, 13, 1.18],
     [47, -4.4, -14, 1.25],
     [49, -5.1, -4, 1.4],
     [47, -5.1, 7, 1.1],
     [-16, -3.9, -29, 1.3],
+    [-22, -3.9, -24, 1.15],
     [0, -3.9, -31, 1.45],
     [16, -3.9, -29, 1.25],
+    [23, -4.1, -24, 1.12],
   ];
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d4a31, roughness: 0.86 });
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: 0x5c4033,
+    bumpMap: textures.barkBump,
+    bumpScale: 0.03,
+    roughness: 0.9,
+  });
+  const foliageMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.85,
+  });
   const cTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.22, 1.6, 6), trunkMat, cliffTrees.length);
-  const cCrowns = new THREE.InstancedMesh(new THREE.ConeGeometry(0.95, 5.4, 9), leafMat, cliffTrees.length);
+  const cCrowns = new THREE.InstancedMesh(new THREE.ConeGeometry(0.95, 5.4, 9), foliageMat, cliffTrees.length);
+  const oCrowns = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.45, 1), foliageMat, cliffTrees.length);
+  const oTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.24, 1.4, 6), trunkMat, cliffTrees.length);
+  const extShrubs = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.75, 0), foliageMat, cliffTrees.length * 2);
+  const extBoulders = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.9, 0), cliffMat, cliffTrees.length);
+
   const dummy = new THREE.Object3D();
+  const extTint = new THREE.Color();
   cliffTrees.forEach(([tx, ty, tz, s], idx) => {
+    // Slender cypress
     dummy.position.set(tx, ty + 0.75 * s, tz);
+    dummy.rotation.set(0, idx * 0.7, 0);
     dummy.scale.setScalar(s);
     dummy.updateMatrix();
     cTrunks.setMatrixAt(idx, dummy.matrix);
@@ -367,10 +387,59 @@ export function buildAtriumExterior(
     dummy.scale.setScalar(s);
     dummy.updateMatrix();
     cCrowns.setMatrixAt(idx, dummy.matrix);
+    extTint.setHex(idx % 2 === 0 ? 0x2a4b2e : 0x355c39);
+    cCrowns.setColorAt(idx, extTint);
+
+    // Adjacent spreading Mediterranean olive / umbrella pine
+    const ox = tx + (tx < 0 ? -2.2 : 2.2);
+    const oz = tz + (idx % 2 === 0 ? 1.8 : -1.8);
+    const os = s * 0.92;
+    dummy.position.set(ox, ty + 0.65 * os, oz);
+    dummy.rotation.set(0.05, idx * 1.1, 0.04);
+    dummy.scale.setScalar(os);
+    dummy.updateMatrix();
+    oTrunks.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(ox, ty + 2.0 * os, oz);
+    dummy.scale.set(os * 1.25, os * 0.75, os * 1.15);
+    dummy.updateMatrix();
+    oCrowns.setMatrixAt(idx, dummy.matrix);
+    extTint.setHex(idx % 3 === 0 ? 0x6f895b : idx % 3 === 1 ? 0x4b7744 : 0x7a9465);
+    oCrowns.setColorAt(idx, extTint);
+
+    // Flowering coastal scrub bushes
+    for (let k = 0; k < 2; k++) {
+      const sIdx = idx * 2 + k;
+      dummy.position.set(
+        tx + (k === 0 ? 1.3 : -1.1),
+        ty + 0.34,
+        tz + (k === 0 ? 1.4 : -1.2)
+      );
+      dummy.rotation.set(0.2, sIdx * 1.3, 0.1);
+      dummy.scale.set(s * 1.1, s * 0.68, s);
+      dummy.updateMatrix();
+      extShrubs.setMatrixAt(sIdx, dummy.matrix);
+      extTint.setHex(sIdx % 4 === 0 ? 0xe11d74 : sIdx % 5 === 0 ? 0xf59e0b : 0x487442);
+      extShrubs.setColorAt(sIdx, extTint);
+    }
+
+    // Mossy coastal limestone boulders
+    dummy.position.set(tx - (tx < 0 ? 1.4 : -1.4), ty + 0.28, tz - 1.4);
+    dummy.rotation.set(idx * 0.4, idx * 0.9, 0.18);
+    dummy.scale.set(s * 1.15, s * 0.58, s * 0.92);
+    dummy.updateMatrix();
+    extBoulders.setMatrixAt(idx, dummy.matrix);
   });
   cTrunks.computeBoundingSphere();
   cCrowns.computeBoundingSphere();
-  ext.add(cTrunks, cCrowns);
+  oTrunks.computeBoundingSphere();
+  oCrowns.computeBoundingSphere();
+  extShrubs.computeBoundingSphere();
+  extBoulders.computeBoundingSphere();
+  if (cCrowns.instanceColor) cCrowns.instanceColor.needsUpdate = true;
+  if (oCrowns.instanceColor) oCrowns.instanceColor.needsUpdate = true;
+  if (extShrubs.instanceColor) extShrubs.instanceColor.needsUpdate = true;
+  ext.add(cTrunks, cCrowns, oTrunks, oCrowns, extShrubs, extBoulders);
 
   // ============================================================================
   // 2. UPPER ATRIUM SIDE-AISLE ROOFS, BALUSTRADES & NORTH TEMPLE PEDIMENT (y >= 13.9)

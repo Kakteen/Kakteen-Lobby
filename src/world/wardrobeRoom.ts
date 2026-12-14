@@ -36,6 +36,8 @@ export function buildWardrobeRoom(
 
   const parquetMat = new THREE.MeshStandardMaterial({
     map: textures.libraryWood,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.015,
     roughness: 0.52,
     metalness: 0.08,
     polygonOffset: true,
@@ -49,7 +51,10 @@ export function buildWardrobeRoom(
   });
   const marbleMat = new THREE.MeshStandardMaterial({
     map: textures.atriumMarble,
-    roughness: 0.34,
+    bumpMap: textures.marbleBump,
+    bumpScale: 0.01,
+    roughnessMap: textures.marbleRoughness,
+    roughness: 0.58,
     metalness: 0.08,
   });
   const brassMat = new THREE.MeshStandardMaterial({
@@ -98,6 +103,8 @@ export function buildWardrobeRoom(
   // Exterior Neo-Renaissance travertine stone cladding & roof cornice (strictly East of Atrium South belt cornice!)
   const extStoneMat = new THREE.MeshStandardMaterial({
     map: textures.atriumUpperStone,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.02,
     roughness: 0.68,
     metalness: 0.04,
   });

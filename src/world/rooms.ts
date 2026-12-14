@@ -616,8 +616,8 @@ function decorateMarioRoom(
     coins.push(coin);
   }
 
-  // Low-poly puffy clouds near ceiling
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+  // Soft clouds near ceiling
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
   for (const [cx, cy, cz] of [
     [-2.5, h - 0.7, -4.5],
     [2.8, h - 0.8, -6.2],
@@ -636,7 +636,12 @@ function decorateMarioRoom(
   // Back-wall Goal Flagpole & Mini Castle Battlement
   const castleGroup = new THREE.Group();
   castleGroup.position.set(0, 0, -d + 1.2);
-  const castleStoneMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.85, flatShading: true });
+  const castleStoneMat = new THREE.MeshStandardMaterial({
+    color: 0x9ca3af,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.02,
+    roughness: 0.85,
+  });
   const keep = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.5, 1.2), castleStoneMat);
   keep.position.y = 1.25;
   castleGroup.add(keep);
@@ -717,7 +722,6 @@ function decorateSpaceshipRoom(
     color: 0x29334b,
     roughness: 0.35,
     metalness: 0.85,
-    flatShading: true,
   });
 
   // Structural Starship Bulkhead Ribs
@@ -1159,6 +1163,8 @@ function decorateKartlstubnRoom(
 
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.tavernFloor,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.015,
     roughness: 0.62,
     metalness: 0.08,
   });
@@ -2375,6 +2381,8 @@ function decorateSunlineDriftRoom(
 
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.sunlineRoad,
+    bumpMap: textures.asphaltBump,
+    bumpScale: 0.016,
     roughness: 0.48,
     metalness: 0.14,
   });
@@ -2973,7 +2981,7 @@ export function buildThemedRooms(
   scene: THREE.Scene,
   layout: WorldLayout,
   textures: TextureLibrary,
-  _skipTransmission: boolean
+  isLowEnd: boolean
 ): RoomsUpdateContext {
   const rooms: ActiveRoomHandle[] = [];
   const propColliders: CircleCollider[] = [];
@@ -3108,7 +3116,8 @@ export function buildThemedRooms(
     const teleporter = createTeleporterPad(
       placement.game.accentColor,
       placement.game.secondaryColor,
-      textures
+      textures,
+      isLowEnd
     );
     teleporter.group.position.set(teleLocalX, 0, teleLocalZ);
     roomGroup.add(teleporter.group);

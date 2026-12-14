@@ -134,10 +134,12 @@ export function buildParkourCourse(
   group.rotation.y = -placement.angle;
 
   // 1. Endless Ancient Greece Aegean Sea, Acropolis & Peloponnesian Horizon
-  const greeceVista = buildAncientGreeceVista(group, 0xc4d0de);
+  const greeceVista = buildAncientGreeceVista(group, 0xb8cbe0);
 
   const wallMat = new THREE.MeshStandardMaterial({
     map: textures.parkourWall,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.022,
     color: 0xffffff,
     roughness: 0.78,
     metalness: 0.05,
@@ -146,6 +148,8 @@ export function buildParkourCourse(
   // Launch Deck Marble Flagstone Terrace (lx: -3.2..+3.2, lz: 0..-4.6)
   const deckMat = new THREE.MeshStandardMaterial({
     map: textures.parkourStone,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.018,
     roughness: 0.7,
     metalness: 0.06,
   });
@@ -162,6 +166,20 @@ export function buildParkourCourse(
   guardR.position.set(3.15, 0.75, -2.4);
   group.add(guardR);
 
+  // Flanking coastal limestone ledges with Mediterranean olive shrubs outside launch parapets
+  const coastalShrubMat = new THREE.MeshStandardMaterial({ color: 0x4f7245, roughness: 0.86 });
+  for (const sx of [-1, 1]) {
+    const ledge = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.4, 3.2), wallMat);
+    ledge.position.set(sx * 3.85, -0.75, -2.6);
+    const bush1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.58, 1), coastalShrubMat);
+    bush1.scale.set(1.15, 0.85, 1.2);
+    bush1.position.set(sx * 3.85, 0.25, -1.9);
+    const bush2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.48, 1), coastalShrubMat);
+    bush2.scale.set(1.05, 0.9, 1.1);
+    bush2.position.set(sx * 3.82, 0.22, -3.2);
+    group.add(ledge, bush1, bush2);
+  }
+
   // Glowing Start Timer Strip at lz = -3.9
   const startStrip = new THREE.Mesh(
     new THREE.BoxGeometry(5.6, 0.06, 0.36),
@@ -177,12 +195,15 @@ export function buildParkourCourse(
   // Materials for Ancient Greek Marble, Obsidian & Bronze Parkour Blocks
   const pillarStoneMat = new THREE.MeshStandardMaterial({
     color: 0xd8cebe,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.02,
     roughness: 0.62,
     metalness: 0.08,
-    flatShading: true,
   });
   const beamMat = new THREE.MeshStandardMaterial({
     map: textures.timber,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.015,
     color: 0xe2d5c2,
     roughness: 0.65,
     metalness: 0.12,
@@ -208,9 +229,10 @@ export function buildParkourCourse(
   });
   const obstacleWallMat = new THREE.MeshStandardMaterial({
     color: 0x5c4d41,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.022,
     roughness: 0.64,
     metalness: 0.28,
-    flatShading: true,
   });
   const hazardBronzeMat = new THREE.MeshStandardMaterial({
     color: 0x4b2f1c,
