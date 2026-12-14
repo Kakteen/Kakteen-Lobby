@@ -2682,13 +2682,12 @@ export function buildLobbyAtrium(
   }
   const labelTexture = new THREE.CanvasTexture(labelCanvas);
   labelTexture.colorSpace = THREE.SRGBColorSpace;
-  const labelMaterial = new THREE.MeshBasicMaterial({ map: labelTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.62), labelMaterial);
+  const labelMaterial = new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: true });
+  const label = new THREE.Sprite(labelMaterial);
   label.position.set(0, 1.42, 0);
+  label.scale.set(2.5, 0.62, 1);
+  label.renderOrder = 10;
   funnyButton.add(label);
-  const labelBack = label.clone();
-  labelBack.rotation.y = Math.PI;
-  funnyButton.add(labelBack);
   const glow = new THREE.PointLight(0xff263f, 3.2, 5.5, 2);
   glow.position.y = 0.9;
   funnyButton.add(glow);
