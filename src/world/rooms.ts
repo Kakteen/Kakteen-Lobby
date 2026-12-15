@@ -1817,655 +1817,6 @@ function decorateCipherMeshRoom(
   });
 }
 
-/** Theme 10: Organhaendler-Simulator — Schwarzmarkt operations and cryo-storage wing */
-/** Theme 10: Organhaendler-Simulator — Oakbridge Kryo-Bunker, OP-Saal & Live-EKG-Terminal */
-function decorateOrganhaendlerRoom(
-  roomGroup: THREE.Group,
-  placement: RoomPlacement,
-  textures: TextureLibrary,
-  propColliders: CircleCollider[],
-  animators: Array<(elapsed: number) => void>,
-  extStoneMat: THREE.Material,
-  extTrimMat: THREE.Material
-) {
-  const w = placement.roomWidth;
-  const d = placement.roomDepth;
-  const h = 4.65;
-  const cx = placement.shellCenterRightOffset;
-
-  const floorMat = new THREE.MeshStandardMaterial({
-    map: textures.organFloor,
-    bumpMap: textures.asphaltBump,
-    bumpScale: 0.015,
-    roughness: 0.3,
-    metalness: 0.58,
-  });
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: textures.organWall,
-    bumpMap: textures.stoneBump,
-    bumpScale: 0.018,
-    roughness: 0.5,
-    metalness: 0.38,
-  });
-  const ceilingMat = new THREE.MeshStandardMaterial({
-    color: 0x0b1017,
-    roughness: 0.78,
-  });
-
-  buildRoomShell(
-    roomGroup,
-    w,
-    d,
-    h,
-    placement.doorOpeningWidth,
-    floorMat,
-    wallMat,
-    ceilingMat,
-    placement.game.accentColor,
-    extStoneMat,
-    extTrimMat,
-    cx
-  );
-
-  const stainless = new THREE.MeshStandardMaterial({ color: 0xdbe3ec, roughness: 0.18, metalness: 0.92 });
-  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.38, metalness: 0.82 });
-  const copperMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.28, metalness: 0.85 });
-  const drapeMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.65 });
-  const cryoGlassMat = new THREE.MeshStandardMaterial({
-    color: 0xa5f3fc,
-    emissive: 0x0891b2,
-    emissiveIntensity: 0.35,
-    roughness: 0.15,
-    metalness: 0.2,
-    transparent: true,
-    opacity: 0.62,
-  });
-  const redLight = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    emissive: 0xef4444,
-    emissiveIntensity: 2.1,
-    roughness: 0.22,
-  });
-  const cyanLight = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0284c7,
-    emissiveIntensity: 1.9,
-    roughness: 0.22,
-  });
-  const sterileLampMat = new THREE.MeshStandardMaterial({
-    color: 0xf8fafc,
-    emissive: 0xe0f2fe,
-    emissiveIntensity: 1.45,
-    roughness: 0.2,
-  });
-
-  // Note: roomGroup has rotation.y = -placement.angle, so local -Z equals +forward in world coords.
-  const toWorld = (lx: number, lz: number): [number, number] => [
-    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
-    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
-  ];
-
-  // Ceiling surgical LED light troffers
-  for (const lz of [-3.4, -7.8, -12.0]) {
-    const trofferFrame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.08, 0.56), darkSteel);
-    trofferFrame.position.set(cx, h - 0.04, lz);
-    const trofferGlow = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.04, 0.38), sterileLampMat);
-    trofferGlow.position.set(cx, h - 0.075, lz);
-    roomGroup.add(trofferFrame, trofferGlow);
-  }
-
-  // Cryo-Vault Organ Banks along West/East walls (2 banks on each side, leaving center aisle clear)
-  for (const side of [-1, 1]) {
-    for (const bankZ of [-4.9, -11.2]) {
-      const rack = new THREE.Group();
-      rack.position.set(cx + side * 3.45, 0, bankZ);
-      rack.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
-
-      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.72, 3.28, 1.16), darkSteel);
-      chassis.position.set(0, 1.64, 0);
-      rack.add(chassis);
-
-      for (let row = 0; row < 3; row++) {
-        const yOff = 0.62 + row * 1.02;
-        const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.84, 0.08), stainless);
-        doorFrame.position.set(0, yOff, 0.58);
-        const glassPane = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.54, 0.05), cryoGlassMat);
-        glassPane.position.set(-0.08, yOff, 0.61);
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.08), stainless);
-        handle.position.set(0.6, yOff, 0.65);
-        const statusLed = new THREE.Mesh(
-          new THREE.BoxGeometry(0.14, 0.08, 0.04),
-          row === 1 ? redLight : cyanLight
-        );
-        statusLed.position.set(0.56, yOff + 0.28, 0.62);
-        rack.add(doorFrame, glassPane, handle, statusLed);
-      }
-
-      // External nitrogen cylinder & copper coolant pipe beside vault
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.45, 12), stainless);
-      tank.position.set(0.98, 0.725, 0.12);
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.2, 8), copperMat);
-      pipe.position.set(0.98, 2.2, 0.12);
-      rack.add(tank, pipe);
-
-      roomGroup.add(rack);
-      const [wx, wz] = toWorld(cx + side * 3.45, bankZ);
-      propColliders.push({
-        x: wx,
-        z: wz,
-        radius: 0.96,
-        minY: placement.floorY,
-        maxY: placement.floorY + 3.6,
-      });
-    }
-  }
-
-  // Live Animated ECG Vital Monitor & Oakbridge Terminal Desk (Left middle alcove)
-  const ecgCanvas = document.createElement('canvas');
-  ecgCanvas.width = 512;
-  ecgCanvas.height = 256;
-  const ecgCtx = ecgCanvas.getContext('2d');
-  const ecgTexture = new THREE.CanvasTexture(ecgCanvas);
-  ecgTexture.colorSpace = THREE.SRGBColorSpace;
-  ecgTexture.needsUpdate = true;
-
-  const drawEcgScreen = (phase: number) => {
-    if (!ecgCtx) return;
-    ecgCtx.fillStyle = '#06121a';
-    ecgCtx.fillRect(0, 0, 512, 256);
-
-    ecgCtx.strokeStyle = 'rgba(34, 211, 238, 0.14)';
-    ecgCtx.lineWidth = 1;
-    for (let x = 0; x <= 512; x += 32) {
-      ecgCtx.beginPath();
-      ecgCtx.moveTo(x, 0);
-      ecgCtx.lineTo(x, 256);
-      ecgCtx.stroke();
-    }
-    for (let y = 0; y <= 256; y += 32) {
-      ecgCtx.beginPath();
-      ecgCtx.moveTo(0, y);
-      ecgCtx.lineTo(512, y);
-      ecgCtx.stroke();
-    }
-
-    ecgCtx.fillStyle = '#38bdf8';
-    ecgCtx.font = '700 18px monospace';
-    ecgCtx.fillText('OAKBRIDGE SCHWARZMARKT · KRYO -196°C', 18, 30);
-    ecgCtx.fillStyle = '#f87171';
-    ecgCtx.font = '700 22px monospace';
-    ecgCtx.fillText('BPM 74   AB-   TRESOR AKTIV', 18, 234);
-
-    // Animated green ECG waveform trace
-    ecgCtx.strokeStyle = '#34d399';
-    ecgCtx.lineWidth = 3;
-    ecgCtx.beginPath();
-    for (let px = 0; px <= 512; px += 4) {
-      const cycle = ((px / 110 + phase * 0.75) % 1 + 1) % 1;
-      let spike = 0;
-      if (cycle > 0.36 && cycle < 0.4) spike = -10;
-      else if (cycle >= 0.4 && cycle < 0.43) spike = 14;
-      else if (cycle >= 0.43 && cycle < 0.47) spike = -62;
-      else if (cycle >= 0.47 && cycle < 0.51) spike = 24;
-      else if (cycle >= 0.58 && cycle < 0.68) spike = -12;
-      const py = 132 + spike;
-      if (px === 0) ecgCtx.moveTo(px, py);
-      else ecgCtx.lineTo(px, py);
-    }
-    ecgCtx.stroke();
-    ecgTexture.needsUpdate = true;
-  };
-  drawEcgScreen(0);
-
-  const terminalGroup = new THREE.Group();
-  terminalGroup.position.set(cx - 3.25, 0, -8.1);
-  terminalGroup.rotation.y = Math.PI / 2;
-
-  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.85), stainless);
-  deskTop.position.set(0, 0.92, 0);
-  const deskBase = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.88, 0.72), darkSteel);
-  deskBase.position.set(0, 0.44, 0);
-  const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.45, 0.14), darkSteel);
-  monStand.position.set(0, 1.18, -0.18);
-  const monBezel = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.72, 0.08), darkSteel);
-  monBezel.position.set(0, 1.56, -0.14);
-  const monScreenMat = new THREE.MeshStandardMaterial({
-    map: ecgTexture,
-    emissiveMap: ecgTexture,
-    emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.92,
-    roughness: 0.25,
-  });
-  const monScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.62), monScreenMat);
-  monScreen.position.set(0, 1.56, -0.095);
-  terminalGroup.add(deskTop, deskBase, monStand, monBezel, monScreen);
-  roomGroup.add(terminalGroup);
-
-  const [termX, termZ] = toWorld(cx - 3.25, -8.1);
-  propColliders.push({
-    x: termX,
-    z: termZ,
-    radius: 0.95,
-    minY: placement.floorY,
-    maxY: placement.floorY + 2.2,
-  });
-
-  // Oakbridge Insulated Bio-Transport Cooler Crates (Right middle alcove)
-  const crateGroup = new THREE.Group();
-  crateGroup.position.set(cx + 3.25, 0, -8.1);
-  const lowerCrate = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.68, 1.45), stainless);
-  lowerCrate.position.set(0, 0.34, 0);
-  const upperCrate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.5, 1.05), darkSteel);
-  upperCrate.position.set(0.05, 0.93, 0);
-  upperCrate.rotation.y = 0.22;
-  const bioLatch = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 1.1), redLight);
-  bioLatch.position.set(0.05, 0.96, 0);
-  bioLatch.rotation.y = 0.22;
-  crateGroup.add(lowerCrate, upperCrate, bioLatch);
-  roomGroup.add(crateGroup);
-
-  const [crateX, crateZ] = toWorld(cx + 3.25, -8.1);
-  propColliders.push({
-    x: crateX,
-    z: crateZ,
-    radius: 0.9,
-    minY: placement.floorY,
-    maxY: placement.floorY + 1.6,
-  });
-
-  // Central Back Stainless Operating Table + Articulated 3-Pod OR Surgical Lamp
-  const opGroup = new THREE.Group();
-  opGroup.position.set(cx, 0, -12.3);
-  const tablePedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.56, 0.88, 16), darkSteel);
-  tablePedestal.position.y = 0.44;
-  const tableSlab = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.14, 1.38), stainless);
-  tableSlab.position.y = 0.95;
-  const drape = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.06, 1.24), drapeMat);
-  drape.position.set(-0.2, 1.05, 0);
-  const trayStand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.1, 8), stainless);
-  trayStand.position.set(1.75, 0.55, 0.62);
-  const trayTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.44), stainless);
-  trayTop.position.set(1.75, 1.12, 0.62);
-  const cryoVial = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.22, 10), cyanLight);
-  cryoVial.position.set(1.68, 1.25, 0.62);
-  opGroup.add(tablePedestal, tableSlab, drape, trayStand, trayTop, cryoVial);
-  roomGroup.add(opGroup);
-
-  // Articulated ceiling OR lamp assembly
-  const lampRig = new THREE.Group();
-  lampRig.position.set(cx, h - 0.05, -12.3);
-  const boomStem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.15, 10), stainless);
-  boomStem.position.y = -0.58;
-  const armBar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.12), darkSteel);
-  armBar.position.y = -1.16;
-  lampRig.add(boomStem, armBar);
-  for (const lx of [-0.65, 0, 0.65]) {
-    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.12, 14), stainless);
-    pod.position.set(lx, -1.28, 0);
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 14), sterileLampMat);
-    lens.position.set(lx, -1.345, 0);
-    lampRig.add(pod, lens);
-  }
-  roomGroup.add(lampRig);
-
-  const [tableX, tableZ] = toWorld(cx, -12.3);
-  propColliders.push({
-    x: tableX,
-    z: tableZ,
-    radius: 1.65,
-    minY: placement.floorY,
-    maxY: placement.floorY + 2.4,
-  });
-
-  // Back wall rotating crimson security beacon
-  const beaconGroup = new THREE.Group();
-  beaconGroup.position.set(cx, 3.65, -d + 0.36);
-  const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.04, 8, 24), redLight);
-  const beaconBar = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.07, 0.06), redLight);
-  const beaconCore = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.24, 12), redLight);
-  beaconCore.rotation.x = Math.PI / 2;
-  beaconGroup.add(beaconRing, beaconBar, beaconCore);
-  roomGroup.add(beaconGroup);
-
-  const roomGlow = new THREE.PointLight(0x7dd3fc, 1.25, 16, 1.6);
-  roomGlow.position.set(cx, 3.25, -8.5);
-  roomGroup.add(roomGlow);
-
-  let lastEcgUpdate = -1;
-  animators.push((elapsed) => {
-    beaconGroup.rotation.z = elapsed * 1.45;
-    redLight.emissiveIntensity = 1.6 + Math.sin(elapsed * 3.6) * 0.65;
-    lampRig.rotation.y = Math.sin(elapsed * 0.45) * 0.14;
-    if (elapsed - lastEcgUpdate > 0.06) {
-      lastEcgUpdate = elapsed;
-      drawEcgScreen(elapsed);
-    }
-  });
-}
-
-/** Theme 11: Silvester in Berlin — Winterliche Kiez-Straße, Tram M10, Spree-Brücke & Feuerwerk */
-function decorateSilvesterBerlinRoom(
-  roomGroup: THREE.Group,
-  placement: RoomPlacement,
-  textures: TextureLibrary,
-  propColliders: CircleCollider[],
-  animators: Array<(elapsed: number) => void>,
-  extStoneMat: THREE.Material,
-  extTrimMat: THREE.Material
-) {
-  const w = placement.roomWidth;
-  const d = placement.roomDepth;
-  const h = 4.65;
-  const cx = placement.shellCenterRightOffset;
-
-  const floorMat = new THREE.MeshStandardMaterial({
-    map: textures.berlinStreetFloor,
-    bumpMap: textures.asphaltBump,
-    bumpScale: 0.022,
-    roughness: 0.42,
-    metalness: 0.16,
-  });
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: textures.berlinFacadeWall,
-    bumpMap: textures.stoneBump,
-    bumpScale: 0.02,
-    roughness: 0.68,
-    metalness: 0.08,
-  });
-  const ceilingMat = new THREE.MeshStandardMaterial({
-    map: textures.berlinCanopySky,
-    emissiveMap: textures.berlinCanopySky,
-    emissive: new THREE.Color(0x3b82f6),
-    emissiveIntensity: 0.42,
-    roughness: 0.85,
-  });
-
-  buildRoomShell(
-    roomGroup,
-    w,
-    d,
-    h,
-    placement.doorOpeningWidth,
-    floorMat,
-    wallMat,
-    ceilingMat,
-    placement.game.accentColor,
-    extStoneMat,
-    extTrimMat,
-    cx
-  );
-
-  const railMat = new THREE.MeshStandardMaterial({ color: 0xaab4c2, roughness: 0.24, metalness: 0.88 });
-  const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.88 });
-  const graniteMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.72 });
-  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
-  const bvgYellowMat = new THREE.MeshStandardMaterial({
-    color: 0xfacc15,
-    roughness: 0.28,
-    metalness: 0.22,
-  });
-  const chassisDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.6 });
-  const tramWinMat = new THREE.MeshStandardMaterial({
-    color: 0xfef3c7,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 1.05,
-    roughness: 0.22,
-  });
-  const amberLampMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xfbbf24,
-    emissiveIntensity: 1.75,
-    roughness: 0.2,
-  });
-  const copperWireMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.35, metalness: 0.85 });
-
-  // Note: roomGroup has rotation.y = -placement.angle, so local -Z equals +forward in world coords.
-  const toWorld = (lx: number, lz: number): [number, number] => [
-    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
-    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
-  ];
-
-  // Tram rails & wooden sleepers along the West lane of the Kiez street
-  const tramLaneX = cx - 2.35;
-  for (const railOffset of [-0.66, 0.66]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, d - 2.0), railMat);
-    rail.position.set(tramLaneX + railOffset, 0.045, -7.2);
-    roomGroup.add(rail);
-  }
-  for (let sz = -1.6; sz >= -12.6; sz -= 0.75) {
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.03, 0.16), sleeperMat);
-    tie.position.set(tramLaneX, 0.03, sz);
-    roomGroup.add(tie);
-  }
-
-  // Overhead copper catenary wire running down the tramway
-  const catenary = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, d - 2.2, 6), copperWireMat);
-  catenary.rotation.x = Math.PI / 2;
-  catenary.position.set(tramLaneX, 3.88, -7.5);
-  roomGroup.add(catenary);
-
-  // Granite sidewalks with snowbanks along East & West room margins
-  for (const side of [-1, 1]) {
-    const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.14, d - 1.4), graniteMat);
-    sidewalk.position.set(cx + side * 4.1, 0.07, -7.4);
-    const snowEdge = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.06, d - 1.8), snowMat);
-    snowEdge.position.set(cx + side * 4.18, 0.16, -7.4);
-    roomGroup.add(sidewalk, snowEdge);
-  }
-
-  // Multi-Part BVG Berliner Straßenbahn (Tram Car M10)
-  const tram = new THREE.Group();
-  tram.position.set(tramLaneX, 0, -9.8);
-
-  const bogie = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.32, 4.6), chassisDarkMat);
-  bogie.position.y = 0.24;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.96, 1.85, 5.2), bvgYellowMat);
-  body.position.y = 1.32;
-  const roofPod = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, 4.2), chassisDarkMat);
-  roofPod.position.y = 2.34;
-  const snowRoof = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.06, 4.0), snowMat);
-  snowRoof.position.y = 2.47;
-  tram.add(bogie, body, roofPod, snowRoof);
-
-  // Side illuminated passenger windows + BVG door trim
-  for (const wz of [-1.7, -0.55, 0.6, 1.75]) {
-    for (const wx of [-0.99, 0.99]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.78, 0.84), tramWinMat);
-      win.position.set(wx, 1.48, wz);
-      tram.add(win);
-    }
-  }
-
-  // Front cab windshield, M10 Kiez route display & warm twin headlights facing +lz toward doorway
-  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.82, 0.05), tramWinMat);
-  windshield.position.set(0, 1.5, 2.61);
-  const destCanvas = document.createElement('canvas');
-  destCanvas.width = 256;
-  destCanvas.height = 64;
-  const dCtx = destCanvas.getContext('2d');
-  if (dCtx) {
-    dCtx.fillStyle = '#0f172a';
-    dCtx.fillRect(0, 0, 256, 64);
-    dCtx.fillStyle = '#facc15';
-    dCtx.font = '800 28px sans-serif';
-    dCtx.textAlign = 'center';
-    dCtx.textBaseline = 'middle';
-    dCtx.fillText('M10 WARSZAWA', 128, 32);
-  }
-  const destTex = new THREE.CanvasTexture(destCanvas);
-  destTex.colorSpace = THREE.SRGBColorSpace;
-  const destMat = new THREE.MeshStandardMaterial({
-    map: destTex,
-    emissiveMap: destTex,
-    emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.9,
-  });
-  const destBoard = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.28), destMat);
-  destBoard.position.set(0, 2.08, 2.62);
-  tram.add(windshield, destBoard);
-
-  for (const hx of [-0.62, 0.62]) {
-    const headlight = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 12), amberLampMat);
-    headlight.rotation.x = Math.PI / 2;
-    headlight.position.set(hx, 0.68, 2.62);
-    tram.add(headlight);
-  }
-
-  // Diamond Pantograph reaching overhead wire
-  const pantoL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.45, 0.05), railMat);
-  pantoL.position.set(0, 3.05, 0.45);
-  pantoL.rotation.x = 0.45;
-  const pantoR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.45, 0.05), railMat);
-  pantoR.position.set(0, 3.05, -0.45);
-  pantoR.rotation.x = -0.45;
-  const pantoShoe = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.12), copperWireMat);
-  pantoShoe.position.set(0, 3.74, 0);
-  tram.add(pantoL, pantoR, pantoShoe);
-  roomGroup.add(tram);
-
-  for (const colZ of [-8.4, -11.3]) {
-    const [tx, tz] = toWorld(tramLaneX, colZ);
-    propColliders.push({
-      x: tx,
-      z: tz,
-      radius: 1.32,
-      minY: placement.floorY,
-      maxY: placement.floorY + 2.8,
-    });
-  }
-
-  // Far-Back Spree Canal Basin & Arched Iron Footbridge
-  const canalWaterMat = new THREE.MeshStandardMaterial({
-    color: 0x0c4a6e,
-    emissive: 0x0369a1,
-    emissiveIntensity: 0.35,
-    roughness: 0.14,
-    metalness: 0.45,
-  });
-  const canalWater = new THREE.Mesh(new THREE.BoxGeometry(w - 0.8, 0.08, 2.1), canalWaterMat);
-  canalWater.position.set(cx, 0.06, -13.95);
-  const canalCurb = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.24, 0.28), graniteMat);
-  canalCurb.position.set(cx, 0.12, -12.82);
-  const bridgeArch = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.09, 8, 22, Math.PI), chassisDarkMat);
-  bridgeArch.position.set(cx, 0.14, -13.1);
-  const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.14, 1.15), sleeperMat);
-  bridgeDeck.position.set(cx, 0.32, -13.6);
-  roomGroup.add(canalWater, canalCurb, bridgeArch, bridgeDeck);
-
-  const [canalX, canalZ] = toWorld(cx, -13.6);
-  propColliders.push({
-    x: canalX,
-    z: canalZ,
-    radius: 1.5,
-    minY: placement.floorY,
-    maxY: placement.floorY + 2.2,
-  });
-
-  // Berliner Silvester Pyro / Glühwein Stand (East Sidewalk)
-  const standGroup = new THREE.Group();
-  standGroup.position.set(cx + 3.1, 0, -10.4);
-  standGroup.rotation.y = -Math.PI / 2;
-  const counter = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.96, 1.05), sleeperMat);
-  counter.position.y = 0.48;
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.14, 1.28), bvgYellowMat);
-  canopy.position.set(0, 2.28, 0.06);
-  canopy.rotation.x = 0.14;
-  for (const px of [-0.98, 0.98]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.35, 0.08), chassisDarkMat);
-    post.position.set(px, 1.62, 0.42);
-    standGroup.add(post);
-  }
-  // Stacked firework battery crates + golden champagne bottles
-  const pyroMat = new THREE.MeshStandardMaterial({
-    color: 0xe11d48,
-    emissive: 0x9f1239,
-    emissiveIntensity: 0.45,
-    roughness: 0.38,
-  });
-  const pyroBox = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.36, 0.42), pyroMat);
-  pyroBox.position.set(-0.48, 1.14, 0.08);
-  const bottleMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.2, metalness: 0.3 });
-  for (const bx of [0.22, 0.44, 0.66]) {
-    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.34, 8), bottleMat);
-    bottle.position.set(bx, 1.13, 0.12);
-    standGroup.add(bottle);
-  }
-  standGroup.add(counter, canopy, pyroBox);
-  roomGroup.add(standGroup);
-
-  const [standX, standZ] = toWorld(cx + 3.1, -10.4);
-  propColliders.push({
-    x: standX,
-    z: standZ,
-    radius: 1.15,
-    minY: placement.floorY,
-    maxY: placement.floorY + 2.4,
-  });
-
-  // Cast-iron Berlin Kiez Streetlamps
-  for (const lz of [-3.8, -11.6]) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.09, 2.95, 8), chassisDarkMat);
-    pole.position.set(cx + 3.85, 1.475, lz);
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), amberLampMat);
-    globe.position.set(cx + 3.85, 3.04, lz);
-    roomGroup.add(pole, globe);
-  }
-
-  const streetGlow = new THREE.PointLight(0xfbbf24, 1.35, 17, 1.6);
-  streetGlow.position.set(cx + 1.2, 3.2, -8.5);
-  roomGroup.add(streetGlow);
-
-  // Pre-allocated Multi-Stage New Year's Fireworks Chrysanthemums
-  const burstConfigs = [
-    { x: cx - 1.1, y: 3.55, z: -13.2, color: 0xfacc15, phase: 0.0, radius: 1.15 },
-    { x: cx + 1.9, y: 3.65, z: -12.3, color: 0xf43f5e, phase: 0.33, radius: 1.05 },
-    { x: cx + 0.35, y: 3.78, z: -13.9, color: 0x38bdf8, phase: 0.66, radius: 1.22 },
-  ];
-  const burstGroups: Array<{
-    group: THREE.Group;
-    mat: THREE.MeshStandardMaterial;
-    phase: number;
-    maxRadius: number;
-  }> = [];
-
-  for (const cfg of burstConfigs) {
-    const bGroup = new THREE.Group();
-    bGroup.position.set(cfg.x, cfg.y, cfg.z);
-    const sparkMat = new THREE.MeshStandardMaterial({
-      color: cfg.color,
-      emissive: cfg.color,
-      emissiveIntensity: 2.2,
-      roughness: 0.2,
-      transparent: true,
-      opacity: 1,
-    });
-    const sparkGeo = new THREE.IcosahedronGeometry(0.075, 0);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const ring = i % 2 === 0 ? 1.0 : 0.62;
-      const spark = new THREE.Mesh(sparkGeo, sparkMat);
-      spark.position.set(Math.cos(a) * ring, Math.sin(a) * ring, Math.sin(a * 2) * 0.24);
-      bGroup.add(spark);
-    }
-    roomGroup.add(bGroup);
-    burstGroups.push({ group: bGroup, mat: sparkMat, phase: cfg.phase, maxRadius: cfg.radius });
-  }
-
-  animators.push((elapsed) => {
-    for (let i = 0; i < burstGroups.length; i++) {
-      const b = burstGroups[i];
-      const cycle = (elapsed * 0.38 + b.phase) % 1;
-      const expand = Math.pow(cycle, 0.55);
-      const scale = 0.2 + expand * b.maxRadius;
-      b.group.scale.setScalar(scale);
-      b.group.rotation.z = elapsed * (0.16 + i * 0.04);
-      const fade = cycle < 0.15 ? cycle / 0.15 : Math.max(0, 1 - (cycle - 0.15) / 0.85);
-      b.mat.opacity = fade;
-      b.mat.emissiveIntensity = 0.8 + fade * 1.9;
-    }
-  });
-}
-
 /** Fallback Theme for any future custom games added to games.ts */
 function decorateArcadeFallbackRoom(
   roomGroup: THREE.Group,
@@ -3626,6 +2977,779 @@ function decorateTrashCashRoom(
   });
 }
 
+/** Articulated composite 3D Kangaroo (facing +Z, grounded at y = 0) with a baby Joey peeking out of the pouch. */
+function buildKangarooModel() {
+  const root = new THREE.Group();
+
+  const furMat = new THREE.MeshStandardMaterial({
+    color: 0xc97035,
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+  const creamMat = new THREE.MeshStandardMaterial({
+    color: 0xf6e6cb,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const joeyFurMat = new THREE.MeshStandardMaterial({
+    color: 0xd9874c,
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.24,
+    metalness: 0.15,
+  });
+
+  // Main upper body pivot (rotates pitch during launch/apex/landing)
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.set(0, 0.52, 0);
+  root.add(bodyPivot);
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.34, 6, 12), furMat);
+  torso.position.set(0, 0.15, 0.04);
+  torso.rotation.x = 0.36;
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  const belly = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.28, 6, 10), creamMat);
+  belly.position.set(0, 0.14, 0.11);
+  belly.rotation.x = 0.36;
+  bodyPivot.add(belly);
+
+  // Front pouch + tiny baby Joey peeking out
+  const pouch = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65), furMat);
+  pouch.rotation.x = Math.PI + 0.35;
+  pouch.position.set(0, 0.04, 0.2);
+  bodyPivot.add(pouch);
+
+  const joeyPivot = new THREE.Group();
+  joeyPivot.position.set(0, 0.12, 0.23);
+  const joeyHead = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), joeyFurMat);
+  const joeyNose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), darkMat);
+  joeyNose.position.set(0, -0.005, 0.072);
+  for (const side of [-1, 1]) {
+    const jEar = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.08, 6), joeyFurMat);
+    jEar.position.set(side * 0.036, 0.08, -0.01);
+    jEar.rotation.z = -side * 0.22;
+    const jEye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), darkMat);
+    jEye.position.set(side * 0.035, 0.02, 0.056);
+    joeyPivot.add(jEar, jEye);
+  }
+  joeyPivot.add(joeyHead, joeyNose);
+  bodyPivot.add(joeyPivot);
+
+  // Head, muzzle & tall alert ears
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 0.44, 0.18);
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), furMat);
+  cranium.position.set(0, 0.03, 0.01);
+  cranium.castShadow = true;
+  const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.086, 0.18, 10), furMat);
+  muzzle.rotation.x = Math.PI / 2;
+  muzzle.position.set(0, 0.005, 0.14);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), darkMat);
+  nose.position.set(0, 0.02, 0.235);
+  headPivot.add(cranium, muzzle, nose);
+
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), darkMat);
+    eye.position.set(side * 0.072, 0.068, 0.095);
+    const earOuter = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.2, 8), furMat);
+    earOuter.position.set(side * 0.062, 0.19, -0.02);
+    earOuter.rotation.z = -side * 0.18;
+    earOuter.rotation.x = 0.16;
+    const earInner = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.14, 6), creamMat);
+    earInner.position.set(side * 0.062, 0.18, 0.005);
+    earInner.rotation.z = -side * 0.18;
+    earInner.rotation.x = 0.16;
+    headPivot.add(eye, earOuter, earInner);
+  }
+  bodyPivot.add(headPivot);
+
+  // Short forelimbs tucked forward
+  const armPivots: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const armPivot = new THREE.Group();
+    armPivot.position.set(side * 0.145, 0.26, 0.15);
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, 0.18, 8), furMat);
+    upperArm.rotation.x = 0.85;
+    upperArm.position.set(0, -0.04, 0.08);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), creamMat);
+    paw.position.set(0, -0.1, 0.16);
+    armPivot.add(upperArm, paw);
+    bodyPivot.add(armPivot);
+    armPivots.push(armPivot);
+  }
+
+  // Long counterbalancing tail extending back (-Z)
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, -0.08, -0.12);
+  const tailBase = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.115, 0.48, 10), furMat);
+  tailBase.rotation.x = -1.18;
+  tailBase.position.set(0, -0.08, -0.22);
+  tailBase.castShadow = true;
+  const tailTip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.066, 0.44, 8), furMat);
+  tailTip.rotation.x = -0.92;
+  tailTip.position.set(0, -0.1, -0.58);
+  tailPivot.add(tailBase, tailTip);
+  bodyPivot.add(tailPivot);
+
+  // Powerful hind legs (hip at y = 0.44 -> foot bottom exactly y = 0.00)
+  const legPivots: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(side * 0.145, 0.44, -0.02);
+
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.16, 6, 10), furMat);
+    thigh.position.set(0, -0.11, 0.03);
+    thigh.rotation.x = -0.35;
+    thigh.castShadow = true;
+
+    const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.062, 0.25, 8), furMat);
+    shank.position.set(0, -0.28, -0.01);
+    shank.rotation.x = 0.52;
+
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.056, 0.34), creamMat);
+    foot.position.set(0, -0.412, 0.09);
+    foot.castShadow = true;
+
+    legPivot.add(thigh, shank, foot);
+    root.add(legPivot);
+    legPivots.push(legPivot);
+  }
+
+  return {
+    root,
+    bodyPivot,
+    headPivot,
+    joeyPivot,
+    tailPivot,
+    armPivots,
+    legPivots,
+  };
+}
+
+/** Composite eco-city building with glass windows, living-wall ivy strips, and green rooftop terrace. */
+function buildEcoBuilding(
+  width: number,
+  depth: number,
+  height: number,
+  facadeColor: number,
+  glassMat: THREE.Material,
+  roofTurfMat: THREE.Material,
+  foliageMat: THREE.Material,
+  timberMat: THREE.Material
+): THREE.Group {
+  const bldg = new THREE.Group();
+
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: facadeColor,
+    roughness: 0.78,
+    metalness: 0.05,
+  });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), concreteMat);
+  body.position.y = height / 2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  bldg.add(body);
+
+  // Horizontal window ribbon bands on front/side faces
+  const floors = Math.max(2, Math.floor(height / 0.72));
+  for (let f = 0; f < floors; f++) {
+    const wy = 0.48 + f * 0.68;
+    if (wy > height - 0.32) break;
+    const winBand = new THREE.Mesh(new THREE.BoxGeometry(width + 0.03, 0.34, depth - 0.26), glassMat);
+    winBand.position.y = wy;
+    const winCross = new THREE.Mesh(new THREE.BoxGeometry(width - 0.26, 0.34, depth + 0.03), glassMat);
+    winCross.position.y = wy;
+    bldg.add(winBand, winCross);
+  }
+
+  // Vertical green living-wall planter strip on street-facing corners
+  const mossStrip = new THREE.Mesh(new THREE.BoxGeometry(0.24, height - 0.16, depth + 0.04), foliageMat);
+  mossStrip.position.set(0, height / 2, 0);
+  bldg.add(mossStrip);
+
+  // Green rooftop terrace + mini shrubs + timber pergola beam
+  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.12, depth + 0.08), roofTurfMat);
+  roofCap.position.y = height + 0.06;
+  bldg.add(roofCap);
+
+  for (const [sx, sz] of [
+    [-width * 0.24, -depth * 0.22],
+    [width * 0.24, depth * 0.22],
+  ]) {
+    const roofShrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), foliageMat);
+    roofShrub.position.set(sx, height + 0.24, sz);
+    bldg.add(roofShrub);
+  }
+  const pergola = new THREE.Mesh(new THREE.BoxGeometry(width * 0.72, 0.08, 0.16), timberMat);
+  pergola.position.set(0, height + 0.34, 0);
+  bldg.add(pergola);
+
+  return bldg;
+}
+
+/** Theme 10: Kangaroo City — Sunny Green Eco-City with Streets, Parks, Towers & Hopping Kangaroo */
+function decorateKangarooCityRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  textures: TextureLibrary,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const cDepth = placement.corridorDepth ?? 16.0;
+  const cHalfW = placement.corridorHalfWidth ?? 0.86;
+  const cWidth = cHalfW * 2;
+  const cHeight = 4.44; // Sits cleanly below y = 4.68 upper floor structure
+
+  const vWidth = placement.roomWidth;
+  const vTotalDepth = placement.roomDepth;
+  const vDepth = vTotalDepth - cDepth;
+  const vHeight = 4.68;
+
+  const corridorFloorMat = new THREE.MeshStandardMaterial({
+    map: textures.kangarooCorridorFloor,
+    bumpMap: textures.asphaltBump,
+    bumpScale: 0.015,
+    roughness: 0.62,
+    metalness: 0.08,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const cityFloorMat = new THREE.MeshStandardMaterial({
+    map: textures.kangarooCityFloor,
+    bumpMap: textures.asphaltBump,
+    bumpScale: 0.014,
+    roughness: 0.68,
+    metalness: 0.06,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.kangarooCityWall,
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+  const skyCeilingMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.42,
+    roughness: 0.45,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.35,
+    metalness: 0.78,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.28,
+    roughness: 0.16,
+    metalness: 0.65,
+  });
+  const foliageMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    roughness: 0.78,
+    metalness: 0.02,
+  });
+  const darkFoliageMat = new THREE.MeshStandardMaterial({
+    color: 0x15803d,
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+  const roofTurfMat = new THREE.MeshStandardMaterial({
+    map: textures.gardenTurf,
+    roughness: 0.85,
+  });
+  const timberMat = new THREE.MeshStandardMaterial({
+    map: textures.timber,
+    bumpMap: textures.woodBump,
+    bumpScale: 0.015,
+    color: 0x9a643b,
+    roughness: 0.74,
+  });
+  const barkMat = new THREE.MeshStandardMaterial({
+    color: 0x5c4033,
+    bumpMap: textures.barkBump,
+    bumpScale: 0.025,
+    roughness: 0.9,
+  });
+  const ecoLedMat = new THREE.MeshStandardMaterial({
+    color: 0xdcfce7,
+    emissive: 0x4ade80,
+    emissiveIntensity: 1.5,
+    roughness: 0.25,
+  });
+  const warmLampMat = new THREE.MeshStandardMaterial({
+    color: 0xfef9c3,
+    emissive: 0xfde047,
+    emissiveIntensity: 1.8,
+    roughness: 0.2,
+  });
+
+  // 1. Green-City Boulevard Entry Corridor (lz: -0.29 .. -cDepth)
+  const cFloorLen = cDepth + 0.18;
+  const cFloor = new THREE.Mesh(new THREE.PlaneGeometry(cWidth + 0.08, cFloorLen), corridorFloorMat);
+  cFloor.rotation.x = -Math.PI / 2;
+  cFloor.position.set(0, 0.024, 0.18 - cFloorLen / 2);
+  cFloor.receiveShadow = true;
+
+  const cWallLen = cDepth - 0.45;
+  const cWallMidZ = -(0.29 + (cDepth - 0.16)) / 2;
+  const cCeiling = new THREE.Mesh(new THREE.PlaneGeometry(cWidth - 0.02, cWallLen), skyCeilingMat);
+  cCeiling.rotation.x = Math.PI / 2;
+  cCeiling.position.set(0, cHeight, cWallMidZ);
+  roomGroup.add(cFloor, cCeiling);
+
+  const cWallGeo = new THREE.BoxGeometry(0.1, cHeight, cWallLen);
+  const cLeft = new THREE.Mesh(cWallGeo, wallMat);
+  cLeft.position.set(-cHalfW - 0.05, cHeight / 2, cWallMidZ);
+  const cRight = new THREE.Mesh(cWallGeo, wallMat);
+  cRight.position.set(cHalfW + 0.05, cHeight / 2, cWallMidZ);
+  roomGroup.add(cLeft, cRight);
+
+  const cExtRoof = new THREE.Mesh(new THREE.BoxGeometry(cWidth + 0.18, 0.16, cWallLen - 0.08), extTrimMat);
+  cExtRoof.position.set(0, cHeight + 0.1, cWallMidZ);
+  roomGroup.add(cExtRoof);
+
+  const headerH = cHeight - 3.37;
+  if (headerH > 0.05) {
+    const header = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.02, headerH, 0.2), wallMat);
+    header.position.set(0, 3.36 + headerH / 2, -0.42);
+    roomGroup.add(header);
+  }
+
+  // Overhead Eco-Trellis Pergola Arches with Hanging Greenery along Corridor
+  for (let lz = -2.2; lz >= -cDepth + 1.4; lz -= 3.1) {
+    const beamTop = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.04, 0.14, 0.22), timberMat);
+    beamTop.position.set(0, cHeight - 0.1, lz);
+    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.08, cHeight - 0.24, 0.14), timberMat);
+    postL.position.set(-cHalfW + 0.05, (cHeight - 0.24) / 2, lz);
+    const postR = new THREE.Mesh(new THREE.BoxGeometry(0.08, cHeight - 0.24, 0.14), timberMat);
+    postR.position.set(cHalfW - 0.05, (cHeight - 0.24) / 2, lz);
+    const lightBar = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.28, 0.05, 0.08), ecoLedMat);
+    lightBar.position.set(0, cHeight - 0.2, lz);
+    const vineBox = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.36, 0.12, 0.18), foliageMat);
+    vineBox.position.set(0, cHeight - 0.3, lz);
+    roomGroup.add(beamTop, postL, postR, lightBar, vineBox);
+  }
+
+  // 2. Main Green City Courtyard Shell (lz: -cDepth .. -vTotalDepth)
+  const vCenterZ = -cDepth - vDepth / 2; // -22.6
+  const vFloor = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.12, vDepth - 0.02), cityFloorMat);
+  vFloor.rotation.x = -Math.PI / 2;
+  vFloor.position.set(0, 0.024, vCenterZ - 0.01);
+  vFloor.receiveShadow = true;
+
+  const vCeiling = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.16, vDepth - 0.28), skyCeilingMat);
+  vCeiling.rotation.x = Math.PI / 2;
+  vCeiling.position.set(0, vHeight, vCenterZ);
+  roomGroup.add(vFloor, vCeiling);
+
+  // Coffered White Sky-Atrium Ceiling Ribs overhead
+  for (const zBeam of [-18.2, -21.2, -24.0, -27.0]) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(vWidth - 0.32, 0.18, 0.22), timberMat);
+    rib.position.set(0, vHeight - 0.09, zBeam);
+    const ribLed = new THREE.Mesh(new THREE.BoxGeometry(vWidth - 1.4, 0.05, 0.08), ecoLedMat);
+    ribLed.position.set(0, vHeight - 0.2, zBeam);
+    roomGroup.add(rib, ribLed);
+  }
+
+  const vSideLen = vDepth - 0.34;
+  const vSideGeo = new THREE.BoxGeometry(0.32, vHeight, vSideLen);
+  const vLeft = new THREE.Mesh(vSideGeo, wallMat);
+  vLeft.position.set(-vWidth / 2, vHeight / 2, vCenterZ);
+  const vRight = new THREE.Mesh(vSideGeo, wallMat);
+  vRight.position.set(vWidth / 2, vHeight / 2, vCenterZ);
+  const vBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.32, vHeight, 0.34), wallMat);
+  vBack.position.set(0, vHeight / 2, -vTotalDepth);
+  roomGroup.add(vLeft, vRight, vBack);
+
+  const wingW = (vWidth - cWidth) / 2;
+  const frontL = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
+  frontL.position.set(-cHalfW - (wingW + 0.16) / 2, vHeight / 2, -cDepth);
+  const frontR = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
+  frontR.position.set(cHalfW + (wingW + 0.16) / 2, vHeight / 2, -cDepth);
+  const hallHeaderH = vHeight - cHeight;
+  if (hallHeaderH > 0.06) {
+    const hallHeader = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.02, hallHeaderH, 0.3), wallMat);
+    hallHeader.position.set(0, cHeight + hallHeaderH / 2, -cDepth);
+    roomGroup.add(hallHeader);
+  }
+  roomGroup.add(frontL, frontR);
+
+  // Exterior Neo-Renaissance Cladding on West Green-City Pavilion
+  const extPavH = vHeight + 0.12;
+  const extSide = new THREE.BoxGeometry(0.18, extPavH, vDepth + 0.24);
+  const extL = new THREE.Mesh(extSide, extStoneMat);
+  extL.position.set(-vWidth / 2 - 0.25, extPavH / 2, vCenterZ - 0.04);
+  const extR = new THREE.Mesh(extSide, extStoneMat);
+  extR.position.set(vWidth / 2 + 0.25, extPavH / 2, vCenterZ - 0.04);
+  const extBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.68, extPavH, 0.2), extStoneMat);
+  extBack.position.set(0, extPavH / 2, -vTotalDepth - 0.27);
+  const extWingSpan = wingW + 0.12;
+  const extFrontL = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extPavH, 0.18), extStoneMat);
+  extFrontL.position.set(-cHalfW - 0.2 - extWingSpan / 2, extPavH / 2, -cDepth + 0.25);
+  const extFrontR = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extPavH, 0.18), extStoneMat);
+  extFrontR.position.set(cHalfW + 0.2 + extWingSpan / 2, extPavH / 2, -cDepth + 0.25);
+  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.74, 0.2, vDepth + 0.42), extTrimMat);
+  extRoof.position.set(0, extPavH + 0.1, vCenterZ - 0.05);
+  roomGroup.add(extL, extR, extBack, extFrontL, extFrontR, extRoof);
+
+  // Panoramic Sunny Green City Skyline Mural along the Back Wall
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(vWidth - 0.45, vHeight - 0.35),
+    new THREE.MeshBasicMaterial({ map: textures.kangarooCityBackdrop })
+  );
+  backdrop.position.set(0, vHeight / 2 + 0.04, -vTotalDepth + 0.24);
+  roomGroup.add(backdrop);
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+
+  // 3. Green Eco-Skyscrapers & Rooftop Gardens along Left & Right City Blocks (|lx| = 4.28)
+  const buildingSpecs: Array<[number, number, number, number, number, number]> = [
+    [-4.28, -17.55, 1.38, 1.65, 3.3, 0xf1f5f9],
+    [4.28, -17.55, 1.38, 1.65, 3.6, 0xe2e8f0],
+    [-4.3, -22.6, 1.36, 1.9, 3.9, 0xd1fae5],
+    [4.3, -22.6, 1.36, 1.9, 3.45, 0xfef3c7],
+    [-4.28, -27.55, 1.38, 1.65, 3.55, 0xe0f2fe],
+    [4.28, -27.55, 1.38, 1.65, 3.85, 0xf1f5f9],
+  ];
+  for (const [bx, bz, bw, bd, bh, col] of buildingSpecs) {
+    const bldg = buildEcoBuilding(bw, bd, bh, col, glassMat, roofTurfMat, foliageMat, timberMat);
+    bldg.position.set(bx, 0, bz);
+    roomGroup.add(bldg);
+    const [wx, wz] = toWorld(bx, bz);
+    propColliders.push({ x: wx, z: wz, radius: 1.02, minY: 0, maxY: 4.5 });
+  }
+
+  // 4. Lush City Park Trees & Hedgerows between the Skyscrapers (|lx| = 4.25, lz = -20.1 / -25.1)
+  const treeSpots: Array<[number, number, number]> = [
+    [-4.22, -20.1, 1.08],
+    [4.22, -20.1, 0.96],
+    [-4.22, -25.1, 0.98],
+    [4.22, -25.1, 1.1],
+  ];
+  for (const [tx, tz, s] of treeSpots) {
+    const tree = new THREE.Group();
+    tree.position.set(tx, 0, tz);
+
+    const planter = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.24, 1.25), roofTurfMat);
+    planter.position.y = 0.12;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * s, 0.16 * s, 1.35 * s, 8), barkMat);
+    trunk.position.y = 0.22 + 0.65 * s;
+    const crownA = new THREE.Mesh(new THREE.DodecahedronGeometry(0.58 * s, 1), foliageMat);
+    crownA.position.set(0, 1.65 * s, 0);
+    const crownB = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42 * s, 1), darkFoliageMat);
+    crownB.position.set(0.18 * s, 1.98 * s, -0.1 * s);
+    tree.add(planter, trunk, crownA, crownB);
+    roomGroup.add(tree);
+
+    const [wx, wz] = toWorld(tx, tz);
+    propColliders.push({ x: wx, z: wz, radius: 0.78, minY: 0, maxY: 4.0 });
+  }
+
+  // 5. Four Corner Streetlamps with Red/Amber/Green Traffic Signals
+  const redSignalMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.4 });
+  const amberSignalMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 0.8 });
+  const greenSignalMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.8 });
+  const greenLights: THREE.Mesh[] = [];
+
+  for (const [sx, sz, armDirX] of [
+    [-3.45, -18.35, 1],
+    [3.45, -18.35, -1],
+    [-3.45, -26.85, 1],
+    [3.45, -26.85, -1],
+  ] as Array<[number, number, number]>) {
+    const postGroup = new THREE.Group();
+    postGroup.position.set(sx, 0, sz);
+
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.28, 10), steelMat);
+    plinth.position.y = 0.14;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 2.75, 10), steelMat);
+    pole.position.y = 1.5;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.055, 0.055), steelMat);
+    arm.position.set(armDirX * 0.26, 2.82, 0);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.14), steelMat);
+    head.position.set(armDirX * 0.48, 2.78, 0);
+    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, 0.1), warmLampMat);
+    bulb.position.set(armDirX * 0.48, 2.74, 0);
+
+    // Compact 3-light traffic signal box facing street
+    const sigBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.4, 0.14), steelMat);
+    sigBox.position.set(armDirX * 0.12, 2.18, 0);
+    const lRed = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), redSignalMat);
+    lRed.position.set(armDirX * 0.12, 2.3, 0.07);
+    const lAmb = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), amberSignalMat);
+    lAmb.position.set(armDirX * 0.12, 2.18, 0.07);
+    const lGrn = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), greenSignalMat);
+    lGrn.position.set(armDirX * 0.12, 2.06, 0.07);
+    greenLights.push(lGrn);
+
+    postGroup.add(plinth, pole, arm, head, bulb, sigBox, lRed, lAmb, lGrn);
+    roomGroup.add(postGroup);
+
+    const [wx, wz] = toWorld(sx, sz);
+    propColliders.push({ x: wx, z: wz, radius: 0.34, minY: 0, maxY: 3.2 });
+  }
+
+  // 6. Australian Diamond "Kangaroo Crossing" Street Sign by Front-Right Boulevard Corner
+  const signGroup = new THREE.Group();
+  signGroup.position.set(1.42, 0, -17.35);
+  signGroup.rotation.y = -0.32;
+  const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.04, 1.52, 8), steelMat);
+  signPole.position.y = 0.76;
+  const signPlate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.46, 0.04),
+    [
+      steelMat,
+      steelMat,
+      steelMat,
+      steelMat,
+      new THREE.MeshStandardMaterial({ map: textures.kangarooSignTexture, roughness: 0.38 }),
+      steelMat,
+    ]
+  );
+  signPlate.position.y = 1.58;
+  signPlate.rotation.z = Math.PI / 4;
+  signGroup.add(signPole, signPlate);
+  roomGroup.add(signGroup);
+  const [signWX, signWZ] = toWorld(1.42, -17.35);
+  propColliders.push({ x: signWX, z: signWZ, radius: 0.32, minY: 0, maxY: 2.2 });
+
+  // 7. Rounded-Rectangle Street Loop Path & Animated Hopping Kangaroo!
+  // Matches the exact painted asphalt ring road centerline: lx = ±2.56, lz = -18.90..-26.32
+  const loopHalfX = 2.56;
+  const loopCenterZ = -22.61;
+  const loopHalfZ = 3.71;
+  const loopR = 0.9;
+  const straightXLen = (loopHalfX - loopR) * 2; // 3.32
+  const straightZLen = (loopHalfZ - loopR) * 2; // 5.62
+  const arcLen = (Math.PI / 2) * loopR;
+  const totalLoopLen = straightXLen * 2 + straightZLen * 2 + arcLen * 4;
+
+  const sampleStreetLoop = (
+    uNorm: number,
+    outPos: { x: number; z: number },
+    outDir: { x: number; z: number }
+  ) => {
+    const u = ((uNorm % 1) + 1) % 1;
+    let d = u * totalLoopLen;
+    const minX = -loopHalfX;
+    const maxX = loopHalfX;
+    const minZ = loopCenterZ - loopHalfZ;
+    const maxZ = loopCenterZ + loopHalfZ;
+
+    // 1. East straight going -Z (from maxZ - loopR to minZ + loopR)
+    if (d < straightZLen) {
+      outPos.x = maxX;
+      outPos.z = maxZ - loopR - d;
+      outDir.x = 0;
+      outDir.z = -1;
+      return;
+    }
+    d -= straightZLen;
+
+    // 2. Back-East corner arc
+    if (d < arcLen) {
+      const a = (d / arcLen) * (Math.PI / 2);
+      outPos.x = maxX - loopR + Math.cos(a) * loopR;
+      outPos.z = minZ + loopR - Math.sin(a) * loopR;
+      outDir.x = -Math.sin(a);
+      outDir.z = -Math.cos(a);
+      return;
+    }
+    d -= arcLen;
+
+    // 3. Back straight going -X
+    if (d < straightXLen) {
+      outPos.x = maxX - loopR - d;
+      outPos.z = minZ;
+      outDir.x = -1;
+      outDir.z = 0;
+      return;
+    }
+    d -= straightXLen;
+
+    // 4. Back-West corner arc
+    if (d < arcLen) {
+      const a = (d / arcLen) * (Math.PI / 2);
+      outPos.x = minX + loopR - Math.sin(a) * loopR;
+      outPos.z = minZ + loopR - Math.cos(a) * loopR;
+      outDir.x = -Math.cos(a);
+      outDir.z = Math.sin(a);
+      return;
+    }
+    d -= arcLen;
+
+    // 5. West straight going +Z
+    if (d < straightZLen) {
+      outPos.x = minX;
+      outPos.z = minZ + loopR + d;
+      outDir.x = 0;
+      outDir.z = 1;
+      return;
+    }
+    d -= straightZLen;
+
+    // 6. Front-West corner arc
+    if (d < arcLen) {
+      const a = (d / arcLen) * (Math.PI / 2);
+      outPos.x = minX + loopR - Math.cos(a) * loopR;
+      outPos.z = maxZ - loopR + Math.sin(a) * loopR;
+      outDir.x = Math.sin(a);
+      outDir.z = Math.cos(a);
+      return;
+    }
+    d -= arcLen;
+
+    // 7. Front straight going +X
+    if (d < straightXLen) {
+      outPos.x = minX + loopR + d;
+      outPos.z = maxZ;
+      outDir.x = 1;
+      outDir.z = 0;
+      return;
+    }
+    d -= straightXLen;
+
+    // 8. Front-East corner arc
+    const a = Math.min(1, d / arcLen) * (Math.PI / 2);
+    outPos.x = maxX - loopR + Math.sin(a) * loopR;
+    outPos.z = maxZ - loopR + Math.cos(a) * loopR;
+    outDir.x = Math.cos(a);
+    outDir.z = -Math.sin(a);
+  };
+
+  // Place 2 low green street planter hurdles right at exact mid-hop apex positions so the Kangaroo leaps cleanly over them!
+  const hopsPerLap = 16;
+  const lapDurationSec = 11.2;
+  const hurdlePos = { x: 0, z: 0 };
+  const hurdleDir = { x: 0, z: 0 };
+  for (const hurdleHopIdx of [1, 9]) {
+    sampleStreetLoop((hurdleHopIdx + 0.5) / hopsPerLap, hurdlePos, hurdleDir);
+    const hurdle = new THREE.Group();
+    hurdle.position.set(hurdlePos.x, 0, hurdlePos.z);
+    hurdle.rotation.y = Math.atan2(hurdleDir.x, hurdleDir.z);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.22, 0.24), timberMat);
+    box.position.y = 0.11;
+    const hedge = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.24, 0.2), foliageMat);
+    hedge.position.y = 0.28;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.04, 0.25), warmLampMat);
+    stripe.position.y = 0.19;
+    hurdle.add(box, hedge, stripe);
+    roomGroup.add(hurdle);
+    const [hWX, hWZ] = toWorld(hurdlePos.x, hurdlePos.z);
+    propColliders.push({ x: hWX, z: hWZ, radius: 0.42, minY: 0, maxY: 0.9 });
+  }
+
+  // Build Hero Kangaroo + Ground Contact Shadow
+  const kangaroo = buildKangarooModel();
+  kangaroo.root.scale.setScalar(1.08);
+  roomGroup.add(kangaroo.root);
+
+  const kShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95, 1.15),
+    new THREE.MeshBasicMaterial({
+      map: textures.contactShadow,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+  );
+  kShadow.rotation.x = -Math.PI / 2;
+  kShadow.position.set(loopHalfX, 0.038, loopCenterZ);
+  roomGroup.add(kShadow);
+
+  // Pre-allocated animation state (zero GC allocations per frame)
+  const kPos = { x: 0, z: 0 };
+  const kDir = { x: 0, z: 0 };
+
+  animators.push((elapsed) => {
+    const rawU = (elapsed / lapDurationSec) % 1;
+    const hopFloat = rawU * hopsPerLap;
+    const hopIdx = Math.floor(hopFloat);
+    const phase = hopFloat - hopIdx;
+
+    // Ease forward progress along the street so it pauses momentarily during takeoff crouch & surges mid-air
+    let easedPhase = phase;
+    let hopY = 0;
+    let crouchFactor = 0;
+    let flightT = 0;
+    const inFlight = phase >= 0.16 && phase < 0.88;
+    if (phase < 0.16) {
+      easedPhase = phase * 0.35;
+      crouchFactor = Math.sin((phase / 0.16) * Math.PI);
+    } else if (inFlight) {
+      flightT = (phase - 0.16) / 0.72;
+      easedPhase = 0.056 + flightT * 0.888;
+      hopY = Math.sin(flightT * Math.PI) * 1.15;
+    } else {
+      const landT = (phase - 0.88) / 0.12;
+      easedPhase = 0.944 + landT * 0.056;
+      crouchFactor = Math.sin(landT * Math.PI) * 0.75;
+    }
+
+    const uSample = (hopIdx + easedPhase) / hopsPerLap;
+    sampleStreetLoop(uSample, kPos, kDir);
+
+    kangaroo.root.position.set(kPos.x, hopY, kPos.z);
+    kangaroo.root.rotation.y = Math.atan2(kDir.x, kDir.z);
+
+    // Squash/stretch crouch on takeoff/landing + agile mid-air body pitch
+    const flightPitch = inFlight
+      ? (0.5 - flightT) * 0.34
+      : crouchFactor * 0.22;
+    kangaroo.bodyPivot.position.y = 0.52 - crouchFactor * 0.09;
+    kangaroo.bodyPivot.rotation.x = flightPitch;
+
+    // Hind leg kick-back (+X) on launch, forward tuck (-X) for landing
+    const legSwing = inFlight
+      ? Math.cos(flightT * Math.PI) * 0.54
+      : -0.28 * crouchFactor;
+    for (const leg of kangaroo.legPivots) {
+      leg.rotation.x = legSwing;
+    }
+    for (const arm of kangaroo.armPivots) {
+      arm.rotation.x = -0.14 + legSwing * 0.32;
+    }
+
+    // Counterbalancing tail whip & curious Joey + ear bounce
+    kangaroo.tailPivot.rotation.x = inFlight
+      ? Math.sin(flightT * Math.PI) * 0.28 - 0.08
+      : -0.18 * crouchFactor;
+    kangaroo.headPivot.rotation.x = -flightPitch * 0.45 + Math.sin(elapsed * 4.2) * 0.05;
+    kangaroo.joeyPivot.position.y = 0.12 + Math.max(0, Math.sin(phase * Math.PI)) * 0.035;
+    kangaroo.joeyPivot.rotation.y = Math.sin(elapsed * 2.1) * 0.22;
+
+    // Ground contact shadow stays anchored on asphalt and shrinks smoothly at peak jump
+    kShadow.position.set(kPos.x, 0.038, kPos.z);
+    const shadowScale = 1 / (1 + hopY * 0.55);
+    kShadow.scale.setScalar(shadowScale);
+
+    // Subtle green traffic light pulse
+    for (let i = 0; i < greenLights.length; i++) {
+      const mat = greenLights[i].material as THREE.MeshStandardMaterial;
+      mat.emissiveIntensity = 1.35 + Math.sin(elapsed * 2.8 + i * 0.8) * 0.45;
+    }
+  });
+}
+
 export function buildThemedRooms(
   scene: THREE.Scene,
   layout: WorldLayout,
@@ -3752,18 +3876,8 @@ export function buildThemedRooms(
         extStoneMat,
         extTrimMat
       );
-    } else if (placement.game.theme === 'organhaendler') {
-      decorateOrganhaendlerRoom(
-        roomGroup,
-        placement,
-        textures,
-        propColliders,
-        anims,
-        extStoneMat,
-        extTrimMat
-      );
-    } else if (placement.game.theme === 'silvester_berlin') {
-      decorateSilvesterBerlinRoom(
+    } else if (placement.game.theme === 'kangaroo_city') {
+      decorateKangarooCityRoom(
         roomGroup,
         placement,
         textures,
@@ -3848,12 +3962,16 @@ export function buildThemedRooms(
             ? '#FFFBEB'
             : active.game.theme === 'stickman'
             ? '#A7F3D0'
+            : active.game.theme === 'kangaroo_city'
+            ? '#DCFCE7'
             : active.game.accentColor;
         dynamicRoomLight.color.set(themeColor);
         dynamicRoomLight.position.set(active.teleporterX, active.floorY + 4.2, active.teleporterZ);
         dynamicRoomLight.intensity =
           active.game.theme === 'mario'
             ? 4.4
+            : active.game.theme === 'kangaroo_city'
+            ? 4.1 + teleportProgress * 2.2
             : active.game.theme === 'stickman'
             ? 3.8 + teleportProgress * 2.2
             : 3.2 + teleportProgress * 2.5;

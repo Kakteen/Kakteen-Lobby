@@ -48,11 +48,11 @@ export interface TextureLibrary {
   casinoFloor: THREE.CanvasTexture;
   casinoWall: THREE.CanvasTexture;
   casinoTableFelt: THREE.CanvasTexture;
-  organFloor: THREE.CanvasTexture;
-  organWall: THREE.CanvasTexture;
-  berlinStreetFloor: THREE.CanvasTexture;
-  berlinFacadeWall: THREE.CanvasTexture;
-  berlinCanopySky: THREE.CanvasTexture;
+  kangarooCorridorFloor: THREE.CanvasTexture;
+  kangarooCityFloor: THREE.CanvasTexture;
+  kangarooCityWall: THREE.CanvasTexture;
+  kangarooCityBackdrop: THREE.CanvasTexture;
+  kangarooSignTexture: THREE.CanvasTexture;
   createMarqueeTexture: (game: GameEntry) => THREE.CanvasTexture;
   createUpperRoomSignTexture: (
     title: string,
@@ -176,7 +176,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     drawTile(256, 0, false);
     drawTile(0, 256, false);
 
-    return track(finalizeTexture(canvas, maxAnisotropy, 7, 10));
+    return track(finalizeTexture(canvas, maxAnisotropy, 7, 8));
   })();
 
   // 2. Banded Rusticated Limestone Masonry (Ground-floor Arcade Piers & Walls)
@@ -1715,222 +1715,329 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   };
 
-  // Oakbridge Organhaendler-Simulator Surgical Slate Floor
-  const organFloor = (() => {
-    const [canvas, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = '#151c24';
-    ctx.fillRect(0, 0, 512, 512);
-
-    const tileSize = 128;
-    for (let y = 0; y < 512; y += tileSize) {
-      for (let x = 0; x < 512; x += tileSize) {
-        const alt = ((x / tileSize) + (y / tileSize)) % 2 === 0;
-        ctx.fillStyle = alt ? '#1a232e' : '#161e28';
-        ctx.fillRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
-        ctx.strokeStyle = '#0d131a';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(x + 1.5, y + 1.5, tileSize - 3, tileSize - 3);
-      }
+  // 33. Kangaroo City — Green Eco-City Boulevard, Street Grid, Skyline Mural & Crossing Sign
+  const kangarooCorridorFloor = (() => {
+    const [canvas, ctx] = makeCanvas(256, 512);
+    // Green park edges
+    ctx.fillStyle = '#2F7D44';
+    ctx.fillRect(0, 0, 256, 512);
+    for (let i = 0; i < 600; i++) {
+      const gx = (i * 47) % 256;
+      const gy = (i * 113) % 512;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(134, 239, 172, 0.14)' : 'rgba(20, 83, 45, 0.22)';
+      ctx.fillRect(gx, gy, 3, 5);
     }
-
-    // Brushed stainless drainage slot & floor scuffs
-    ctx.fillStyle = '#2c3947';
-    ctx.fillRect(0, 248, 512, 16);
-    ctx.fillStyle = '#090e14';
-    for (let gx = 10; gx < 504; gx += 20) {
-      ctx.fillRect(gx, 251, 12, 10);
+    // Concrete sidewalk curbs flanking asphalt street
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(36, 0, 14, 512);
+    ctx.fillRect(206, 0, 14, 512);
+    // Dark asphalt street down center
+    ctx.fillStyle = '#27303D';
+    ctx.fillRect(50, 0, 156, 512);
+    for (let i = 0; i < 900; i++) {
+      const ax = 52 + ((i * 59) % 152);
+      const ay = (i * 137) % 512;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.18)';
+      ctx.fillRect(ax, ay, 2, 2);
     }
-
-    // Subtle bio-clinical specular speckles & crimson trace
-    for (let i = 0; i < 650; i++) {
-      const px = (i * 89) % 512;
-      const py = (i * 157) % 512;
-      ctx.fillStyle = i % 19 === 0 ? 'rgba(185, 28, 28, 0.16)' : 'rgba(148, 163, 184, 0.08)';
-      ctx.fillRect(px, py, 2, 2);
+    // Dashed white street centerline
+    ctx.fillStyle = '#F8FAFC';
+    for (let y = 16; y < 512; y += 64) {
+      ctx.fillRect(124, y, 8, 34);
     }
-
-    return track(finalizeTexture(canvas, maxAnisotropy, 4, 5));
+    return track(finalizeTexture(canvas, maxAnisotropy, 1, 5));
   })();
 
-  // Oakbridge Bunker Reinforced Wall with Hazard Dado & Stencil
-  const organWall = (() => {
-    const [canvas, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = '#202934';
-    ctx.fillRect(0, 0, 512, 512);
-
-    // Lower dark steel wainscot
-    ctx.fillStyle = '#141a22';
-    ctx.fillRect(0, 320, 512, 192);
-
-    // Vertical panel ribs & rivets
-    for (let x = 0; x < 512; x += 128) {
-      ctx.fillStyle = '#11161d';
-      ctx.fillRect(x, 0, 5, 512);
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(x + 5, 0, 2, 512);
-      for (let ry = 28; ry < 500; ry += 56) {
-        ctx.fillStyle = '#475569';
-        ctx.beginPath();
-        ctx.arc(x + 14, ry, 2.6, 0, Math.PI * 2);
-        ctx.fill();
+  const kangarooCityFloor = (() => {
+    const [canvas, ctx] = makeCanvas(1024, 1024);
+    // Lush variegated green park base across all blocks
+    ctx.fillStyle = '#2D7A43';
+    ctx.fillRect(0, 0, 1024, 1024);
+    for (let y = 0; y < 1024; y += 32) {
+      if ((y / 32) % 2 === 0) {
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.08)';
+        ctx.fillRect(0, y, 1024, 32);
       }
     }
-
-    // Yellow/black industrial hazard stripe band at dado height
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 304, 512, 26);
-    ctx.clip();
-    ctx.fillStyle = '#eab308';
-    ctx.fillRect(0, 304, 512, 26);
-    ctx.fillStyle = '#111827';
-    for (let sx = -40; sx < 560; sx += 36) {
-      ctx.beginPath();
-      ctx.moveTo(sx, 330);
-      ctx.lineTo(sx + 18, 330);
-      ctx.lineTo(sx + 36, 304);
-      ctx.lineTo(sx + 18, 304);
-      ctx.closePath();
-      ctx.fill();
+    for (let i = 0; i < 3600; i++) {
+      const gx = (i * 97 + 13) % 1024;
+      const gy = (i * 181 + 29) % 1024;
+      ctx.fillStyle =
+        i % 9 === 0
+          ? 'rgba(253, 224, 71, 0.35)'
+          : i % 3 === 0
+          ? 'rgba(134, 239, 172, 0.16)'
+          : 'rgba(15, 65, 32, 0.22)';
+      ctx.fillRect(gx, gy, i % 9 === 0 ? 4 : 3, i % 9 === 0 ? 4 : 3);
     }
-    ctx.restore();
 
-    // Subtle Oakbridge sector stencil
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.28)';
-    ctx.font = '700 20px "JetBrains Mono", monospace';
-    ctx.fillText('OAKBRIDGE · KRYO-SEKTOR IV', 24, 286);
+    const drawRoadRect = (rx: number, ry: number, rw: number, rh: number) => {
+      // Sidewalk/curb margin
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillRect(rx - 14, ry - 14, rw + 28, rh + 28);
+      // Dark asphalt roadway
+      ctx.fillStyle = '#262F3B';
+      ctx.fillRect(rx, ry, rw, rh);
+    };
+
+    // Street geometry in 1024x1024 normalized space (matches 10.48m x 13.18m chamber)
+    // Outer ring road loop: x=190..834 (centers 262 & 762), y=160..864 (centers 224 & 800)
+    const roadW = 136;
+    const leftX = 262 - roadW / 2;
+    const rightX = 762 - roadW / 2;
+    const topY = 224 - roadW / 2;
+    const botY = 800 - roadW / 2;
+
+    // 1. Sidewalk & asphalt pass for ring + central avenues
+    drawRoadRect(leftX, topY, roadW, botY + roadW - topY);
+    drawRoadRect(rightX, topY, roadW, botY + roadW - topY);
+    drawRoadRect(leftX, topY, rightX + roadW - leftX, roadW);
+    drawRoadRect(leftX, botY, rightX + roadW - leftX, roadW);
+    // Central N-S avenue (from entrance y=1024 through center y=512 to back y=0) & E-W avenue
+    drawRoadRect(512 - roadW / 2, 0, roadW, 1024);
+    drawRoadRect(leftX, 512 - roadW / 2, rightX + roadW - leftX, roadW);
+
+    // Asphalt grain overlay on road pixels
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    for (let i = 0; i < 2200; i++) {
+      const sx = 180 + ((i * 89) % 664);
+      const sy = (i * 173) % 1024;
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+
+    // Crisp dashed lane markings along outer street loop
+    ctx.strokeStyle = '#F8FAFC';
+    ctx.lineWidth = 6;
+    ctx.setLineDash([28, 22]);
+    ctx.strokeRect(262, 224, 500, 576);
+    ctx.setLineDash([]);
+
+    // Amber-yellow dashed central avenue lines (excluding central plaza circle)
+    ctx.strokeStyle = '#FBBF24';
+    ctx.lineWidth = 5;
+    ctx.setLineDash([24, 20]);
+    ctx.beginPath();
+    ctx.moveTo(512, 20);
+    ctx.lineTo(512, 370);
+    ctx.moveTo(512, 654);
+    ctx.lineTo(512, 1004);
+    ctx.moveTo(262, 512);
+    ctx.lineTo(395, 512);
+    ctx.moveTo(629, 512);
+    ctx.lineTo(762, 512);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Zebra Crosswalks at key intersections
+    const drawCrosswalk = (cx: number, cy: number, horizontal: boolean) => {
+      ctx.fillStyle = '#F1F5F9';
+      for (let i = -3; i <= 3; i++) {
+        if (horizontal) {
+          ctx.fillRect(cx + i * 16 - 5, cy - 22, 10, 44);
+        } else {
+          ctx.fillRect(cx - 22, cy + i * 16 - 5, 44, 10);
+        }
+      }
+    };
+    drawCrosswalk(512, 878, true);
+    drawCrosswalk(512, 718, true);
+    drawCrosswalk(512, 224, true);
+    drawCrosswalk(262, 512, false);
+    drawCrosswalk(762, 512, false);
+
+    // Central Eco-Plaza Roundabout Ring around teleporter
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.arc(512, 512, 118, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#4ADE80';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(512, 512, 118, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
+  const kangarooCityWall = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    // Bright sunlit sandstone-concrete architectural facade
+    ctx.fillStyle = '#DCE6DF';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Modern eco-glass window bays
+    for (let x = 24; x < 512; x += 128) {
+      ctx.fillStyle = '#93C5FD';
+      ctx.fillRect(x, 42, 80, 210);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(x + 8, 52, 18, 190);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(x, 42, 80, 210);
+    }
+
+    // Lush vertical living-wall greenery & planter strip along lower wall
+    const mossGrad = ctx.createLinearGradient(0, 285, 0, 512);
+    mossGrad.addColorStop(0, '#22C55E');
+    mossGrad.addColorStop(0.5, '#16A34A');
+    mossGrad.addColorStop(1, '#14532D');
+    ctx.fillStyle = mossGrad;
+    ctx.fillRect(0, 285, 512, 227);
+
+    for (let i = 0; i < 1400; i++) {
+      const lx = (i * 67) % 512;
+      const ly = 290 + ((i * 97) % 218);
+      ctx.fillStyle = i % 3 === 0 ? '#86EFAC' : i % 2 === 0 ? '#15803D' : '#166534';
+      ctx.fillRect(lx, ly, 5, 5);
+    }
+
+    // Timber planter coping ledge
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(0, 276, 512, 14);
 
     return track(finalizeTexture(canvas, maxAnisotropy, 3, 1));
   })();
 
-  // Silvester in Berlin: Snowy Wet Cobblestone & Asphalt Street
-  const berlinStreetFloor = (() => {
-    const [canvas, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = '#2d3544';
-    ctx.fillRect(0, 0, 512, 512);
-
-    // Granite Berlin Kopfsteinpflaster courses
-    const rowH = 32;
-    for (let row = 0; row < 16; row++) {
-      const y = row * rowH;
-      const offset = (row % 2) * 24;
-      for (let x = -24; x < 512; x += 48) {
-        const shade = ((row * 7 + x) % 3) * 8;
-        ctx.fillStyle = `rgb(${56 + shade}, ${64 + shade}, ${78 + shade})`;
-        ctx.fillRect(x + offset + 2, y + 2, 44, rowH - 4);
-      }
-    }
-
-    // Wet icy sheen & slushy snow patches
-    for (let i = 0; i < 18; i++) {
-      const sx = (i * 137) % 480;
-      const sy = (i * 193) % 480;
-      const g = ctx.createRadialGradient(sx, sy, 6, sx, sy, 48 + (i % 3) * 18);
-      if (i % 2 === 0) {
-        g.addColorStop(0, 'rgba(226, 232, 240, 0.48)');
-        g.addColorStop(1, 'rgba(226, 232, 240, 0)');
-      } else {
-        g.addColorStop(0, 'rgba(96, 165, 250, 0.22)');
-        g.addColorStop(1, 'rgba(15, 23, 42, 0)');
-      }
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(sx, sy, 68, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    return track(finalizeTexture(canvas, maxAnisotropy, 3, 4));
-  })();
-
-  // Silvester in Berlin: Altbau Kiez Brick & Plaster Facade with Warm Lit Windows
-  const berlinFacadeWall = (() => {
-    const [canvas, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = '#333b4d';
-    ctx.fillRect(0, 0, 512, 512);
-
-    // Brick courses
-    for (let y = 0; y < 340; y += 18) {
-      const off = ((y / 18) % 2) * 22;
-      for (let x = -22; x < 512; x += 44) {
-        ctx.fillStyle = (x + y) % 5 === 0 ? '#4b3f46' : '#3d3743';
-        ctx.fillRect(x + off + 1, y + 1, 41, 15);
-      }
-    }
-
-    // Lower rusticated Berlin Altbau plaster sockel
-    ctx.fillStyle = '#252c38';
-    ctx.fillRect(0, 340, 512, 172);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(0, 336, 512, 8);
-
-    // Glowing New Year's Eve apartment windows
-    for (const wx of [62, 182, 310, 426]) {
-      for (const wy of [48, 178]) {
-        const lit = (wx + wy) % 3 !== 0;
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(wx - 4, wy - 4, 64, 92);
-        ctx.fillStyle = lit ? '#fbbf24' : '#334155';
-        ctx.fillRect(wx, wy, 56, 84);
-        if (lit) {
-          ctx.fillStyle = 'rgba(254, 240, 138, 0.5)';
-          ctx.fillRect(wx + 4, wy + 4, 48, 76);
-        }
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(wx + 26, wy, 4, 84);
-        ctx.fillRect(wx, wy + 38, 56, 4);
-      }
-    }
-
-    // Ground-level Spätkauf / U-Bahn Kiez neon strip accent
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(38, 368, 190, 42);
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(38, 368, 190, 42);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.font = '700 22px "Outfit", sans-serif';
-    ctx.fillText('SPÄTI · KIEZ 24H', 50, 396);
-
-    return track(finalizeTexture(canvas, maxAnisotropy, 2, 1));
-  })();
-
-  // Silvester in Berlin: Midnight Sky & Fernsehturm Sparkler Canopy
-  const berlinCanopySky = (() => {
-    const [canvas, ctx] = makeCanvas(512, 512);
-    const sky = ctx.createLinearGradient(0, 0, 0, 512);
-    sky.addColorStop(0, '#070b18');
-    sky.addColorStop(0.55, '#111a33');
-    sky.addColorStop(1, '#1e2948');
+  const kangarooCityBackdrop = (() => {
+    const [canvas, ctx] = makeCanvas(1024, 512);
+    // Sunlit azure-to-mint daytime eco-city sky
+    const sky = ctx.createLinearGradient(0, 0, 0, 390);
+    sky.addColorStop(0, '#38BDF8');
+    sky.addColorStop(0.6, '#BAE6FD');
+    sky.addColorStop(1, '#DCFCE7');
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillRect(0, 0, 1024, 512);
 
-    // Winter stars & drifting snow specks
-    for (let i = 0; i < 160; i++) {
-      const sx = (i * 97) % 512;
-      const sy = (i * 173) % 512;
-      const r = i % 7 === 0 ? 2.1 : 1.1;
-      ctx.fillStyle = i % 9 === 0 ? '#fde68a' : 'rgba(241, 245, 249, 0.72)';
+    // Warm sun & fluffy clouds
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(820, 96, 44, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    for (const [cx, cy, r] of [
+      [190, 92, 34],
+      [226, 86, 42],
+      [264, 96, 30],
+      [520, 74, 30],
+      [554, 68, 38],
+      [590, 78, 28],
+    ]) {
       ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Distant firework halos baked softly into night sky
-    for (const [fx, fy, col] of [
-      [140, 170, 'rgba(250, 204, 21, 0.25)'],
-      [360, 220, 'rgba(244, 114, 182, 0.22)'],
-      [250, 360, 'rgba(56, 189, 248, 0.22)'],
-    ] as Array<[number, number, string]>) {
-      const g = ctx.createRadialGradient(fx, fy, 4, fx, fy, 74);
-      g.addColorStop(0, col);
-      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = g;
+    // Distant bright green eco-skyscrapers with rooftop trees
+    const towers: Array<[number, number, number, string]> = [
+      [40, 110, 260, '#94A3B8'],
+      [155, 95, 310, '#64748B'],
+      [262, 120, 240, '#CBD5E1'],
+      [392, 85, 340, '#0EA5E9'],
+      [545, 92, 325, '#10B981'],
+      [650, 115, 255, '#E2E8F0'],
+      [780, 105, 290, '#38BDF8'],
+      [898, 95, 230, '#94A3B8'],
+    ];
+    for (const [tx, tw, th, col] of towers) {
+      const ty = 435 - th;
+      ctx.fillStyle = col;
+      ctx.fillRect(tx, ty, tw, th);
+      // Window grid
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
+      for (let wy = ty + 18; wy < 410; wy += 24) {
+        for (let wx = tx + 12; wx < tx + tw - 18; wx += 22) {
+          ctx.fillRect(wx, wy, 12, 14);
+        }
+      }
+      // Green rooftop garden cap
+      ctx.fillStyle = '#22C55E';
+      ctx.fillRect(tx - 3, ty - 10, tw + 6, 12);
+      for (let rx = tx + 12; rx < tx + tw - 8; rx += 26) {
+        ctx.fillStyle = '#15803D';
+        ctx.beginPath();
+        ctx.arc(rx, ty - 14, 11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Lush foreground park canopy + city boulevard vanishing at center
+    ctx.fillStyle = '#16A34A';
+    ctx.fillRect(0, 412, 1024, 100);
+    for (let gx = 16; gx < 1024; gx += 46) {
+      ctx.fillStyle = gx % 92 === 0 ? '#22C55E' : '#15803D';
       ctx.beginPath();
-      ctx.arc(fx, fy, 74, 0, Math.PI * 2);
+      ctx.arc(gx, 414, 28, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    return track(finalizeTexture(canvas, maxAnisotropy, 1, 1));
+    // Vanishing city street at center bottom
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.moveTo(474, 418);
+    ctx.lineTo(550, 418);
+    ctx.lineTo(630, 512);
+    ctx.lineTo(394, 512);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#F8FAFC';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.moveTo(512, 424);
+    ctx.lineTo(512, 510);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
+  const kangarooSignTexture = (() => {
+    const [canvas, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = '#111827';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(12, 12, 232, 232);
+
+    // Crisp hopping kangaroo silhouette rotated upright inside diamond sign
+    ctx.save();
+    ctx.translate(128, 134);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#111827';
+    // Tail
+    ctx.beginPath();
+    ctx.moveTo(-48, 22);
+    ctx.quadraticCurveTo(-24, 34, -4, 18);
+    ctx.lineTo(-8, 6);
+    ctx.quadraticCurveTo(-26, 20, -52, 14);
+    ctx.closePath();
+    ctx.fill();
+    // Body
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 24, 14, -0.55, 0, Math.PI * 2);
+    ctx.fill();
+    // Hind legs
+    ctx.fillRect(-10, 12, 10, 26);
+    ctx.fillRect(-10, 32, 24, 7);
+    // Head & ears
+    ctx.beginPath();
+    ctx.ellipse(22, -20, 12, 8, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(14, -38, 6, 18);
+    ctx.fillRect(22, -36, 5, 16);
+    ctx.restore();
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
   })();
 
   return {
@@ -1975,11 +2082,11 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     casinoFloor,
     casinoWall,
     casinoTableFelt,
-    organFloor,
-    organWall,
-    berlinStreetFloor,
-    berlinFacadeWall,
-    berlinCanopySky,
+    kangarooCorridorFloor,
+    kangarooCityFloor,
+    kangarooCityWall,
+    kangarooCityBackdrop,
+    kangarooSignTexture,
     createMarqueeTexture,
     createUpperRoomSignTexture,
     createGalleryPaintingTexture,

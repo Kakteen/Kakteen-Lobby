@@ -822,18 +822,14 @@ export function buildLobbyAtrium(
     [10.0, 0, 15.5, true],
     [-10.0, 0, 21.7, false],
     [10.0, 0, 21.7, false],
-    [-10.0, 0, 27.9, true],
-    [10.0, 0, 27.9, true],
-    [-10.0, 0, 34.1, false],
-    [10.0, 0, 34.1, false],
-    // South Portico Framing Planters (clear of Gauntlet arch ±1.8 and Highscore Monument +3.85)
-    [-7.4, 0, layout.hallMaxZ - 1.1, true],
-    [7.4, 0, layout.hallMaxZ - 1.1, true],
+    // South Portico Framing Planters (clear of Gauntlet arch ±1.8 and Highscore Monument -3.85)
+    [-7.4, 0, 26.8, true],
+    [7.4, 0, 26.8, true],
     // Upper Gallery Corner Terrace Planters (y = 5.0)
     [-10.3, layout.upperGalleryY, -14.8, true],
     [10.3, layout.upperGalleryY, -14.8, true],
-    [-10.3, layout.upperGalleryY, layout.hallMaxZ - 3.6, false],
-    [10.3, layout.upperGalleryY, layout.hallMaxZ - 3.6, false],
+    [-10.3, layout.upperGalleryY, 24.3, false],
+    [10.3, layout.upperGalleryY, 24.3, false],
   ];
 
   const planterPotMesh = new THREE.InstancedMesh(
@@ -910,13 +906,13 @@ export function buildLobbyAtrium(
   // Cascading Atrium Ivy Garlands & Hanging Blossoms along Upper Gallery Balconies & Piers
   const ivySpots: Array<[number, number, number]> = [];
   for (const side of [-1, 1]) {
-    for (const iz of [-6.2, -3.1, 0, 3.1, 6.2, 9.3, 12.4, 15.5, 18.6, 21.7, 24.8, 27.9, 31.0, 34.1]) {
+    for (const iz of [-6.2, -3.1, 0, 3.1, 6.2, 9.3, 12.4, 15.5, 18.6, 21.7]) {
       ivySpots.push([side * 10.72, 4.92, iz]);
     }
   }
   for (const ix of [-8.0, -4.5, 4.5, 8.0]) {
     ivySpots.push([ix, 4.92, -9.65]);
-    ivySpots.push([ix, 4.92, layout.hallMaxZ - 3.05]);
+    ivySpots.push([ix, 4.92, 24.85]);
   }
 
   const ivyLeafMat = new THREE.MeshStandardMaterial({
@@ -1683,7 +1679,7 @@ export function buildLobbyAtrium(
     groundCornice.position.set(pierX, 4.96, layout.hallCenterZ);
     atriumGroup.add(groundCornice);
 
-    const corbelCount = 46;
+    const corbelCount = 36;
     const corbels = new THREE.InstancedMesh(corbelGeo, marbleMat, corbelCount);
     const cDummy = new THREE.Object3D();
     for (let c = 0; c < corbelCount; c++) {
@@ -1963,33 +1959,31 @@ export function buildLobbyAtrium(
     polygonOffsetUnits: -1,
   });
 
-  // West & East Upper Promenade Decks (strictly trimmed z = -9.8 .. southGalleryMinZ so zero corner slab Z-fighting!)
-  const southGalleryMinZ = layout.hallMaxZ - 2.9;
+  // West & East Upper Promenade Decks (strictly trimmed z = -9.8 .. +25.0 so zero corner slab Z-fighting!)
   for (const side of [-1, 1]) {
-    const sideDeckLen = southGalleryMinZ - -9.8;
+    const sideDeckLen = 25.0 - -9.8; // 34.8
     const sideDeck = new THREE.Mesh(
       new THREE.BoxGeometry(3.4, 0.36, sideDeckLen),
       upperDeckMat
     );
-    sideDeck.position.set(side * 12.7, layout.upperGalleryY - 0.18, (-9.8 + southGalleryMinZ) / 2);
+    sideDeck.position.set(side * 12.7, layout.upperGalleryY - 0.18, (-9.8 + 25.0) / 2);
     sideDeck.receiveShadow = true;
     atriumGroup.add(sideDeck);
 
-    // Balcony balustrade between North corner landing (z = -7.2) and South gallery (southGalleryMinZ)
-    const balLen = southGalleryMinZ - -7.2;
+    // Balcony balustrade between North corner landing (z = -7.2) and South gallery (z = +25.0)
+    const balLen = 25.0 - -7.2; // 32.2
     const balSeg = buildBalustradeSegment(balLen, marbleMat, 0.98);
     balSeg.rotation.y = Math.PI / 2;
-    balSeg.position.set(side * 11.0, layout.upperGalleryY, (-7.2 + southGalleryMinZ) / 2);
+    balSeg.position.set(side * 11.0, layout.upperGalleryY, (-7.2 + 25.0) / 2);
     atriumGroup.add(balSeg);
 
-    // Upper Outer Wall (y = 5.0 .. 14.0) carved open at z = -6.2, +6.2 (chambers) & +18.6, +31.0 (1F game portals)
+    // Upper Outer Wall (y = 5.0 .. 14.0) carved open at z = -6.2, +6.2 (explore chambers) & +18.6 (game portals)
     const outerX = side * layout.aisleOuterHalfWidth;
     const solidOuterSpans: Array<[number, number]> = [
       [layout.hallMinZ + 0.28, -8.0],
       [-4.4, 4.4],
       [8.0, 16.8],
-      [20.4, 29.2],
-      [32.8, layout.hallMaxZ - 0.28],
+      [20.4, layout.hallMaxZ - 0.28],
     ];
     for (const [zStart, zEnd] of solidOuterSpans) {
       const spanLen = zEnd - zStart;
@@ -2169,7 +2163,7 @@ export function buildLobbyAtrium(
     }
 
     // Heraldic Coat-of-Arms Medallions mounted on the spandrels between upper arches
-    for (const pz of [-9.3, -3.1, 3.1, 9.3, 15.5, 21.7, 27.9, 34.1]) {
+    for (const pz of [-9.3, -3.1, 3.1, 9.3, 15.5, 21.7]) {
       const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 16), crestMat);
       shield.rotation.z = Math.PI / 2;
       shield.position.set(side * (layout.hallHalfWidth - 0.44), 9.65, pz);
@@ -2287,17 +2281,17 @@ export function buildLobbyAtrium(
   justiceMonument.position.set(0, layout.upperGalleryY, -14.2);
   atriumGroup.add(justiceMonument);
 
-  // South Upper Gallery Bridge + Skyline Gauntlet Ground-Floor Archway (z = layout.hallMaxZ)
+  // South Upper Gallery Bridge + Skyline Gauntlet Ground-Floor Archway (z = +27.9)
   const southDeck = new THREE.Mesh(
     new THREE.BoxGeometry(layout.aisleOuterHalfWidth * 2 + 0.2, 0.36, 2.9),
     upperDeckMat
   );
-  southDeck.position.set(0, layout.upperGalleryY - 0.18, southGalleryMinZ + 1.45);
+  southDeck.position.set(0, layout.upperGalleryY - 0.18, 26.45);
   southDeck.receiveShadow = true;
   atriumGroup.add(southDeck);
 
   const southBal = buildBalustradeSegment(22.0, marbleMat, 0.98);
-  southBal.position.set(0, layout.upperGalleryY, southGalleryMinZ);
+  southBal.position.set(0, layout.upperGalleryY, 25.0);
   atriumGroup.add(southBal);
 
   // South outer wall with 3.6m central opening for Skyline Gauntlet + Sealed Masonry Portal Lintel
@@ -2313,7 +2307,7 @@ export function buildLobbyAtrium(
 
     // Upper colonnade columns on South gallery (interior)
     const sCol = buildCorinthianColumn(4.0, 0.34, roseMarbleMat, marbleMat);
-    sCol.position.set(side * 5.2, layout.upperGalleryY, southGalleryMinZ + 0.2);
+    sCol.position.set(side * 5.2, layout.upperGalleryY, 25.2);
     atriumGroup.add(sCol);
   }
 
@@ -2616,7 +2610,7 @@ export function buildLobbyAtrium(
     lowerChord.position.set(sx * 5.4, 16.25, layout.hallCenterZ);
     skylightGroup.add(lowerChord);
 
-    const strutCount = 62;
+    const strutCount = 48;
     const strutGeo = new THREE.BoxGeometry(0.12, 0.9, 0.1);
     const struts = new THREE.InstancedMesh(strutGeo, ironMat, strutCount);
     const sDummy = new THREE.Object3D();
@@ -2652,53 +2646,6 @@ export function buildLobbyAtrium(
   atriumGroup.add(skylightGroup);
 
   buildAtriumExterior(atriumGroup, layout, textures);
-
-  // The oversized red button sits in the central aisle, just in front of the staircase.
-  const funnyButton = new THREE.Group();
-  funnyButton.name = 'Lustiger Knopf';
-  const buttonBaseMat = new THREE.MeshStandardMaterial({ color: 0x25334a, metalness: 0.72, roughness: 0.28 });
-  const buttonGoldMat = new THREE.MeshStandardMaterial({ color: 0xd7a94b, metalness: 0.82, roughness: 0.22 });
-  const buttonRedMat = new THREE.MeshStandardMaterial({ color: 0xf0263d, emissive: 0x8c0719, emissiveIntensity: 0.65, metalness: 0.18, roughness: 0.22 });
-  const buttonFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.9, 0.2, 48), buttonBaseMat);
-  buttonFoot.position.y = 0.1;
-  buttonFoot.castShadow = true;
-  buttonFoot.receiveShadow = true;
-  funnyButton.add(buttonFoot);
-  const goldTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.67, 0.72, 0.16, 48), buttonGoldMat);
-  goldTrim.position.y = 0.27;
-  goldTrim.castShadow = true;
-  funnyButton.add(goldTrim);
-  const redCap = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 0.22, 48), buttonRedMat);
-  redCap.position.y = 0.45;
-  redCap.castShadow = true;
-  funnyButton.add(redCap);
-  const labelCanvas = document.createElement('canvas');
-  labelCanvas.width = 768;
-  labelCanvas.height = 192;
-  const labelContext = labelCanvas.getContext('2d');
-  if (labelContext) {
-    labelContext.clearRect(0, 0, labelCanvas.width, labelCanvas.height);
-    labelContext.fillStyle = '#fff8e7';
-    labelContext.font = '700 82px Arial, sans-serif';
-    labelContext.textAlign = 'center';
-    labelContext.textBaseline = 'middle';
-    labelContext.shadowColor = '#101827';
-    labelContext.shadowBlur = 12;
-    labelContext.fillText('Lustiger Knopf', 384, 96);
-  }
-  const labelTexture = new THREE.CanvasTexture(labelCanvas);
-  labelTexture.colorSpace = THREE.SRGBColorSpace;
-  const labelMaterial = new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: true });
-  const label = new THREE.Sprite(labelMaterial);
-  label.position.set(0, 1.42, 0);
-  label.scale.set(2.5, 0.62, 1);
-  label.renderOrder = 10;
-  funnyButton.add(label);
-  const glow = new THREE.PointLight(0xff263f, 3.2, 5.5, 2);
-  glow.position.y = 0.9;
-  funnyButton.add(glow);
-  funnyButton.position.set(0, 0, 5.5);
-  atriumGroup.add(funnyButton);
 
   scene.add(atriumGroup);
 

@@ -32,7 +32,6 @@ import {
 } from './components/PortalViewport';
 import { TouchControls, type TouchLayout } from './components/TouchControls';
 import { VoxelizerOverlay } from './components/VoxelizerOverlay';
-import { VolumeShaderBenchmark } from './components/VolumeShaderBenchmark';
 import {
   loadSavedPlayerName,
   PublicLobbyController,
@@ -188,7 +187,6 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false);
   const [showWardrobe, setShowWardrobe] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [showVolumeBenchmark, setShowVolumeBenchmark] = useState(false);
   const [appearance, setAppearance] = useState<AvatarAppearance>(() => loadSavedAppearance());
   const [enteredOnce, setEnteredOnce] = useState(false);
   const [playerName, setPlayerName] = useState<string>(() => loadSavedPlayerName());
@@ -386,15 +384,7 @@ export default function App() {
         initialAppearance={appearance}
         initialMusicEnabled={musicEnabled}
         localBaseColor={localBaseColor}
-        paused={showVolumeBenchmark}
         onOpenWardrobe={openWardrobePanel}
-        onOpenBenchmark={() => {
-          setShowWardrobe(false);
-          setShowSettings(false);
-          setShowHelp(false);
-          setShowMultiplayer(false);
-          setShowVolumeBenchmark(true);
-        }}
         onHudChange={setHud}
         onTeleportComplete={handleTeleportComplete}
         onPlayerPositionChange={(x, y, z, yaw, speed, grounded, aura, sitting) =>
@@ -856,11 +846,7 @@ export default function App() {
               className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-amber-400/50 bg-[#0B101D]/92 px-4 py-2 text-sm font-semibold text-amber-200 shadow-lg hover:bg-[#162038]"
             >
               <KeyRound className="h-4 w-4 text-amber-400" />
-              <span>
-                {hud.interactKind === 'benchmark'
-                  ? 'Tippen: Lustiger Knopf (Benchmark)'
-                  : `Tap to ${hud.nearbyInteractLabel}`}
-              </span>
+              <span>Tap to {hud.nearbyInteractLabel}</span>
             </button>
           ) : (
             <div className="rounded-lg border border-white/15 bg-[#0B101D]/88 px-4 py-2 text-sm font-medium text-slate-100 shadow-lg">
@@ -873,7 +859,7 @@ export default function App() {
       {/* Touch Controls Overlay (kept mounted while disabled on teleporters so Safari touch targets never orphan) */}
       {touchMode && (
         <TouchControls
-          disabled={Boolean(hud.teleportGame) || showVolumeBenchmark}
+          disabled={Boolean(hud.teleportGame)}
           layout={touchLayout}
           editingLayout={editingTouchLayout}
           stickPos={touchStickPos}
@@ -1432,10 +1418,6 @@ export default function App() {
           </button>
         </div>
       </nav>
-
-      {showVolumeBenchmark && (
-        <VolumeShaderBenchmark onClose={() => setShowVolumeBenchmark(false)} />
-      )}
 
       {/* Voxelization Screen Dissolve & Redirect Overlay */}
       <VoxelizerOverlay

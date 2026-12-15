@@ -302,12 +302,12 @@ export interface WorldLayout {
 export const HALL_HALF_WIDTH = 11.2;
 export const AISLE_OUTER_HALF_WIDTH = 14.2;
 export const HALL_MIN_Z = -15.5;
-export const HALL_MAX_Z = 40.3;
-export const HALL_CENTER_Z = (HALL_MIN_Z + HALL_MAX_Z) / 2; // 12.4
-export const HALL_LENGTH = HALL_MAX_Z - HALL_MIN_Z; // 55.8
-export const HALL_HALF_LENGTH = HALL_LENGTH / 2; // 27.9
+export const HALL_MAX_Z = 27.9;
+export const HALL_CENTER_Z = (HALL_MIN_Z + HALL_MAX_Z) / 2; // 6.2
+export const HALL_LENGTH = HALL_MAX_Z - HALL_MIN_Z; // 43.4
+export const HALL_HALF_LENGTH = HALL_LENGTH / 2; // 21.7
 export const BAY_SPACING = 6.2;
-export const BAY_Z_CENTERS = [-12.4, -6.2, 0.0, 6.2, 12.4, 18.6, 24.8, 31.0, 37.2];
+export const BAY_Z_CENTERS = [-12.4, -6.2, 0.0, 6.2, 12.4, 18.6, 24.8];
 export const UPPER_GALLERY_Y = 5.0;
 export const MID_LANDING_Y = 3.25;
 
@@ -318,16 +318,15 @@ const UPPER_ROOM_DEPTH = 13.8;
 const TELEPORTER_LOCAL_Z = 7.8;
 
 /**
- * Computes the lengthened 9-bay, two-story Lobby Atrium layout:
- * - Ground mosaic hall (-15.5..+40.3) with Conservatory Garden, central Fountain, & Sittable Benches
- * - Ground arcade portal wings (Pathogenesis, Infinite Mario, GaslightTogether, Stickman2DPlatformer, Kartlstubn, CipherMesh, Trash Cash Casino)
+ * Computes the lengthened 7-bay, two-story Lobby Atrium layout:
+ * - Ground mosaic hall (-15.5..+27.9) with Conservatory Garden, central Fountain, & Sittable Benches
+ * - Ground arcade portal wings (Pathogenesis, Infinite Mario, GaslightTogether, Stickman2DPlatformer, Kartlstubn, CipherMesh)
  * - Atelier Wardrobe Dressing Room at East Bay 4 (z = +12.0..+18.0) for custom skins & accessories
  * - Architect's Secret Study hidden behind the Grand Staircase (West Golden Vestibule secret door)
  * - Walkable curved marble Imperial staircase up to the 1st Floor (y = 5.0)
  * - Four decorated 1st-floor exploration rooms with secret passages & 9 collectible relics
  * - Two 1st-floor arcade game wings (Stickman Fighter & Sunline Drift) at Bay 5 (z = +18.6)
- * - Two 1st-floor south arcade game wings (Organhaendler-Simulator & Silvester in Berlin) at Bay 7 (z = +31.0)
- * - South archway (z = +40.3) into the Skyline Gauntlet Jump & Run
+ * - South archway (z = +27.9) into the Skyline Gauntlet Jump & Run
  */
 export function buildWorldLayout(games: GameEntry[]): WorldLayout {
   const walls: WallSegment[] = [];
@@ -421,24 +420,15 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     },
     {
       side: 'west',
-      slotIndex: 7, // z = +31.0 (Organhaendler-Simulator - 1st Floor South-West Wing)
-      floorY: UPPER_GALLERY_Y,
+      slotIndex: 4, // z = +12.4, 16.0m Green-City Boulevard Passage -> Kangaroo City Courtyard
+      floorY: 0,
       overrides: {
-        roomWidth: 9.8,
-        roomDepth: 15.2,
-        doorOpeningWidth: 3.6,
-        teleporterLocalForward: 8.0,
-      },
-    },
-    {
-      side: 'east',
-      slotIndex: 7, // z = +31.0 (Silvester in Berlin - 1st Floor South-East Wing)
-      floorY: UPPER_GALLERY_Y,
-      overrides: {
-        roomWidth: 9.8,
-        roomDepth: 15.2,
-        doorOpeningWidth: 3.6,
-        teleporterLocalForward: 8.0,
+        doorOpeningWidth: 1.86,
+        roomWidth: 10.6,
+        roomDepth: 29.2,
+        corridorDepth: 16.0,
+        corridorHalfWidth: 0.86,
+        teleporterLocalForward: 22.6,
       },
     },
   ];
@@ -483,7 +473,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
   };
 
   // 1. West & East Ground-Floor Arcade Piers + Upper Gallery Columns
-  const pierZPositions = [-15.5, -9.3, -3.1, 3.1, 9.3, 15.5, 21.7, 27.9, 34.1, 40.3];
+  const pierZPositions = [-15.5, -9.3, -3.1, 3.1, 9.3, 15.5, 21.7, 27.9];
   for (const pz of pierZPositions) {
     pillars.push({ x: -HALL_HALF_WIDTH, z: pz, radius: 0.65, minY: 0, maxY: 4.8 });
     pillars.push({ x: HALL_HALF_WIDTH, z: pz, radius: 0.65, minY: 0, maxY: 4.8 });
@@ -838,14 +828,13 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     },
   ];
 
-  // Solid Upper Outer Wall along X = ±14.2 with carved doorways at z = -6.2, +6.2 (Chambers), +18.6 & +31.0 (1F Game Portals)
+  // Solid Upper Outer Wall along X = ±14.2 with carved doorways at z = -6.2, +6.2 (Chambers) and +18.6 (Game Portals)
   const halfUpperDoor = DOOR_OPENING_WIDTH / 2;
   for (const outerX of [-AISLE_OUTER_HALF_WIDTH, AISLE_OUTER_HALF_WIDTH]) {
     walls.push({ ax: outerX, az: HALL_MIN_Z, bx: outerX, bz: -6.2 - halfUpperDoor, radius: 0.34, minY: 4.5, maxY: 11.0 });
     walls.push({ ax: outerX, az: -6.2 + halfUpperDoor, bx: outerX, bz: 6.2 - halfUpperDoor, radius: 0.34, minY: 4.5, maxY: 11.0 });
     walls.push({ ax: outerX, az: 6.2 + halfUpperDoor, bx: outerX, bz: 18.6 - halfUpperDoor, radius: 0.34, minY: 4.5, maxY: 11.0 });
-    walls.push({ ax: outerX, az: 18.6 + halfUpperDoor, bx: outerX, bz: 31.0 - halfUpperDoor, radius: 0.34, minY: 4.5, maxY: 11.0 });
-    walls.push({ ax: outerX, az: 31.0 + halfUpperDoor, bx: outerX, bz: HALL_MAX_Z, radius: 0.34, minY: 4.5, maxY: 11.0 });
+    walls.push({ ax: outerX, az: 18.6 + halfUpperDoor, bx: outerX, bz: HALL_MAX_Z, radius: 0.34, minY: 4.5, maxY: 11.0 });
   }
 
   // Upper Room Shells & Secret Passage Colliders (minY: 4.5, maxY: 10.2)
@@ -1168,11 +1157,9 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
   pillars.push({ x: -2.4, z: -13.2, radius: 0.45, minY: 4.3 });
   pillars.push({ x: 2.4, z: -13.2, radius: 0.45, minY: 4.3 });
 
-  // 2B. Ground Courtyard Conservatory Garden & Water Fountain Colliders + Lustiger Knopf Pedestal
+  // 2B. Ground Courtyard Conservatory Garden & Water Fountain Colliders (centered at z = +14.5)
   const fountainCenter = new THREE.Vector2(0, 14.5);
   pillars.push({ x: fountainCenter.x, z: fountainCenter.y, radius: 2.22, minY: 0, maxY: 3.4 });
-  // Solid pedestal collider for the Lustiger Knopf benchmark button at (0, 0, 5.5)
-  pillars.push({ x: 0, z: 5.5, radius: 0.92, minY: 0, maxY: 0.72 });
 
   // 4 Symmetrical Parterre Garden Beds flanking the Fountain promenade
   const gardenCenters: Array<[number, number]> = [
@@ -1577,13 +1564,12 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     walkableTop: true,
     stepUpHeight: 0.36,
   });
-  const southGalleryMinZ = HALL_MAX_Z - 2.9; // 37.4
   solidVolumes.push({
     kind: 'box',
     id: 'deck_south_gallery',
     minX: -AISLE_OUTER_HALF_WIDTH,
     maxX: AISLE_OUTER_HALF_WIDTH,
-    minZ: southGalleryMinZ,
+    minZ: 25.0,
     maxZ: HALL_MAX_Z,
     bottomY: UPPER_GALLERY_Y - 0.36,
     topY: UPPER_GALLERY_Y,
@@ -1595,8 +1581,8 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     id: 'bal_south_gallery',
     minX: -HALL_HALF_WIDTH + 0.18,
     maxX: HALL_HALF_WIDTH - 0.18,
-    minZ: southGalleryMinZ - 0.2,
-    maxZ: southGalleryMinZ + 0.2,
+    minZ: 24.8,
+    maxZ: 25.2,
     bottomY: UPPER_GALLERY_Y,
     topY: UPPER_GALLERY_Y + 1.02,
     walkableTop: true,
@@ -1609,7 +1595,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
       minX: side > 0 ? 11.0 : -AISLE_OUTER_HALF_WIDTH,
       maxX: side > 0 ? AISLE_OUTER_HALF_WIDTH : -11.0,
       minZ: -9.8,
-      maxZ: southGalleryMinZ,
+      maxZ: 25.0,
       bottomY: UPPER_GALLERY_Y - 0.36,
       topY: UPPER_GALLERY_Y,
       walkableTop: true,
@@ -1621,14 +1607,14 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
       minX: side * (HALL_HALF_WIDTH - 0.2) - 0.2,
       maxX: side * (HALL_HALF_WIDTH - 0.2) + 0.2,
       minZ: -7.25,
-      maxZ: southGalleryMinZ,
+      maxZ: 25.0,
       bottomY: UPPER_GALLERY_Y,
       topY: UPPER_GALLERY_Y + 1.02,
       walkableTop: true,
     });
   }
 
-  // Structural floor slabs for 1st-floor Bay 5 & Bay 7 Game Wings (prevents falling through & underside head-bonk/clipping)
+  // Structural floor slabs for 1st-floor Bay 5 Game Wings (prevents underside head-bonk/clipping)
   solidVolumes.push({
     kind: 'box',
     id: 'upper_west_game_wing_slab',
@@ -1648,30 +1634,6 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     maxX: 29.4,
     minZ: 13.7,
     maxZ: 23.5,
-    bottomY: UPPER_GALLERY_Y - 0.36,
-    topY: UPPER_GALLERY_Y,
-    walkableTop: true,
-    stepUpHeight: 0.36,
-  });
-  solidVolumes.push({
-    kind: 'box',
-    id: 'upper_west_organhaendler_slab',
-    minX: -29.4,
-    maxX: -AISLE_OUTER_HALF_WIDTH,
-    minZ: 26.1,
-    maxZ: 35.9,
-    bottomY: UPPER_GALLERY_Y - 0.36,
-    topY: UPPER_GALLERY_Y,
-    walkableTop: true,
-    stepUpHeight: 0.36,
-  });
-  solidVolumes.push({
-    kind: 'box',
-    id: 'upper_east_silvester_slab',
-    minX: AISLE_OUTER_HALF_WIDTH,
-    maxX: 29.4,
-    minZ: 26.1,
-    maxZ: 35.9,
     bottomY: UPPER_GALLERY_Y - 0.36,
     topY: UPPER_GALLERY_Y,
     walkableTop: true,
@@ -1838,7 +1800,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
       kind: 'flat',
       minX: -14.2,
       maxX: 14.2,
-      minZ: southGalleryMinZ,
+      minZ: 25.0,
       maxZ: HALL_MAX_Z,
       yStart: UPPER_GALLERY_Y,
       yEnd: UPPER_GALLERY_Y,
@@ -1860,26 +1822,6 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
       maxX: 29.4,
       minZ: 13.7,
       maxZ: 23.5,
-      yStart: UPPER_GALLERY_Y,
-      yEnd: UPPER_GALLERY_Y,
-    },
-    {
-      id: 'upper_west_organhaendler',
-      kind: 'flat',
-      minX: -29.4,
-      maxX: -AISLE_OUTER_HALF_WIDTH,
-      minZ: 26.1,
-      maxZ: 35.9,
-      yStart: UPPER_GALLERY_Y,
-      yEnd: UPPER_GALLERY_Y,
-    },
-    {
-      id: 'upper_east_silvester',
-      kind: 'flat',
-      minX: AISLE_OUTER_HALF_WIDTH,
-      maxX: 29.4,
-      minZ: 26.1,
-      maxZ: 35.9,
       yStart: UPPER_GALLERY_Y,
       yEnd: UPPER_GALLERY_Y,
     },

@@ -20,8 +20,7 @@ export type RoomTheme =
   | 'stickman_fighter'
   | 'sunline_drift'
   | 'trash_cash'
-  | 'organhaendler'
-  | 'silvester_berlin'
+  | 'kangaroo_city'
   | 'arcade';
 
 export interface GameEntry {
@@ -157,29 +156,15 @@ export const GAMES: GameEntry[] = [
     wingCode: 'WING 09',
   },
   {
-    id: 'organhaendler-simulator',
-    title: 'Organhaendler-Simulator',
-    subtitle: 'Schwarzmarkt-Simulator',
-    tagline: 'Erkunde Oakbridge, sammle Beute und handle auf dem Schwarzmarkt.',
-    playUrl: 'https://kakteen.github.io/Organhaendler-simulator/',
-    repoUrl: 'https://github.com/Kakteen/Organhaendler-simulator',
-    theme: 'organhaendler',
-    accentColor: '#EF4444',
-    secondaryColor: '#3B82F6',
+    id: 'kangaroo-city',
+    title: 'Kangaroo City',
+    subtitle: 'Grüne Stadt · Straßen-Parcours',
+    tagline: 'Springe als Känguru durch eine sonnige grüne Stadt voller Straßen, Parks und Hochhäuser.',
+    playUrl: 'https://kakteen.github.io/Kangaroo-City/',
+    repoUrl: 'https://github.com/Kakteen/Kangaroo-City',
+    theme: 'kangaroo_city',
+    accentColor: '#4ADE80',
+    secondaryColor: '#F59E0B',
     wingCode: 'WING 10',
-    floorLabel: '1F',
-  },
-  {
-    id: 'silvester-in-berlin',
-    title: 'Silvester in Berlin',
-    subtitle: 'Berlin-Kiez Hüpfer',
-    tagline: 'Quere Berliner Straßen, Bahnlinien und Kanäle in einer nächtlichen Silvesterrunde.',
-    playUrl: 'https://kakteen.github.io/Silvester-in-Berlin/',
-    repoUrl: 'https://github.com/Kakteen/Silvester-in-Berlin',
-    theme: 'silvester_berlin',
-    accentColor: '#FACC15',
-    secondaryColor: '#60A5FA',
-    wingCode: 'WING 11',
-    floorLabel: '1F',
   },
 ];
