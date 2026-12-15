@@ -105,6 +105,7 @@ interface PortalViewportProps {
   initialAppearance?: AvatarAppearance;
   initialMusicEnabled?: boolean;
   localBaseColor?: number;
+  paused?: boolean;
   onOpenWardrobe?: () => void;
   onOpenBenchmark?: () => void;
   onHudChange: (snapshot: PortalHudSnapshot) => void;
@@ -257,6 +258,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       initialAppearance = DEFAULT_APPEARANCE,
       initialMusicEnabled = false,
       localBaseColor = 0x22d3ee,
+      paused = false,
       onOpenWardrobe,
       onOpenBenchmark,
       onHudChange,
@@ -274,6 +276,9 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
     initialMusicEnabledRef.current = initialMusicEnabled;
     const localBaseColorRef = useRef<number>(localBaseColor);
     localBaseColorRef.current = localBaseColor;
+    const pausedRef = useRef<boolean>(paused);
+    pausedRef.current = paused;
+    const resumeLoopRef = useRef<(() => void) | null>(null);
 
     const onOpenWardrobeRef = useRef(onOpenWardrobe);
     onOpenWardrobeRef.current = onOpenWardrobe;
@@ -436,7 +441,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       },
       setTouchMove: (x: number, y: number) => {
         if (!controllerRef.current) return;
-        if (simRef.current?.teleportGame) {
+        if (pausedRef.current || simRef.current?.teleportGame) {
           controllerRef.current.touch.moveX = 0;
           controllerRef.current.touch.moveY = 0;
           return;
@@ -445,17 +450,17 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         controllerRef.current.touch.moveY = y;
       },
       addTouchLook: (dx: number, dy: number) => {
-        if (!controllerRef.current || simRef.current?.teleportGame) return;
+        if (!controllerRef.current || pausedRef.current || simRef.current?.teleportGame) return;
         controllerRef.current.touch.lookDeltaX += dx;
         controllerRef.current.touch.lookDeltaY += dy;
       },
       triggerTouchJump: () => {
-        if (simRef.current?.teleportGame) return;
+        if (pausedRef.current || simRef.current?.teleportGame) return;
         audioRef.current?.unlock();
         controllerRef.current?.triggerJump();
       },
       setTouchJump: (pressed: boolean) => {
-        if (simRef.current?.teleportGame) {
+        if (pausedRef.current || simRef.current?.teleportGame) {
           controllerRef.current?.setTouchJump(false);
           return;
         }
@@ -463,6 +468,14 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         controllerRef.current?.setTouchJump(pressed);
       },
     }));
+
+    useEffect(() => {
+      if (paused) {
+        controllerRef.current?.resetMovement();
+      } else {
+        resumeLoopRef.current?.();
+      }
+    }, [paused]);
 
     useEffect(() => {
       const container = mountRef.current;
@@ -719,7 +732,6 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       let nearbySwitchSpec: (typeof layout.secretSwitches)[number] | null = null;
       let nearbyBenchSpec: BenchSpec | null = null;
       let nearBenchmarkButton = false;
-      let benchmarkButtonWasPressed = false;
       let inWardrobeZone = false;
       let discoveryBanner: string | null = null;
       let discoveryUntilMs = 0;
@@ -775,6 +787,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           return;
         }
         if (nearBenchmarkButton && sim.feetPos.y < 1.8) {
+          input.resetMovement();
           input.exitPointerLock();
           onOpenBenchmarkRef.current?.();
           return;
@@ -1004,9 +1017,15 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       };
 
       let lastMobileShadowRefreshMs = 0;
+      let loopSuspended = false;
 
       const tick = (timestamp?: number) => {
         if (disposed) return;
+        if (pausedRef.current) {
+          loopSuspended = true;
+          return;
+        }
+        loopSuspended = false;
 
         timer.update(timestamp);
         const dt = Math.min(timer.getDelta(), 0.06);
@@ -1319,11 +1338,10 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         }
 
         const zone = detectPlayerZone(sim.feetPos, layout);
-        nearBenchmarkButton = !parkourRun.inCourse && Math.hypot(sim.feetPos.x, sim.feetPos.z - 5.5) < 0.92;
-        if (nearBenchmarkButton && !benchmarkButtonWasPressed && sim.grounded && sim.feetPos.y < 0.25) {
-          triggerInteract();
-        }
-        benchmarkButtonWasPressed = nearBenchmarkButton;
+        nearBenchmarkButton =
+          !parkourRun.inCourse &&
+          sim.feetPos.y < 1.8 &&
+          Math.hypot(sim.feetPos.x, sim.feetPos.z - 5.5) < 2.25;
         nearbySwitchSpec = zone.nearSwitch;
         nearbyBenchSpec = zone.nearBench;
         inWardrobeZone = zone.inWardrobe;
@@ -1649,7 +1667,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
             nearbyInteractLabel = 'Customize Skin & Accessories';
           } else if (nearBenchmarkButton && sim.feetPos.y < 1.8) {
             interactKind = 'benchmark';
-            nearbyInteractLabel = 'Lustiger Knopf';
+            nearbyInteractLabel = 'Lustiger Knopf (Benchmark)';
           } else if (zone.nearBench && sim.feetPos.y < 1.2) {
             interactKind = 'bench';
             nearbyInteractLabel = zone.nearBench.label;
@@ -1661,7 +1679,9 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
           : sim.sittingBench
           ? 'Seated on Marble Bench · Look around · Press E, Space, or Move to Stand Up'
           : nearbyInteractLabel
-          ? interactKind === 'benchmark' ? 'Step on the button to run the benchmark' : `Press E to ${nearbyInteractLabel}`
+          ? interactKind === 'benchmark'
+            ? 'Drücke E für Lustiger Knopf (GPU-Benchmark)'
+            : `Press E to ${nearbyInteractLabel}`
           : zone.nearTeleporter
           ? `Step onto the center pad to launch ${zone.nearTeleporter.game.title}`
           : zone.nearParkourArch && !parkourRun.inCourse
@@ -1758,14 +1778,30 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         }
       };
 
-      if (isSoftwareGl) {
-        tick();
+      resumeLoopRef.current = () => {
+        if (disposed || pausedRef.current || !loopSuspended) return;
+        loopSuspended = false;
+        timer.update();
+        if (isSoftwareGl) {
+          tick();
+        } else {
+          frameId = requestAnimationFrame(tick);
+        }
+      };
+
+      if (!pausedRef.current) {
+        if (isSoftwareGl) {
+          tick();
+        } else {
+          frameId = requestAnimationFrame(tick);
+        }
       } else {
-        frameId = requestAnimationFrame(tick);
+        loopSuspended = true;
       }
 
       return () => {
         disposed = true;
+        resumeLoopRef.current = null;
         cancelAnimationFrame(frameId);
         clearTimeout(frameId);
         window.removeEventListener('resize', handleResize);

@@ -386,8 +386,15 @@ export default function App() {
         initialAppearance={appearance}
         initialMusicEnabled={musicEnabled}
         localBaseColor={localBaseColor}
+        paused={showVolumeBenchmark}
         onOpenWardrobe={openWardrobePanel}
-        onOpenBenchmark={() => setShowVolumeBenchmark(true)}
+        onOpenBenchmark={() => {
+          setShowWardrobe(false);
+          setShowSettings(false);
+          setShowHelp(false);
+          setShowMultiplayer(false);
+          setShowVolumeBenchmark(true);
+        }}
         onHudChange={setHud}
         onTeleportComplete={handleTeleportComplete}
         onPlayerPositionChange={(x, y, z, yaw, speed, grounded, aura, sitting) =>
@@ -849,7 +856,11 @@ export default function App() {
               className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-amber-400/50 bg-[#0B101D]/92 px-4 py-2 text-sm font-semibold text-amber-200 shadow-lg hover:bg-[#162038]"
             >
               <KeyRound className="h-4 w-4 text-amber-400" />
-              <span>Tap to {hud.nearbyInteractLabel}</span>
+              <span>
+                {hud.interactKind === 'benchmark'
+                  ? 'Tippen: Lustiger Knopf (Benchmark)'
+                  : `Tap to ${hud.nearbyInteractLabel}`}
+              </span>
             </button>
           ) : (
             <div className="rounded-lg border border-white/15 bg-[#0B101D]/88 px-4 py-2 text-sm font-medium text-slate-100 shadow-lg">
@@ -862,7 +873,7 @@ export default function App() {
       {/* Touch Controls Overlay (kept mounted while disabled on teleporters so Safari touch targets never orphan) */}
       {touchMode && (
         <TouchControls
-          disabled={Boolean(hud.teleportGame)}
+          disabled={Boolean(hud.teleportGame) || showVolumeBenchmark}
           layout={touchLayout}
           editingLayout={editingTouchLayout}
           stickPos={touchStickPos}

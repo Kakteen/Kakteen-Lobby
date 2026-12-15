@@ -1818,9 +1818,11 @@ function decorateCipherMeshRoom(
 }
 
 /** Theme 10: Organhaendler-Simulator — Schwarzmarkt operations and cryo-storage wing */
+/** Theme 10: Organhaendler-Simulator — Oakbridge Kryo-Bunker, OP-Saal & Live-EKG-Terminal */
 function decorateOrganhaendlerRoom(
   roomGroup: THREE.Group,
   placement: RoomPlacement,
+  textures: TextureLibrary,
   propColliders: CircleCollider[],
   animators: Array<(elapsed: number) => void>,
   extStoneMat: THREE.Material,
@@ -1831,9 +1833,24 @@ function decorateOrganhaendlerRoom(
   const h = 4.65;
   const cx = placement.shellCenterRightOffset;
 
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x18202a, roughness: 0.28, metalness: 0.72 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x26313d, roughness: 0.48, metalness: 0.48 });
-  const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x090d12, roughness: 0.82 });
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.organFloor,
+    bumpMap: textures.asphaltBump,
+    bumpScale: 0.015,
+    roughness: 0.3,
+    metalness: 0.58,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.organWall,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.018,
+    roughness: 0.5,
+    metalness: 0.38,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1017,
+    roughness: 0.78,
+  });
 
   buildRoomShell(
     roomGroup,
@@ -1850,61 +1867,248 @@ function decorateOrganhaendlerRoom(
     cx
   );
 
-  const stainless = new THREE.MeshStandardMaterial({ color: 0xd8e1e8, roughness: 0.18, metalness: 0.92 });
-  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.36, metalness: 0.82 });
+  const stainless = new THREE.MeshStandardMaterial({ color: 0xdbe3ec, roughness: 0.18, metalness: 0.92 });
+  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.38, metalness: 0.82 });
+  const copperMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.28, metalness: 0.85 });
+  const drapeMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.65 });
+  const cryoGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xa5f3fc,
+    emissive: 0x0891b2,
+    emissiveIntensity: 0.35,
+    roughness: 0.15,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.62,
+  });
   const redLight = new THREE.MeshStandardMaterial({
     color: 0xef4444,
     emissive: 0xef4444,
-    emissiveIntensity: 2.2,
+    emissiveIntensity: 2.1,
     roughness: 0.22,
   });
-  const blueLight = new THREE.MeshStandardMaterial({
-    color: 0x60a5fa,
-    emissive: 0x2563eb,
-    emissiveIntensity: 2.0,
-    roughness: 0.25,
+  const cyanLight = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 1.9,
+    roughness: 0.22,
+  });
+  const sterileLampMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: 0xe0f2fe,
+    emissiveIntensity: 1.45,
+    roughness: 0.2,
   });
 
+  // Note: roomGroup has rotation.y = -placement.angle, so local -Z equals +forward in world coords.
   const toWorld = (lx: number, lz: number): [number, number] => [
-    placement.doorX + placement.rightX * lx + placement.forwardX * lz,
-    placement.doorZ + placement.rightZ * lx + placement.forwardZ * lz,
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
   ];
 
+  // Ceiling surgical LED light troffers
+  for (const lz of [-3.4, -7.8, -12.0]) {
+    const trofferFrame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.08, 0.56), darkSteel);
+    trofferFrame.position.set(cx, h - 0.04, lz);
+    const trofferGlow = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.04, 0.38), sterileLampMat);
+    trofferGlow.position.set(cx, h - 0.075, lz);
+    roomGroup.add(trofferFrame, trofferGlow);
+  }
+
+  // Cryo-Vault Organ Banks along West/East walls (2 banks on each side, leaving center aisle clear)
   for (const side of [-1, 1]) {
-    const rack = new THREE.Group();
-    rack.position.set(cx + side * 3.15, 0, -6.8);
+    for (const bankZ of [-4.9, -11.2]) {
+      const rack = new THREE.Group();
+      rack.position.set(cx + side * 3.45, 0, bankZ);
+      rack.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
 
-    for (let row = 0; row < 3; row++) {
-      const unit = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.92, 1.35), darkSteel);
-      unit.position.set(0, 0.58 + row * 1.02, 0);
-      rack.add(unit);
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.72, 3.28, 1.16), darkSteel);
+      chassis.position.set(0, 1.64, 0);
+      rack.add(chassis);
 
-      const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.09, 0.02), row % 2 === 0 ? blueLight : redLight);
-      indicator.position.set(0, 0.78 + row * 1.02, 0.686);
-      rack.add(indicator);
+      for (let row = 0; row < 3; row++) {
+        const yOff = 0.62 + row * 1.02;
+        const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.84, 0.08), stainless);
+        doorFrame.position.set(0, yOff, 0.58);
+        const glassPane = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.54, 0.05), cryoGlassMat);
+        glassPane.position.set(-0.08, yOff, 0.61);
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.08), stainless);
+        handle.position.set(0.6, yOff, 0.65);
+        const statusLed = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 0.08, 0.04),
+          row === 1 ? redLight : cyanLight
+        );
+        statusLed.position.set(0.56, yOff + 0.28, 0.62);
+        rack.add(doorFrame, glassPane, handle, statusLed);
+      }
+
+      // External nitrogen cylinder & copper coolant pipe beside vault
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.45, 12), stainless);
+      tank.position.set(0.98, 0.725, 0.12);
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.2, 8), copperMat);
+      pipe.position.set(0.98, 2.2, 0.12);
+      rack.add(tank, pipe);
+
+      roomGroup.add(rack);
+      const [wx, wz] = toWorld(cx + side * 3.45, bankZ);
+      propColliders.push({
+        x: wx,
+        z: wz,
+        radius: 0.96,
+        minY: placement.floorY,
+        maxY: placement.floorY + 3.6,
+      });
     }
-    roomGroup.add(rack);
-
-    const [wx, wz] = toWorld(cx + side * 3.15, -6.8);
-    propColliders.push({
-      x: wx,
-      z: wz,
-      radius: 0.9,
-      minY: placement.floorY,
-      maxY: placement.floorY + 3.8,
-    });
   }
 
-  const table = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 1.7), stainless);
-  table.position.set(cx, 1.02, -10.2);
-  roomGroup.add(table);
-  for (const x of [cx - 1.35, cx + 1.35]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.98, 0.12), darkSteel);
-    leg.position.set(x, 0.51, -10.2);
-    roomGroup.add(leg);
-  }
+  // Live Animated ECG Vital Monitor & Oakbridge Terminal Desk (Left middle alcove)
+  const ecgCanvas = document.createElement('canvas');
+  ecgCanvas.width = 512;
+  ecgCanvas.height = 256;
+  const ecgCtx = ecgCanvas.getContext('2d');
+  const ecgTexture = new THREE.CanvasTexture(ecgCanvas);
+  ecgTexture.colorSpace = THREE.SRGBColorSpace;
+  ecgTexture.needsUpdate = true;
 
-  const [tableX, tableZ] = toWorld(cx, -10.2);
+  const drawEcgScreen = (phase: number) => {
+    if (!ecgCtx) return;
+    ecgCtx.fillStyle = '#06121a';
+    ecgCtx.fillRect(0, 0, 512, 256);
+
+    ecgCtx.strokeStyle = 'rgba(34, 211, 238, 0.14)';
+    ecgCtx.lineWidth = 1;
+    for (let x = 0; x <= 512; x += 32) {
+      ecgCtx.beginPath();
+      ecgCtx.moveTo(x, 0);
+      ecgCtx.lineTo(x, 256);
+      ecgCtx.stroke();
+    }
+    for (let y = 0; y <= 256; y += 32) {
+      ecgCtx.beginPath();
+      ecgCtx.moveTo(0, y);
+      ecgCtx.lineTo(512, y);
+      ecgCtx.stroke();
+    }
+
+    ecgCtx.fillStyle = '#38bdf8';
+    ecgCtx.font = '700 18px monospace';
+    ecgCtx.fillText('OAKBRIDGE SCHWARZMARKT · KRYO -196°C', 18, 30);
+    ecgCtx.fillStyle = '#f87171';
+    ecgCtx.font = '700 22px monospace';
+    ecgCtx.fillText('BPM 74   AB-   TRESOR AKTIV', 18, 234);
+
+    // Animated green ECG waveform trace
+    ecgCtx.strokeStyle = '#34d399';
+    ecgCtx.lineWidth = 3;
+    ecgCtx.beginPath();
+    for (let px = 0; px <= 512; px += 4) {
+      const cycle = ((px / 110 + phase * 0.75) % 1 + 1) % 1;
+      let spike = 0;
+      if (cycle > 0.36 && cycle < 0.4) spike = -10;
+      else if (cycle >= 0.4 && cycle < 0.43) spike = 14;
+      else if (cycle >= 0.43 && cycle < 0.47) spike = -62;
+      else if (cycle >= 0.47 && cycle < 0.51) spike = 24;
+      else if (cycle >= 0.58 && cycle < 0.68) spike = -12;
+      const py = 132 + spike;
+      if (px === 0) ecgCtx.moveTo(px, py);
+      else ecgCtx.lineTo(px, py);
+    }
+    ecgCtx.stroke();
+    ecgTexture.needsUpdate = true;
+  };
+  drawEcgScreen(0);
+
+  const terminalGroup = new THREE.Group();
+  terminalGroup.position.set(cx - 3.25, 0, -8.1);
+  terminalGroup.rotation.y = Math.PI / 2;
+
+  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.85), stainless);
+  deskTop.position.set(0, 0.92, 0);
+  const deskBase = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.88, 0.72), darkSteel);
+  deskBase.position.set(0, 0.44, 0);
+  const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.45, 0.14), darkSteel);
+  monStand.position.set(0, 1.18, -0.18);
+  const monBezel = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.72, 0.08), darkSteel);
+  monBezel.position.set(0, 1.56, -0.14);
+  const monScreenMat = new THREE.MeshStandardMaterial({
+    map: ecgTexture,
+    emissiveMap: ecgTexture,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0.92,
+    roughness: 0.25,
+  });
+  const monScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.62), monScreenMat);
+  monScreen.position.set(0, 1.56, -0.095);
+  terminalGroup.add(deskTop, deskBase, monStand, monBezel, monScreen);
+  roomGroup.add(terminalGroup);
+
+  const [termX, termZ] = toWorld(cx - 3.25, -8.1);
+  propColliders.push({
+    x: termX,
+    z: termZ,
+    radius: 0.95,
+    minY: placement.floorY,
+    maxY: placement.floorY + 2.2,
+  });
+
+  // Oakbridge Insulated Bio-Transport Cooler Crates (Right middle alcove)
+  const crateGroup = new THREE.Group();
+  crateGroup.position.set(cx + 3.25, 0, -8.1);
+  const lowerCrate = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.68, 1.45), stainless);
+  lowerCrate.position.set(0, 0.34, 0);
+  const upperCrate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.5, 1.05), darkSteel);
+  upperCrate.position.set(0.05, 0.93, 0);
+  upperCrate.rotation.y = 0.22;
+  const bioLatch = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 1.1), redLight);
+  bioLatch.position.set(0.05, 0.96, 0);
+  bioLatch.rotation.y = 0.22;
+  crateGroup.add(lowerCrate, upperCrate, bioLatch);
+  roomGroup.add(crateGroup);
+
+  const [crateX, crateZ] = toWorld(cx + 3.25, -8.1);
+  propColliders.push({
+    x: crateX,
+    z: crateZ,
+    radius: 0.9,
+    minY: placement.floorY,
+    maxY: placement.floorY + 1.6,
+  });
+
+  // Central Back Stainless Operating Table + Articulated 3-Pod OR Surgical Lamp
+  const opGroup = new THREE.Group();
+  opGroup.position.set(cx, 0, -12.3);
+  const tablePedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.56, 0.88, 16), darkSteel);
+  tablePedestal.position.y = 0.44;
+  const tableSlab = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.14, 1.38), stainless);
+  tableSlab.position.y = 0.95;
+  const drape = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.06, 1.24), drapeMat);
+  drape.position.set(-0.2, 1.05, 0);
+  const trayStand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.1, 8), stainless);
+  trayStand.position.set(1.75, 0.55, 0.62);
+  const trayTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.44), stainless);
+  trayTop.position.set(1.75, 1.12, 0.62);
+  const cryoVial = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.22, 10), cyanLight);
+  cryoVial.position.set(1.68, 1.25, 0.62);
+  opGroup.add(tablePedestal, tableSlab, drape, trayStand, trayTop, cryoVial);
+  roomGroup.add(opGroup);
+
+  // Articulated ceiling OR lamp assembly
+  const lampRig = new THREE.Group();
+  lampRig.position.set(cx, h - 0.05, -12.3);
+  const boomStem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.15, 10), stainless);
+  boomStem.position.y = -0.58;
+  const armBar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.12), darkSteel);
+  armBar.position.y = -1.16;
+  lampRig.add(boomStem, armBar);
+  for (const lx of [-0.65, 0, 0.65]) {
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.12, 14), stainless);
+    pod.position.set(lx, -1.28, 0);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 14), sterileLampMat);
+    lens.position.set(lx, -1.345, 0);
+    lampRig.add(pod, lens);
+  }
+  roomGroup.add(lampRig);
+
+  const [tableX, tableZ] = toWorld(cx, -12.3);
   propColliders.push({
     x: tableX,
     z: tableZ,
@@ -1913,19 +2117,37 @@ function decorateOrganhaendlerRoom(
     maxY: placement.floorY + 2.4,
   });
 
-  const warning = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 24), redLight);
-  warning.position.set(cx, 3.5, -14.85);
-  roomGroup.add(warning);
+  // Back wall rotating crimson security beacon
+  const beaconGroup = new THREE.Group();
+  beaconGroup.position.set(cx, 3.65, -d + 0.36);
+  const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.04, 8, 24), redLight);
+  const beaconBar = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.07, 0.06), redLight);
+  const beaconCore = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.24, 12), redLight);
+  beaconCore.rotation.x = Math.PI / 2;
+  beaconGroup.add(beaconRing, beaconBar, beaconCore);
+  roomGroup.add(beaconGroup);
+
+  const roomGlow = new THREE.PointLight(0x7dd3fc, 1.25, 16, 1.6);
+  roomGlow.position.set(cx, 3.25, -8.5);
+  roomGroup.add(roomGlow);
+
+  let lastEcgUpdate = -1;
   animators.push((elapsed) => {
-    warning.rotation.z = elapsed * 0.8;
-    redLight.emissiveIntensity = 1.8 + Math.sin(elapsed * 3.2) * 0.7;
+    beaconGroup.rotation.z = elapsed * 1.45;
+    redLight.emissiveIntensity = 1.6 + Math.sin(elapsed * 3.6) * 0.65;
+    lampRig.rotation.y = Math.sin(elapsed * 0.45) * 0.14;
+    if (elapsed - lastEcgUpdate > 0.06) {
+      lastEcgUpdate = elapsed;
+      drawEcgScreen(elapsed);
+    }
   });
 }
 
-/** Theme 11: Silvester in Berlin — icy Kiez street, tram tracks and New Year's fireworks */
+/** Theme 11: Silvester in Berlin — Winterliche Kiez-Straße, Tram M10, Spree-Brücke & Feuerwerk */
 function decorateSilvesterBerlinRoom(
   roomGroup: THREE.Group,
   placement: RoomPlacement,
+  textures: TextureLibrary,
   propColliders: CircleCollider[],
   animators: Array<(elapsed: number) => void>,
   extStoneMat: THREE.Material,
@@ -1936,9 +2158,27 @@ function decorateSilvesterBerlinRoom(
   const h = 4.65;
   const cx = placement.shellCenterRightOffset;
 
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x7a8190, roughness: 0.44, metalness: 0.12 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x4b5569, roughness: 0.72, metalness: 0.08 });
-  const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x1b2438, roughness: 0.88 });
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.berlinStreetFloor,
+    bumpMap: textures.asphaltBump,
+    bumpScale: 0.022,
+    roughness: 0.42,
+    metalness: 0.16,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.berlinFacadeWall,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.02,
+    roughness: 0.68,
+    metalness: 0.08,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    map: textures.berlinCanopySky,
+    emissiveMap: textures.berlinCanopySky,
+    emissive: new THREE.Color(0x3b82f6),
+    emissiveIntensity: 0.42,
+    roughness: 0.85,
+  });
 
   buildRoomShell(
     roomGroup,
@@ -1955,66 +2195,274 @@ function decorateSilvesterBerlinRoom(
     cx
   );
 
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x929dab, roughness: 0.22, metalness: 0.9 });
-  const curbMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.58 });
-  const tramMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.28 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xaab4c2, roughness: 0.24, metalness: 0.88 });
+  const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.88 });
+  const graniteMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.72 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
+  const bvgYellowMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    roughness: 0.28,
+    metalness: 0.22,
+  });
+  const chassisDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.6 });
+  const tramWinMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.05,
+    roughness: 0.22,
+  });
+  const amberLampMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 1.75,
+    roughness: 0.2,
+  });
+  const copperWireMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.35, metalness: 0.85 });
 
-  for (const side of [-1.25, 1.25]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, d - 1.2), railMat);
-    rail.position.set(cx + side, 0.09, -d / 2);
+  // Note: roomGroup has rotation.y = -placement.angle, so local -Z equals +forward in world coords.
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+
+  // Tram rails & wooden sleepers along the West lane of the Kiez street
+  const tramLaneX = cx - 2.35;
+  for (const railOffset of [-0.66, 0.66]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, d - 2.0), railMat);
+    rail.position.set(tramLaneX + railOffset, 0.045, -7.2);
     roomGroup.add(rail);
   }
-
-  for (const side of [-1, 1]) {
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, d - 1.0), curbMat);
-    curb.position.set(cx + side * 3.7, 0.12, -d / 2);
-    roomGroup.add(curb);
+  for (let sz = -1.6; sz >= -12.6; sz -= 0.75) {
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.03, 0.16), sleeperMat);
+    tie.position.set(tramLaneX, 0.03, sz);
+    roomGroup.add(tie);
   }
 
-  const tram = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.25, 3.2), tramMat);
-  tram.position.set(cx - 2.3, 0.65, -9.6);
+  // Overhead copper catenary wire running down the tramway
+  const catenary = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, d - 2.2, 6), copperWireMat);
+  catenary.rotation.x = Math.PI / 2;
+  catenary.position.set(tramLaneX, 3.88, -7.5);
+  roomGroup.add(catenary);
+
+  // Granite sidewalks with snowbanks along East & West room margins
+  for (const side of [-1, 1]) {
+    const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.14, d - 1.4), graniteMat);
+    sidewalk.position.set(cx + side * 4.1, 0.07, -7.4);
+    const snowEdge = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.06, d - 1.8), snowMat);
+    snowEdge.position.set(cx + side * 4.18, 0.16, -7.4);
+    roomGroup.add(sidewalk, snowEdge);
+  }
+
+  // Multi-Part BVG Berliner Straßenbahn (Tram Car M10)
+  const tram = new THREE.Group();
+  tram.position.set(tramLaneX, 0, -9.8);
+
+  const bogie = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.32, 4.6), chassisDarkMat);
+  bogie.position.y = 0.24;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.96, 1.85, 5.2), bvgYellowMat);
+  body.position.y = 1.32;
+  const roofPod = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, 4.2), chassisDarkMat);
+  roofPod.position.y = 2.34;
+  const snowRoof = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.06, 4.0), snowMat);
+  snowRoof.position.y = 2.47;
+  tram.add(bogie, body, roofPod, snowRoof);
+
+  // Side illuminated passenger windows + BVG door trim
+  for (const wz of [-1.7, -0.55, 0.6, 1.75]) {
+    for (const wx of [-0.99, 0.99]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.78, 0.84), tramWinMat);
+      win.position.set(wx, 1.48, wz);
+      tram.add(win);
+    }
+  }
+
+  // Front cab windshield, M10 Kiez route display & warm twin headlights facing +lz toward doorway
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.82, 0.05), tramWinMat);
+  windshield.position.set(0, 1.5, 2.61);
+  const destCanvas = document.createElement('canvas');
+  destCanvas.width = 256;
+  destCanvas.height = 64;
+  const dCtx = destCanvas.getContext('2d');
+  if (dCtx) {
+    dCtx.fillStyle = '#0f172a';
+    dCtx.fillRect(0, 0, 256, 64);
+    dCtx.fillStyle = '#facc15';
+    dCtx.font = '800 28px sans-serif';
+    dCtx.textAlign = 'center';
+    dCtx.textBaseline = 'middle';
+    dCtx.fillText('M10 WARSZAWA', 128, 32);
+  }
+  const destTex = new THREE.CanvasTexture(destCanvas);
+  destTex.colorSpace = THREE.SRGBColorSpace;
+  const destMat = new THREE.MeshStandardMaterial({
+    map: destTex,
+    emissiveMap: destTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0.9,
+  });
+  const destBoard = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.28), destMat);
+  destBoard.position.set(0, 2.08, 2.62);
+  tram.add(windshield, destBoard);
+
+  for (const hx of [-0.62, 0.62]) {
+    const headlight = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 12), amberLampMat);
+    headlight.rotation.x = Math.PI / 2;
+    headlight.position.set(hx, 0.68, 2.62);
+    tram.add(headlight);
+  }
+
+  // Diamond Pantograph reaching overhead wire
+  const pantoL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.45, 0.05), railMat);
+  pantoL.position.set(0, 3.05, 0.45);
+  pantoL.rotation.x = 0.45;
+  const pantoR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.45, 0.05), railMat);
+  pantoR.position.set(0, 3.05, -0.45);
+  pantoR.rotation.x = -0.45;
+  const pantoShoe = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.12), copperWireMat);
+  pantoShoe.position.set(0, 3.74, 0);
+  tram.add(pantoL, pantoR, pantoShoe);
   roomGroup.add(tram);
 
-  const windowMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0ea5e9,
-    emissiveIntensity: 1.2,
-  });
-  for (const z of [-9.0, -10.0, -11.0]) {
-    const window = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.62, 0.7), windowMat);
-    window.position.set(cx - 3.42, 0.82, z);
-    roomGroup.add(window);
+  for (const colZ of [-8.4, -11.3]) {
+    const [tx, tz] = toWorld(tramLaneX, colZ);
+    propColliders.push({
+      x: tx,
+      z: tz,
+      radius: 1.32,
+      minY: placement.floorY,
+      maxY: placement.floorY + 2.8,
+    });
   }
 
-  const toWorld = (lx: number, lz: number): [number, number] => [
-    placement.doorX + placement.rightX * lx + placement.forwardX * lz,
-    placement.doorZ + placement.rightZ * lx + placement.forwardZ * lz,
-  ];
-  const [tramX, tramZ] = toWorld(cx - 2.3, -9.6);
+  // Far-Back Spree Canal Basin & Arched Iron Footbridge
+  const canalWaterMat = new THREE.MeshStandardMaterial({
+    color: 0x0c4a6e,
+    emissive: 0x0369a1,
+    emissiveIntensity: 0.35,
+    roughness: 0.14,
+    metalness: 0.45,
+  });
+  const canalWater = new THREE.Mesh(new THREE.BoxGeometry(w - 0.8, 0.08, 2.1), canalWaterMat);
+  canalWater.position.set(cx, 0.06, -13.95);
+  const canalCurb = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.24, 0.28), graniteMat);
+  canalCurb.position.set(cx, 0.12, -12.82);
+  const bridgeArch = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.09, 8, 22, Math.PI), chassisDarkMat);
+  bridgeArch.position.set(cx, 0.14, -13.1);
+  const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.14, 1.15), sleeperMat);
+  bridgeDeck.position.set(cx, 0.32, -13.6);
+  roomGroup.add(canalWater, canalCurb, bridgeArch, bridgeDeck);
+
+  const [canalX, canalZ] = toWorld(cx, -13.6);
   propColliders.push({
-    x: tramX,
-    z: tramZ,
-    radius: 1.7,
+    x: canalX,
+    z: canalZ,
+    radius: 1.5,
     minY: placement.floorY,
     maxY: placement.floorY + 2.2,
   });
 
-  const fireworks = new THREE.Group();
-  for (let i = 0; i < 12; i++) {
-    const angle = (i / 12) * Math.PI * 2;
-    const sparkMat = new THREE.MeshStandardMaterial({
-      color: i % 3 === 0 ? 0xfacc15 : i % 3 === 1 ? 0xef4444 : 0x60a5fa,
-      emissive: i % 3 === 0 ? 0xfacc15 : i % 3 === 1 ? 0xef4444 : 0x60a5fa,
-      emissiveIntensity: 2.0,
-    });
-    const spark = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 0), sparkMat);
-    spark.position.set(Math.cos(angle) * 1.25, 3.25 + Math.sin(angle) * 1.25, -14.4);
-    fireworks.add(spark);
+  // Berliner Silvester Pyro / Glühwein Stand (East Sidewalk)
+  const standGroup = new THREE.Group();
+  standGroup.position.set(cx + 3.1, 0, -10.4);
+  standGroup.rotation.y = -Math.PI / 2;
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.96, 1.05), sleeperMat);
+  counter.position.y = 0.48;
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.14, 1.28), bvgYellowMat);
+  canopy.position.set(0, 2.28, 0.06);
+  canopy.rotation.x = 0.14;
+  for (const px of [-0.98, 0.98]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.35, 0.08), chassisDarkMat);
+    post.position.set(px, 1.62, 0.42);
+    standGroup.add(post);
   }
-  roomGroup.add(fireworks);
+  // Stacked firework battery crates + golden champagne bottles
+  const pyroMat = new THREE.MeshStandardMaterial({
+    color: 0xe11d48,
+    emissive: 0x9f1239,
+    emissiveIntensity: 0.45,
+    roughness: 0.38,
+  });
+  const pyroBox = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.36, 0.42), pyroMat);
+  pyroBox.position.set(-0.48, 1.14, 0.08);
+  const bottleMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.2, metalness: 0.3 });
+  for (const bx of [0.22, 0.44, 0.66]) {
+    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.34, 8), bottleMat);
+    bottle.position.set(bx, 1.13, 0.12);
+    standGroup.add(bottle);
+  }
+  standGroup.add(counter, canopy, pyroBox);
+  roomGroup.add(standGroup);
+
+  const [standX, standZ] = toWorld(cx + 3.1, -10.4);
+  propColliders.push({
+    x: standX,
+    z: standZ,
+    radius: 1.15,
+    minY: placement.floorY,
+    maxY: placement.floorY + 2.4,
+  });
+
+  // Cast-iron Berlin Kiez Streetlamps
+  for (const lz of [-3.8, -11.6]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.09, 2.95, 8), chassisDarkMat);
+    pole.position.set(cx + 3.85, 1.475, lz);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), amberLampMat);
+    globe.position.set(cx + 3.85, 3.04, lz);
+    roomGroup.add(pole, globe);
+  }
+
+  const streetGlow = new THREE.PointLight(0xfbbf24, 1.35, 17, 1.6);
+  streetGlow.position.set(cx + 1.2, 3.2, -8.5);
+  roomGroup.add(streetGlow);
+
+  // Pre-allocated Multi-Stage New Year's Fireworks Chrysanthemums
+  const burstConfigs = [
+    { x: cx - 1.1, y: 3.55, z: -13.2, color: 0xfacc15, phase: 0.0, radius: 1.15 },
+    { x: cx + 1.9, y: 3.65, z: -12.3, color: 0xf43f5e, phase: 0.33, radius: 1.05 },
+    { x: cx + 0.35, y: 3.78, z: -13.9, color: 0x38bdf8, phase: 0.66, radius: 1.22 },
+  ];
+  const burstGroups: Array<{
+    group: THREE.Group;
+    mat: THREE.MeshStandardMaterial;
+    phase: number;
+    maxRadius: number;
+  }> = [];
+
+  for (const cfg of burstConfigs) {
+    const bGroup = new THREE.Group();
+    bGroup.position.set(cfg.x, cfg.y, cfg.z);
+    const sparkMat = new THREE.MeshStandardMaterial({
+      color: cfg.color,
+      emissive: cfg.color,
+      emissiveIntensity: 2.2,
+      roughness: 0.2,
+      transparent: true,
+      opacity: 1,
+    });
+    const sparkGeo = new THREE.IcosahedronGeometry(0.075, 0);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const ring = i % 2 === 0 ? 1.0 : 0.62;
+      const spark = new THREE.Mesh(sparkGeo, sparkMat);
+      spark.position.set(Math.cos(a) * ring, Math.sin(a) * ring, Math.sin(a * 2) * 0.24);
+      bGroup.add(spark);
+    }
+    roomGroup.add(bGroup);
+    burstGroups.push({ group: bGroup, mat: sparkMat, phase: cfg.phase, maxRadius: cfg.radius });
+  }
+
   animators.push((elapsed) => {
-    fireworks.rotation.z = elapsed * 0.12;
-    fireworks.scale.setScalar(0.92 + Math.sin(elapsed * 2.1) * 0.08);
+    for (let i = 0; i < burstGroups.length; i++) {
+      const b = burstGroups[i];
+      const cycle = (elapsed * 0.38 + b.phase) % 1;
+      const expand = Math.pow(cycle, 0.55);
+      const scale = 0.2 + expand * b.maxRadius;
+      b.group.scale.setScalar(scale);
+      b.group.rotation.z = elapsed * (0.16 + i * 0.04);
+      const fade = cycle < 0.15 ? cycle / 0.15 : Math.max(0, 1 - (cycle - 0.15) / 0.85);
+      b.mat.opacity = fade;
+      b.mat.emissiveIntensity = 0.8 + fade * 1.9;
+    }
   });
 }
 
@@ -3308,6 +3756,7 @@ export function buildThemedRooms(
       decorateOrganhaendlerRoom(
         roomGroup,
         placement,
+        textures,
         propColliders,
         anims,
         extStoneMat,
@@ -3317,6 +3766,7 @@ export function buildThemedRooms(
       decorateSilvesterBerlinRoom(
         roomGroup,
         placement,
+        textures,
         propColliders,
         anims,
         extStoneMat,

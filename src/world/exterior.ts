@@ -292,6 +292,8 @@ export function buildAtriumExterior(
   addWingFoundation(-22.0, 0, 15.8, 23.6, -6.4);
   // West Bay 5 Wing: Kartlstubn + Sunline Drift (x = -29.8..-14.2, z = +13.5..+23.7)
   addWingFoundation(-22.0, 18.6, 15.8, 10.2, -6.8);
+  // West Bay 7 Wing: Organhaendler-Simulator (x = -29.8..-14.2, z = +25.9..+36.1)
+  addWingFoundation(-22.0, 31.0, 15.8, 10.2, -6.8);
   // East Ground Wings: Mario + Tunnel + Stickman (x = +14.2..+29.9, z = -11.4..+11.4)
   addWingFoundation(22.05, 0, 15.9, 22.8, -6.4);
   // East South-East Wing: Atelier Wardrobe (x = +14.2..+21.8, z = +11.6..+18.2)
@@ -299,6 +301,8 @@ export function buildAtriumExterior(
   // East Bay 5 Stone Arcade & Stickman Fighter (two non-overlapping podium blocks clear of Wardrobe)
   addWingFoundation(22.0, 20.95, 15.6, 5.5, -6.8);
   addWingFoundation(25.75, 15.85, 7.9, 4.7, -6.8);
+  // East Bay 7 Wing: Silvester in Berlin (x = +14.2..+29.8, z = +25.9..+36.1)
+  addWingFoundation(22.0, 31.0, 15.8, 10.2, -6.8);
   // East CipherMesh Sanctum Fortress Bastion (x = +29.9..+43.7, z = -5.6..+5.6)
   addWingFoundation(36.8, 0, 13.8, 11.4, -6.8);
   // West Trash Cash Casino Back-Alley Pavilion (x = -29.9..-43.7, z = -5.6..+5.6)
@@ -310,9 +314,11 @@ export function buildAtriumExterior(
     [0, -14, -4.6, 20, 16, false],
     [-22, -4, -4.8, 18, 22, true],
     [-24, 19, -5.2, 16, 14, true],
+    [-25, 31, -5.2, 13, 12, true],
     [-38, 0, -5.2, 16, 14, true],
     [22, -4, -4.8, 18, 22, true],
     [22, 19, -5.2, 16, 14, true],
+    [25, 31, -5.2, 13, 12, true],
     [38, 0, -5.2, 16, 14, true],
     [-44, -12, -4.2, 15, 16, true],
     [48, -12, -4.5, 14, 15, true],
@@ -344,8 +350,10 @@ export function buildAtriumExterior(
     [-48, -4.1, -6, 1.35],
     [-47, -4.1, 4, 1.1],
     [-36, -5.1, 24, 1.05],
+    [-35, -5.1, 33, 1.08],
     [-34, -5.1, 14, 1.2],
     [35, -5.1, 24, 1.05],
+    [35, -5.1, 33, 1.08],
     [33, -5.1, 13, 1.18],
     [47, -4.4, -14, 1.25],
     [49, -5.1, -4, 1.4],
@@ -470,11 +478,11 @@ export function buildAtriumExterior(
     addBox(side * 14.65, 13.98, layout.hallCenterZ, 0.44, 0.44, sideCorniceLen, marbleMat);
 
     // West & East Lower-Gallery End Pilasters (y = 5.04..10.98) strictly outside upper wing bays
-    for (const pz of [-15.1, -12.3, 12.3, 24.7, 27.5]) {
+    for (const pz of [-15.1, -12.3, 12.3, 24.9, 36.7, 39.9]) {
       addBox(side * 14.54, 8.01, pz, 0.22, 5.94, 0.52, marbleMat);
     }
     // West & East Upper Clerestory Pilasters (y = 11.46..13.74) strictly between belt & eaves cornices
-    for (const pz of [-15.1, -12.3, -9.3, -3.1, 3.1, 9.3, 12.3, 15.5, 21.7, 24.7, 27.5]) {
+    for (const pz of [-15.1, -12.3, -9.3, -3.1, 3.1, 9.3, 12.3, 15.5, 21.7, 24.8, 27.9, 34.1, 37.2, 39.9]) {
       addBox(side * 14.54, 12.6, pz, 0.22, 2.28, 0.52, marbleMat);
     }
 
@@ -488,8 +496,8 @@ export function buildAtriumExterior(
       }
     }
 
-    // Outer N/S Upper Gallery Windows on West/East faces (z = -13.6 & +25.8 where no upper wing sits)
-    for (const zEnd of [-13.6, 25.8]) {
+    // Outer N/S Upper Gallery Windows on West/East faces (z = -13.6 & +38.3 where no upper wing sits)
+    for (const zEnd of [-13.6, 38.3]) {
       const endWin = buildExteriorArchedWindow(1.65, 2.75, marbleMat, windowGlassMat);
       endWin.position.set(side * 14.43, 7.85, zEnd);
       endWin.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
@@ -648,45 +656,48 @@ export function buildAtriumExterior(
     }
   }
 
-  // 1st-Floor Bay 5 Game Portal Wings (Sunline Drift West & Stickman Fighter East at z = 18.6)
-  // extRoof top sits at y = 9.95, walls span |x| = 14.2..29.76, z = 13.45..23.75
-  for (const side of [-1, 1]) {
-    const cz = 18.6;
-    const roof = buildTerracottaHipRoof(15.2, 10.2, 1.55, terracottaMat);
-    roof.position.set(side * 21.95, 9.96, cz);
-    ext.add(roof);
+  // 1st-Floor Bay 5 (z = 18.6) & Bay 7 (z = 31.0) Game Portal Wings
+  // extRoof top sits at y = 9.95, walls span |x| = 14.2..29.76, z = cz ± 5.15
+  for (const cz of [18.6, 31.0]) {
+    for (const side of [-1, 1]) {
+      const northZ = cz - 5.23;
+      const southZ = cz + 5.23;
+      const roof = buildTerracottaHipRoof(15.2, 10.2, 1.55, terracottaMat);
+      roof.position.set(side * 21.95, 9.96, cz);
+      ext.add(roof);
 
-    // North (13.38) & South (23.82) pilasters & glowing arched windows
-    for (const px of [side * 15.2, side * 22.0, side * 29.1]) {
-      addBox(px, 7.4, 13.37, 0.48, 4.65, 0.18, marbleMat);
-      addBox(px, 7.4, 23.83, 0.48, 4.65, 0.18, marbleMat);
-    }
-    for (const wx of [side * 18.4, side * 25.4]) {
-      const wN = buildExteriorArchedWindow(1.55, 2.05, marbleMat, windowGlassMat);
-      wN.position.set(wx, 7.25, 13.44);
-      wN.rotation.y = Math.PI;
-      ext.add(wN);
+      // North & South pilasters & glowing arched windows
+      for (const px of [side * 15.2, side * 22.0, side * 29.1]) {
+        addBox(px, 7.4, northZ, 0.48, 4.65, 0.18, marbleMat);
+        addBox(px, 7.4, southZ, 0.48, 4.65, 0.18, marbleMat);
+      }
+      for (const wx of [side * 18.4, side * 25.4]) {
+        const wN = buildExteriorArchedWindow(1.55, 2.05, marbleMat, windowGlassMat);
+        wN.position.set(wx, 7.25, cz - 5.16);
+        wN.rotation.y = Math.PI;
+        ext.add(wN);
 
-      const wS = buildExteriorArchedWindow(1.55, 2.05, marbleMat, windowGlassMat);
-      wS.position.set(wx, 7.25, 23.76);
-      ext.add(wS);
-    }
+        const wS = buildExteriorArchedWindow(1.55, 2.05, marbleMat, windowGlassMat);
+        wS.position.set(wx, 7.25, cz + 5.16);
+        ext.add(wS);
+      }
 
-    // Back wall pilasters & windows at |x| = 29.76
-    const backPilX = side * 29.85;
-    const backWinX = side * 29.77;
-    for (const pz of [14.3, 18.6, 22.9]) {
-      addBox(backPilX, 7.4, pz, 0.18, 4.65, 0.46, marbleMat);
-    }
-    for (const wz of [16.45, 20.75]) {
-      const wBack = buildExteriorArchedWindow(1.45, 2.0, marbleMat, windowGlassMat);
-      wBack.position.set(backWinX, 7.25, wz);
-      wBack.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
-      ext.add(wBack);
-    }
+      // Back wall pilasters & windows at |x| = 29.76
+      const backPilX = side * 29.85;
+      const backWinX = side * 29.77;
+      for (const pz of [cz - 4.3, cz, cz + 4.3]) {
+        addBox(backPilX, 7.4, pz, 0.18, 4.65, 0.46, marbleMat);
+      }
+      for (const wz of [cz - 2.15, cz + 2.15]) {
+        const wBack = buildExteriorArchedWindow(1.45, 2.0, marbleMat, windowGlassMat);
+        wBack.position.set(backWinX, 7.25, wz);
+        wBack.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
+        ext.add(wBack);
+      }
 
-    // Clean marble belt frieze ring between ground tier (y<=4.88) and 1st-floor wing (y=5.0)
-    addBox(side * 21.95, 4.94, cz, 15.5, 0.14, 10.55, marbleMat);
+      // Clean marble belt frieze ring between ground tier (y<=4.88) and 1st-floor wing (y=5.0)
+      addBox(side * 21.95, 4.94, cz, 15.5, 0.14, 10.55, marbleMat);
+    }
   }
 
   // ============================================================================
@@ -751,6 +762,25 @@ export function buildAtriumExterior(
     const colN = buildExtColumn(4.62, 0.34, roseMarbleMat, marbleMat);
     colN.position.set(cx, 0.24, 13.9);
     ext.add(colN);
+  }
+
+  // C2. Grounded Bay 7 Classical Colonnade Undercrofts supporting Organhaendler (West) & Silvester in Berlin (East)
+  for (const side of [-1, 1]) {
+    addBox(side * 21.95, 0.12, 31.0, 15.3, 0.24, 10.1, marbleMat);
+    for (const cx of [side * 15.2, side * 18.8, side * 22.3, side * 25.8, side * 29.2]) {
+      const colN7 = buildExtColumn(4.62, 0.34, roseMarbleMat, marbleMat);
+      colN7.position.set(cx, 0.24, 26.4);
+      ext.add(colN7);
+
+      const colS7 = buildExtColumn(4.62, 0.34, roseMarbleMat, marbleMat);
+      colS7.position.set(cx, 0.24, 35.6);
+      ext.add(colS7);
+    }
+    for (const cz of [29.45, 32.55]) {
+      const colOuter7 = buildExtColumn(4.62, 0.34, roseMarbleMat, marbleMat);
+      colOuter7.position.set(side * 29.2, 0.24, cz);
+      ext.add(colOuter7);
+    }
   }
 
   // D. West & East Back Ground Wings (outer extBack face at x = ±29.76)
@@ -846,9 +876,13 @@ export function buildAtriumExterior(
   for (const [sx, sy, sz] of [
     [-25.8, 3.15, kSouthZ + 0.18],
     [-18.2, 3.15, kSouthZ + 0.18],
+    [-22.3, 3.3, 35.85],
+    [-29.45, 3.3, 35.85],
     [15.2, 3.3, 23.62],
     [22.4, 3.3, 23.62],
     [29.5, 3.3, 23.62],
+    [22.3, 3.3, 35.85],
+    [29.45, 3.3, 35.85],
     [15.1, 3.15, wSouthZ + 0.18],
     [21.1, 3.15, wSouthZ + 0.18],
     [-8.0, 3.1, -18.08],

@@ -48,6 +48,11 @@ export interface TextureLibrary {
   casinoFloor: THREE.CanvasTexture;
   casinoWall: THREE.CanvasTexture;
   casinoTableFelt: THREE.CanvasTexture;
+  organFloor: THREE.CanvasTexture;
+  organWall: THREE.CanvasTexture;
+  berlinStreetFloor: THREE.CanvasTexture;
+  berlinFacadeWall: THREE.CanvasTexture;
+  berlinCanopySky: THREE.CanvasTexture;
   createMarqueeTexture: (game: GameEntry) => THREE.CanvasTexture;
   createUpperRoomSignTexture: (
     title: string,
@@ -171,7 +176,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     drawTile(256, 0, false);
     drawTile(0, 256, false);
 
-    return track(finalizeTexture(canvas, maxAnisotropy, 7, 8));
+    return track(finalizeTexture(canvas, maxAnisotropy, 7, 10));
   })();
 
   // 2. Banded Rusticated Limestone Masonry (Ground-floor Arcade Piers & Walls)
@@ -1710,6 +1715,224 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   };
 
+  // Oakbridge Organhaendler-Simulator Surgical Slate Floor
+  const organFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#151c24';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const tileSize = 128;
+    for (let y = 0; y < 512; y += tileSize) {
+      for (let x = 0; x < 512; x += tileSize) {
+        const alt = ((x / tileSize) + (y / tileSize)) % 2 === 0;
+        ctx.fillStyle = alt ? '#1a232e' : '#161e28';
+        ctx.fillRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
+        ctx.strokeStyle = '#0d131a';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x + 1.5, y + 1.5, tileSize - 3, tileSize - 3);
+      }
+    }
+
+    // Brushed stainless drainage slot & floor scuffs
+    ctx.fillStyle = '#2c3947';
+    ctx.fillRect(0, 248, 512, 16);
+    ctx.fillStyle = '#090e14';
+    for (let gx = 10; gx < 504; gx += 20) {
+      ctx.fillRect(gx, 251, 12, 10);
+    }
+
+    // Subtle bio-clinical specular speckles & crimson trace
+    for (let i = 0; i < 650; i++) {
+      const px = (i * 89) % 512;
+      const py = (i * 157) % 512;
+      ctx.fillStyle = i % 19 === 0 ? 'rgba(185, 28, 28, 0.16)' : 'rgba(148, 163, 184, 0.08)';
+      ctx.fillRect(px, py, 2, 2);
+    }
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 4, 5));
+  })();
+
+  // Oakbridge Bunker Reinforced Wall with Hazard Dado & Stencil
+  const organWall = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#202934';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Lower dark steel wainscot
+    ctx.fillStyle = '#141a22';
+    ctx.fillRect(0, 320, 512, 192);
+
+    // Vertical panel ribs & rivets
+    for (let x = 0; x < 512; x += 128) {
+      ctx.fillStyle = '#11161d';
+      ctx.fillRect(x, 0, 5, 512);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(x + 5, 0, 2, 512);
+      for (let ry = 28; ry < 500; ry += 56) {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(x + 14, ry, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Yellow/black industrial hazard stripe band at dado height
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 304, 512, 26);
+    ctx.clip();
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(0, 304, 512, 26);
+    ctx.fillStyle = '#111827';
+    for (let sx = -40; sx < 560; sx += 36) {
+      ctx.beginPath();
+      ctx.moveTo(sx, 330);
+      ctx.lineTo(sx + 18, 330);
+      ctx.lineTo(sx + 36, 304);
+      ctx.lineTo(sx + 18, 304);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Subtle Oakbridge sector stencil
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.28)';
+    ctx.font = '700 20px "JetBrains Mono", monospace';
+    ctx.fillText('OAKBRIDGE · KRYO-SEKTOR IV', 24, 286);
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 1));
+  })();
+
+  // Silvester in Berlin: Snowy Wet Cobblestone & Asphalt Street
+  const berlinStreetFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#2d3544';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Granite Berlin Kopfsteinpflaster courses
+    const rowH = 32;
+    for (let row = 0; row < 16; row++) {
+      const y = row * rowH;
+      const offset = (row % 2) * 24;
+      for (let x = -24; x < 512; x += 48) {
+        const shade = ((row * 7 + x) % 3) * 8;
+        ctx.fillStyle = `rgb(${56 + shade}, ${64 + shade}, ${78 + shade})`;
+        ctx.fillRect(x + offset + 2, y + 2, 44, rowH - 4);
+      }
+    }
+
+    // Wet icy sheen & slushy snow patches
+    for (let i = 0; i < 18; i++) {
+      const sx = (i * 137) % 480;
+      const sy = (i * 193) % 480;
+      const g = ctx.createRadialGradient(sx, sy, 6, sx, sy, 48 + (i % 3) * 18);
+      if (i % 2 === 0) {
+        g.addColorStop(0, 'rgba(226, 232, 240, 0.48)');
+        g.addColorStop(1, 'rgba(226, 232, 240, 0)');
+      } else {
+        g.addColorStop(0, 'rgba(96, 165, 250, 0.22)');
+        g.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 68, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 4));
+  })();
+
+  // Silvester in Berlin: Altbau Kiez Brick & Plaster Facade with Warm Lit Windows
+  const berlinFacadeWall = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#333b4d';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Brick courses
+    for (let y = 0; y < 340; y += 18) {
+      const off = ((y / 18) % 2) * 22;
+      for (let x = -22; x < 512; x += 44) {
+        ctx.fillStyle = (x + y) % 5 === 0 ? '#4b3f46' : '#3d3743';
+        ctx.fillRect(x + off + 1, y + 1, 41, 15);
+      }
+    }
+
+    // Lower rusticated Berlin Altbau plaster sockel
+    ctx.fillStyle = '#252c38';
+    ctx.fillRect(0, 340, 512, 172);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, 336, 512, 8);
+
+    // Glowing New Year's Eve apartment windows
+    for (const wx of [62, 182, 310, 426]) {
+      for (const wy of [48, 178]) {
+        const lit = (wx + wy) % 3 !== 0;
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(wx - 4, wy - 4, 64, 92);
+        ctx.fillStyle = lit ? '#fbbf24' : '#334155';
+        ctx.fillRect(wx, wy, 56, 84);
+        if (lit) {
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.5)';
+          ctx.fillRect(wx + 4, wy + 4, 48, 76);
+        }
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(wx + 26, wy, 4, 84);
+        ctx.fillRect(wx, wy + 38, 56, 4);
+      }
+    }
+
+    // Ground-level Spätkauf / U-Bahn Kiez neon strip accent
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(38, 368, 190, 42);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(38, 368, 190, 42);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = '700 22px "Outfit", sans-serif';
+    ctx.fillText('SPÄTI · KIEZ 24H', 50, 396);
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 2, 1));
+  })();
+
+  // Silvester in Berlin: Midnight Sky & Fernsehturm Sparkler Canopy
+  const berlinCanopySky = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    const sky = ctx.createLinearGradient(0, 0, 0, 512);
+    sky.addColorStop(0, '#070b18');
+    sky.addColorStop(0.55, '#111a33');
+    sky.addColorStop(1, '#1e2948');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Winter stars & drifting snow specks
+    for (let i = 0; i < 160; i++) {
+      const sx = (i * 97) % 512;
+      const sy = (i * 173) % 512;
+      const r = i % 7 === 0 ? 2.1 : 1.1;
+      ctx.fillStyle = i % 9 === 0 ? '#fde68a' : 'rgba(241, 245, 249, 0.72)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Distant firework halos baked softly into night sky
+    for (const [fx, fy, col] of [
+      [140, 170, 'rgba(250, 204, 21, 0.25)'],
+      [360, 220, 'rgba(244, 114, 182, 0.22)'],
+      [250, 360, 'rgba(56, 189, 248, 0.22)'],
+    ] as Array<[number, number, string]>) {
+      const g = ctx.createRadialGradient(fx, fy, 4, fx, fy, 74);
+      g.addColorStop(0, col);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 74, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 1, 1));
+  })();
+
   return {
     atriumMosaic,
     atriumRusticated,
@@ -1752,6 +1975,11 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     casinoFloor,
     casinoWall,
     casinoTableFelt,
+    organFloor,
+    organWall,
+    berlinStreetFloor,
+    berlinFacadeWall,
+    berlinCanopySky,
     createMarqueeTexture,
     createUpperRoomSignTexture,
     createGalleryPaintingTexture,
