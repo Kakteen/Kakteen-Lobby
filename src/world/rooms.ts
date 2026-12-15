@@ -1817,6 +1817,207 @@ function decorateCipherMeshRoom(
   });
 }
 
+/** Theme 10: Organhaendler-Simulator — Schwarzmarkt operations and cryo-storage wing */
+function decorateOrganhaendlerRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.65;
+  const cx = placement.shellCenterRightOffset;
+
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x18202a, roughness: 0.28, metalness: 0.72 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x26313d, roughness: 0.48, metalness: 0.48 });
+  const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x090d12, roughness: 0.82 });
+
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    placement.game.accentColor,
+    extStoneMat,
+    extTrimMat,
+    cx
+  );
+
+  const stainless = new THREE.MeshStandardMaterial({ color: 0xd8e1e8, roughness: 0.18, metalness: 0.92 });
+  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.36, metalness: 0.82 });
+  const redLight = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xef4444,
+    emissiveIntensity: 2.2,
+    roughness: 0.22,
+  });
+  const blueLight = new THREE.MeshStandardMaterial({
+    color: 0x60a5fa,
+    emissive: 0x2563eb,
+    emissiveIntensity: 2.0,
+    roughness: 0.25,
+  });
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx + placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx + placement.forwardZ * lz,
+  ];
+
+  for (const side of [-1, 1]) {
+    const rack = new THREE.Group();
+    rack.position.set(cx + side * 3.15, 0, -6.8);
+
+    for (let row = 0; row < 3; row++) {
+      const unit = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.92, 1.35), darkSteel);
+      unit.position.set(0, 0.58 + row * 1.02, 0);
+      rack.add(unit);
+
+      const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.09, 0.02), row % 2 === 0 ? blueLight : redLight);
+      indicator.position.set(0, 0.78 + row * 1.02, 0.686);
+      rack.add(indicator);
+    }
+    roomGroup.add(rack);
+
+    const [wx, wz] = toWorld(cx + side * 3.15, -6.8);
+    propColliders.push({
+      x: wx,
+      z: wz,
+      radius: 0.9,
+      minY: placement.floorY,
+      maxY: placement.floorY + 3.8,
+    });
+  }
+
+  const table = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 1.7), stainless);
+  table.position.set(cx, 1.02, -10.2);
+  roomGroup.add(table);
+  for (const x of [cx - 1.35, cx + 1.35]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.98, 0.12), darkSteel);
+    leg.position.set(x, 0.51, -10.2);
+    roomGroup.add(leg);
+  }
+
+  const [tableX, tableZ] = toWorld(cx, -10.2);
+  propColliders.push({
+    x: tableX,
+    z: tableZ,
+    radius: 1.65,
+    minY: placement.floorY,
+    maxY: placement.floorY + 2.4,
+  });
+
+  const warning = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 24), redLight);
+  warning.position.set(cx, 3.5, -14.85);
+  roomGroup.add(warning);
+  animators.push((elapsed) => {
+    warning.rotation.z = elapsed * 0.8;
+    redLight.emissiveIntensity = 1.8 + Math.sin(elapsed * 3.2) * 0.7;
+  });
+}
+
+/** Theme 11: Silvester in Berlin — icy Kiez street, tram tracks and New Year's fireworks */
+function decorateSilvesterBerlinRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.65;
+  const cx = placement.shellCenterRightOffset;
+
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x7a8190, roughness: 0.44, metalness: 0.12 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x4b5569, roughness: 0.72, metalness: 0.08 });
+  const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x1b2438, roughness: 0.88 });
+
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    placement.game.accentColor,
+    extStoneMat,
+    extTrimMat,
+    cx
+  );
+
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x929dab, roughness: 0.22, metalness: 0.9 });
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.58 });
+  const tramMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.28 });
+
+  for (const side of [-1.25, 1.25]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, d - 1.2), railMat);
+    rail.position.set(cx + side, 0.09, -d / 2);
+    roomGroup.add(rail);
+  }
+
+  for (const side of [-1, 1]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, d - 1.0), curbMat);
+    curb.position.set(cx + side * 3.7, 0.12, -d / 2);
+    roomGroup.add(curb);
+  }
+
+  const tram = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.25, 3.2), tramMat);
+  tram.position.set(cx - 2.3, 0.65, -9.6);
+  roomGroup.add(tram);
+
+  const windowMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 1.2,
+  });
+  for (const z of [-9.0, -10.0, -11.0]) {
+    const window = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.62, 0.7), windowMat);
+    window.position.set(cx - 3.42, 0.82, z);
+    roomGroup.add(window);
+  }
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx + placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx + placement.forwardZ * lz,
+  ];
+  const [tramX, tramZ] = toWorld(cx - 2.3, -9.6);
+  propColliders.push({
+    x: tramX,
+    z: tramZ,
+    radius: 1.7,
+    minY: placement.floorY,
+    maxY: placement.floorY + 2.2,
+  });
+
+  const fireworks = new THREE.Group();
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    const sparkMat = new THREE.MeshStandardMaterial({
+      color: i % 3 === 0 ? 0xfacc15 : i % 3 === 1 ? 0xef4444 : 0x60a5fa,
+      emissive: i % 3 === 0 ? 0xfacc15 : i % 3 === 1 ? 0xef4444 : 0x60a5fa,
+      emissiveIntensity: 2.0,
+    });
+    const spark = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 0), sparkMat);
+    spark.position.set(Math.cos(angle) * 1.25, 3.25 + Math.sin(angle) * 1.25, -14.4);
+    fireworks.add(spark);
+  }
+  roomGroup.add(fireworks);
+  animators.push((elapsed) => {
+    fireworks.rotation.z = elapsed * 0.12;
+    fireworks.scale.setScalar(0.92 + Math.sin(elapsed * 2.1) * 0.08);
+  });
+}
+
 /** Fallback Theme for any future custom games added to games.ts */
 function decorateArcadeFallbackRoom(
   roomGroup: THREE.Group,
@@ -3098,6 +3299,24 @@ export function buildThemedRooms(
         roomGroup,
         placement,
         textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
+    } else if (placement.game.theme === 'organhaendler') {
+      decorateOrganhaendlerRoom(
+        roomGroup,
+        placement,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
+    } else if (placement.game.theme === 'silvester_berlin') {
+      decorateSilvesterBerlinRoom(
+        roomGroup,
+        placement,
         propColliders,
         anims,
         extStoneMat,

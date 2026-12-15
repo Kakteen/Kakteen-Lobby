@@ -418,6 +418,28 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
         teleporterLocalForward: 22.6,
       },
     },
+    {
+      side: 'west',
+      slotIndex: 0, // z = -12.4 (Organhaendler-Simulator - 1st Floor)
+      floorY: UPPER_GALLERY_Y,
+      overrides: {
+        roomWidth: 9.8,
+        roomDepth: 15.2,
+        doorOpeningWidth: 3.6,
+        teleporterLocalForward: 8.0,
+      },
+    },
+    {
+      side: 'east',
+      slotIndex: 0, // z = -12.4 (Silvester in Berlin - 1st Floor)
+      floorY: UPPER_GALLERY_Y,
+      overrides: {
+        roomWidth: 9.8,
+        roomDepth: 15.2,
+        doorOpeningWidth: 3.6,
+        teleporterLocalForward: 8.0,
+      },
+    },
   ];
 
   const groundSlotMap = new Map<string, BayPlacementSpec>();

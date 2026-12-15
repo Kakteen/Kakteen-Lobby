@@ -20,6 +20,8 @@ export type RoomTheme =
   | 'stickman_fighter'
   | 'sunline_drift'
   | 'trash_cash'
+  | 'organhaendler'
+  | 'silvester_berlin'
   | 'arcade';
 
 export interface GameEntry {
@@ -153,5 +155,31 @@ export const GAMES: GameEntry[] = [
     accentColor: '#FACC15',
     secondaryColor: '#EC4899',
     wingCode: 'WING 09',
+  },
+  {
+    id: 'organhaendler-simulator',
+    title: 'Organhaendler-Simulator',
+    subtitle: 'Schwarzmarkt-Simulator',
+    tagline: 'Erkunde Oakbridge, sammle Beute und handle auf dem Schwarzmarkt.',
+    playUrl: 'https://kakteen.github.io/Organhaendler-simulator/',
+    repoUrl: 'https://github.com/Kakteen/Organhaendler-simulator',
+    theme: 'organhaendler',
+    accentColor: '#EF4444',
+    secondaryColor: '#3B82F6',
+    wingCode: 'WING 10',
+    floorLabel: '1F',
+  },
+  {
+    id: 'silvester-in-berlin',
+    title: 'Silvester in Berlin',
+    subtitle: 'Berlin-Kiez Hüpfer',
+    tagline: 'Quere Berliner Straßen, Bahnlinien und Kanäle in einer nächtlichen Silvesterrunde.',
+    playUrl: 'https://kakteen.github.io/Silvester-in-Berlin/',
+    repoUrl: 'https://github.com/Kakteen/Silvester-in-Berlin',
+    theme: 'silvester_berlin',
+    accentColor: '#FACC15',
+    secondaryColor: '#60A5FA',
+    wingCode: 'WING 11',
+    floorLabel: '1F',
   },
 ];
