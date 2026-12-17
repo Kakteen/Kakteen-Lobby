@@ -16,8 +16,8 @@ export interface WardrobeRoomContext {
 }
 
 /**
- * Builds the Atelier Wardrobe Dressing Room in East South bay (x: +14.2..+21.4, z: +11.82..+17.82)
- * with vanity mirrors, velvet drapes, gilded hat/accessory stands, and a live 3D rotating mannequin.
+ * Builds the Atelier Wardrobe Dressing Room in East Slot 7 (x: +14.2..+29.4, z: +26.0..+36.0)
+ * matching the symmetric 15.2m x 10.0m wing footprint of all Atrium game rooms.
  */
 export function buildWardrobeRoom(
   scene: THREE.Scene,
@@ -84,9 +84,9 @@ export function buildWardrobeRoom(
   ceiling.position.set(w.centerX + 0.02, wallH - 0.08, w.centerZ);
   root.add(ceiling);
 
-  // Velvet octagon-style carpet runner leading to mannequin turntable
-  const rug = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.025, 2.8), velvetCarpetMat);
-  rug.position.set(w.centerX + 0.5, 0.024, w.mannequinZ);
+  // Velvet carpet runner leading from doorway to mannequin turntable
+  const rug = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.025, 3.6), velvetCarpetMat);
+  rug.position.set(w.centerX + 0.2, 0.024, w.mannequinZ);
   root.add(rug);
 
   // 2. Perimeter Interior Walls (miter-clean corners: North/South span x=14.44..21.24; East caps z=11.68..17.96)
@@ -114,12 +114,12 @@ export function buildWardrobeRoom(
   extE.position.set(w.maxX + 0.25, (wallH + 0.12) / 2, w.centerZ);
   const extS = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.16, wallH + 0.12, 0.18), extStoneMat);
   extS.position.set(w.centerX + 0.18, (wallH + 0.12) / 2, w.maxZ + 0.23);
-  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.06, 0.2, roomD + 0.72), marbleMat);
-  extRoof.position.set(w.centerX + 0.38, wallH + 0.22, w.centerZ);
+  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.08, 0.16, roomD + 0.72), marbleMat);
+  extRoof.position.set(w.centerX + 0.16, wallH + 0.14, w.centerZ);
   root.add(extN, extE, extS, extRoof);
 
   // Decorative gilded wall wainscoting pilasters
-  for (const px of [15.8, 18.2, 20.6]) {
+  for (const px of [16.6, 20.2, 23.8, 27.4]) {
     const ribN = new THREE.Mesh(new THREE.BoxGeometry(0.18, wallH - 0.3, 0.12), brassMat);
     ribN.position.set(px, wallH / 2, w.minZ + 0.16);
     const ribS = new THREE.Mesh(new THREE.BoxGeometry(0.18, wallH - 0.3, 0.12), brassMat);
@@ -129,27 +129,29 @@ export function buildWardrobeRoom(
 
   // 3. Triptych Vanity Mirrors behind the Mannequin along East wall (x = maxX - 0.2)
   const mirrorPositions: Array<[number, number, number]> = [
-    [w.maxX - 0.24, w.mannequinZ - 1.55, -0.18],
+    [w.maxX - 0.24, w.mannequinZ - 1.65, -0.18],
     [w.maxX - 0.2, w.mannequinZ, 0],
-    [w.maxX - 0.24, w.mannequinZ + 1.55, 0.18],
+    [w.maxX - 0.24, w.mannequinZ + 1.65, 0.18],
   ];
   for (const [mx, mz, yaw] of mirrorPositions) {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.85, 1.32), brassMat);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.85, 1.38), brassMat);
     frame.position.set(mx, 1.65, mz);
     frame.rotation.y = yaw;
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.62, 1.12), mirrorMat);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.62, 1.18), mirrorMat);
     glass.position.set(mx - 0.02, 1.65, mz);
     glass.rotation.y = yaw;
     root.add(frame, glass);
   }
 
-  // 4. Display Busts & Accessory Plinths along North & South walls
-  const displayColors = [0xd99b26, 0x3b82f6, 0x10b981, 0xf43f5e];
+  // 4. Display Busts & Accessory Plinths symmetrically along North & South walls
+  const displayColors = [0xd99b26, 0x3b82f6, 0x10b981, 0xf43f5e, 0xa855f7, 0xf59e0b];
   const standPositions: Array<[number, number]> = [
-    [16.2, w.minZ + 0.55],
-    [18.8, w.minZ + 0.55],
-    [16.2, w.maxZ - 0.55],
-    [18.8, w.maxZ - 0.55],
+    [16.8, w.minZ + 0.6],
+    [21.8, w.minZ + 0.6],
+    [26.8, w.minZ + 0.6],
+    [16.8, w.maxZ - 0.6],
+    [21.8, w.maxZ - 0.6],
+    [26.8, w.maxZ - 0.6],
   ];
   standPositions.forEach(([sx, sz], idx) => {
     const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.92, 12), marbleMat);
@@ -192,8 +194,8 @@ export function buildWardrobeRoom(
   chandelierStem.position.set(w.mannequinX - 0.6, wallH - 0.3, w.mannequinZ);
   root.add(chandelier, chandelierStem);
 
-  const wardrobeLight = new THREE.PointLight(0xffd494, isLowEnd ? 1.15 : 1.55, 14, 1.4);
-  wardrobeLight.position.set(w.mannequinX - 0.8, wallH - 0.85, w.mannequinZ);
+  const wardrobeLight = new THREE.PointLight(0xffd494, isLowEnd ? 1.2 : 1.7, 19, 1.35);
+  wardrobeLight.position.set(w.mannequinX - 1.2, wallH - 0.85, w.mannequinZ);
   root.add(wardrobeLight);
 
   // Live 3D Rotating Mannequin AvatarRig
@@ -231,7 +233,7 @@ export function buildWardrobeRoom(
         mannequinRig.auraGroup.rotation.y = -elapsed * 1.4;
       }
       const dist = Math.hypot(playerPos.x - w.centerX, playerPos.z - w.centerZ);
-      wardrobeLight.intensity = playerPos.y < 3.5 && dist < 11.5 ? (isLowEnd ? 1.15 : 1.55) : 0;
+      wardrobeLight.intensity = playerPos.y < 3.5 && dist < 15.0 ? (isLowEnd ? 1.2 : 1.7) : 0;
     },
     dispose: () => {
       if (mannequinRig) {

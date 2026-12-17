@@ -518,9 +518,19 @@ function decorateMarioRoom(
     roughness: 0.9,
   });
 
-  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#FACC15', extStoneMat, extTrimMat, 0, {
-    skipRightExt: true, // Corridor alley at z = -1.14 .. +1.14 is enclosed behind Atrium & CipherMesh tunnel
-  });
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    '#FACC15',
+    extStoneMat,
+    extTrimMat
+  );
 
   const toWorld = (lx: number, lz: number): [number, number] => [
     placement.doorX + placement.rightX * lx - placement.forwardX * lz,
@@ -993,9 +1003,19 @@ function decorateStickmanRoom(
     metalness: 0.3,
   });
 
-  buildRoomShell(roomGroup, w, d, h, 3.6, floorMat, wallMat, ceilingMat, '#6EE7B7', extStoneMat, extTrimMat, 0, {
-    skipLeftExt: true, // Corridor alley at z = -1.14 .. +1.14 is enclosed behind Atrium & CipherMesh tunnel
-  });
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    '#6EE7B7',
+    extStoneMat,
+    extTrimMat
+  );
 
   // Overhead dark-slate ribs & mint neon ceiling bars
   const ribMat = new THREE.MeshStandardMaterial({
@@ -1471,7 +1491,7 @@ function decorateKartlstubnRoom(
   });
 }
 
-/** Theme 6: CipherMesh — Zero-Trust Security Airlock Corridor & Encrypted Mesh Sanctum */
+/** Theme 6: CipherMesh — Encrypted Zero-Trust Mesh Sanctum */
 function decorateCipherMeshRoom(
   roomGroup: THREE.Group,
   placement: RoomPlacement,
@@ -1481,23 +1501,18 @@ function decorateCipherMeshRoom(
   extStoneMat: THREE.Material,
   extTrimMat: THREE.Material
 ) {
-  const cDepth = placement.corridorDepth ?? 15.6;
-  const cHalfW = placement.corridorHalfWidth ?? 0.9;
-  const cWidth = cHalfW * 2;
-  const cHeight = 4.44; // Keeps exterior cornice cleanly below y = 4.68 upper passage slab!
-
-  const vWidth = placement.roomWidth;
-  const vTotalDepth = placement.roomDepth;
-  const vDepth = vTotalDepth - cDepth;
-  const vHeight = 4.68;
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.68;
+  const cx = placement.shellCenterRightOffset;
+  const floorY = placement.floorY;
+  const minCY = floorY;
+  const maxCY = floorY + 4.5;
 
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.cipherFloor,
     roughness: 0.28,
     metalness: 0.65,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
   });
   const wallMat = new THREE.MeshStandardMaterial({
     map: textures.cipherWall,
@@ -1527,132 +1542,60 @@ function decorateCipherMeshRoom(
     roughness: 0.2,
   });
 
-  // 1. Entry Zero-Trust Airlock Corridor (lz: -0.29 .. -cDepth, cleanly clear of Atrium bay walls & adjacent rooms)
-  const cFloorLen = cDepth + 0.18;
-  const cFloor = new THREE.Mesh(new THREE.PlaneGeometry(cWidth + 0.08, cFloorLen), floorMat);
-  cFloor.rotation.x = -Math.PI / 2;
-  cFloor.position.set(0, 0.024, 0.18 - cFloorLen / 2);
-  cFloor.receiveShadow = true;
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    '#10B981',
+    extStoneMat,
+    extTrimMat,
+    cx
+  );
 
-  const cWallLen = cDepth - 0.45; // lz: -0.29 .. -(cDepth - 0.16)
-  const cWallMidZ = -(0.29 + (cDepth - 0.16)) / 2;
-  const cCeiling = new THREE.Mesh(new THREE.PlaneGeometry(cWidth - 0.02, cWallLen), ceilingMat);
-  cCeiling.rotation.x = Math.PI / 2;
-  cCeiling.position.set(0, cHeight, cWallMidZ);
-  roomGroup.add(cFloor, cCeiling);
+  // Baseboard emerald optical glow strip around room sides
+  const stripGeo = new THREE.BoxGeometry(0.05, 0.09, d - 1.2);
+  const stripL = new THREE.Mesh(stripGeo, emeraldGlowMat);
+  stripL.position.set(cx - w / 2 + 0.19, 0.14, -d / 2);
+  const stripR = new THREE.Mesh(stripGeo, emeraldGlowMat);
+  stripR.position.set(cx + w / 2 - 0.19, 0.14, -d / 2);
+  roomGroup.add(stripL, stripR);
 
-  const cWallGeo = new THREE.BoxGeometry(0.16, cHeight, cWallLen);
-  const cLeft = new THREE.Mesh(cWallGeo, wallMat);
-  cLeft.position.set(-cHalfW - 0.08, cHeight / 2, cWallMidZ);
-  const cRight = new THREE.Mesh(cWallGeo, wallMat);
-  cRight.position.set(cHalfW + 0.08, cHeight / 2, cWallMidZ);
-  roomGroup.add(cLeft, cRight);
-
-  // Exterior Neo-Renaissance roof cap along airlock tunnel (strictly above ceiling & below y=4.68 passage!)
-  const cExtRoof = new THREE.Mesh(new THREE.BoxGeometry(cWidth + 0.34, 0.16, cWallLen - 0.08), extTrimMat);
-  cExtRoof.position.set(0, cHeight + 0.1, cWallMidZ);
-  roomGroup.add(cExtRoof);
-
-  // Header above doorway inside corridor (trimmed between cLeft/cRight with zero wall/ceiling overlap)
-  const headerH = cHeight - 3.37;
-  if (headerH > 0.05) {
-    const header = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.02, headerH, 0.2), wallMat);
-    header.position.set(0, 3.36 + headerH / 2, -0.42);
-    roomGroup.add(header);
-  }
-
-  // 5 Laser Security Decryption Arch Ribs & Floor Chevron Guides (clean 0.02m+ inset, zero Z-fighting)
+  // 4 Overhead Laser Decryption Arches & Entrance Floor Chevrons (clear of central teleporter at lz = -8.0)
   const ribRingMats: THREE.Mesh[] = [];
-  for (let lz = -2.2; lz >= -cDepth + 1.4; lz -= 3.1) {
-    const ribTop = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.06, 0.15, 0.22), titaniumMat);
-    ribTop.position.set(0, cHeight - 0.095, lz);
-    const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.11, cHeight - 0.28, 0.22), titaniumMat);
-    ribL.position.set(-cHalfW + 0.075, 0.06 + (cHeight - 0.28) / 2, lz);
-    const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.11, cHeight - 0.28, 0.22), titaniumMat);
-    ribR.position.set(cHalfW - 0.075, 0.06 + (cHeight - 0.28) / 2, lz);
+  for (const lz of [-2.6, -5.3, -10.7, -13.4]) {
+    const ribTop = new THREE.Mesh(new THREE.BoxGeometry(w - 0.36, 0.16, 0.22), titaniumMat);
+    ribTop.position.set(cx, h - 0.12, lz);
+    const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.14, h - 0.28, 0.22), titaniumMat);
+    ribL.position.set(cx - w / 2 + 0.23, 0.08 + (h - 0.28) / 2, lz);
+    const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.14, h - 0.28, 0.22), titaniumMat);
+    ribR.position.set(cx + w / 2 - 0.23, 0.08 + (h - 0.28) / 2, lz);
 
     const laserBar = new THREE.Mesh(
-      new THREE.BoxGeometry(cWidth - 0.28, 0.05, 0.08),
+      new THREE.BoxGeometry(w - 1.2, 0.05, 0.08),
       emeraldGlowMat
     );
-    laserBar.position.set(0, cHeight - 0.205, lz);
+    laserBar.position.set(cx, h - 0.24, lz);
     ribRingMats.push(laserBar);
+    roomGroup.add(ribTop, ribL, ribR, laserBar);
 
-    const floorLead = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.018, 0.14), cyanGlowMat);
-    floorLead.position.set(0, 0.039, lz);
-    roomGroup.add(ribTop, ribL, ribR, laserBar, floorLead);
+    if (lz > -6.0) {
+      const floorLead = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.018, 0.14), cyanGlowMat);
+      floorLead.position.set(cx, 0.036, lz);
+      roomGroup.add(floorLead);
+    }
   }
-
-  // 2. Main Command Sanctum Shell (lz: -cDepth .. -vTotalDepth, zero corner or tunnel overlaps)
-  const vCenterZ = -cDepth - vDepth / 2;
-  const vFloor = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.12, vDepth - 0.02), floorMat);
-  vFloor.rotation.x = -Math.PI / 2;
-  vFloor.position.set(0, 0.024, vCenterZ - 0.01);
-  vFloor.receiveShadow = true;
-  const vCeiling = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.16, vDepth - 0.28), ceilingMat);
-  vCeiling.rotation.x = Math.PI / 2;
-  vCeiling.position.set(0, vHeight, vCenterZ);
-  roomGroup.add(vFloor, vCeiling);
-
-  const vSideLen = vDepth - 0.34;
-  const vSideGeo = new THREE.BoxGeometry(0.32, vHeight, vSideLen);
-  const vLeft = new THREE.Mesh(vSideGeo, wallMat);
-  vLeft.position.set(-vWidth / 2, vHeight / 2, vCenterZ);
-  const vRight = new THREE.Mesh(vSideGeo, wallMat);
-  vRight.position.set(vWidth / 2, vHeight / 2, vCenterZ);
-  const vBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.32, vHeight, 0.34), wallMat);
-  vBack.position.set(0, vHeight / 2, -vTotalDepth);
-  roomGroup.add(vLeft, vRight, vBack);
-
-  // Front return walls meeting airlock tunnel cleanly at lz = -cDepth
-  const wingW = (vWidth - cWidth) / 2;
-  const frontL = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
-  frontL.position.set(-cHalfW - (wingW + 0.16) / 2, vHeight / 2, -cDepth);
-  const frontR = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
-  frontR.position.set(cHalfW + (wingW + 0.16) / 2, vHeight / 2, -cDepth);
-  const sanctumHeaderH = vHeight - cHeight;
-  if (sanctumHeaderH > 0.06) {
-    const sanctumHeader = new THREE.Mesh(
-      new THREE.BoxGeometry(cWidth - 0.02, sanctumHeaderH, 0.3),
-      wallMat
-    );
-    sanctumHeader.position.set(0, cHeight + sanctumHeaderH / 2, -cDepth);
-    roomGroup.add(sanctumHeader);
-  }
-  roomGroup.add(frontL, frontR);
-
-  // Exterior Neo-Renaissance Cladding on Sanctum Pavilion (cleanly clear of Mario & Stickman at x=29.6)
-  const extSanctumH = vHeight + 0.12;
-  const extSide = new THREE.BoxGeometry(0.18, extSanctumH, vDepth + 0.24);
-  const extL = new THREE.Mesh(extSide, extStoneMat);
-  extL.position.set(-vWidth / 2 - 0.25, extSanctumH / 2, vCenterZ - 0.04);
-  const extR = new THREE.Mesh(extSide, extStoneMat);
-  extR.position.set(vWidth / 2 + 0.25, extSanctumH / 2, vCenterZ - 0.04);
-  const extBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.68, extSanctumH, 0.2), extStoneMat);
-  extBack.position.set(0, extSanctumH / 2, -vTotalDepth - 0.27);
-  const extWingSpan = wingW + 0.12;
-  const extFrontL = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extSanctumH, 0.18), extStoneMat);
-  extFrontL.position.set(-cHalfW - 0.2 - extWingSpan / 2, extSanctumH / 2, -cDepth + 0.25);
-  const extFrontR = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extSanctumH, 0.18), extStoneMat);
-  extFrontR.position.set(cHalfW + 0.2 + extWingSpan / 2, extSanctumH / 2, -cDepth + 0.25);
-  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.74, 0.2, vDepth + 0.42), extTrimMat);
-  extRoof.position.set(0, extSanctumH + 0.1, vCenterZ - 0.05);
-  roomGroup.add(extL, extR, extBack, extFrontL, extFrontR, extRoof);
-
-  // Baseboard emerald optical glow strip around sanctum
-  const stripGeo = new THREE.BoxGeometry(0.05, 0.09, vSideLen - 0.4);
-  const stripL = new THREE.Mesh(stripGeo, emeraldGlowMat);
-  stripL.position.set(-vWidth / 2 + 0.19, 0.14, vCenterZ);
-  const stripR = new THREE.Mesh(stripGeo, emeraldGlowMat);
-  stripR.position.set(vWidth / 2 - 0.19, 0.14, vCenterZ);
-  roomGroup.add(stripL, stripR);
 
   const toWorld = (lx: number, lz: number): [number, number] => [
     placement.doorX + placement.rightX * lx - placement.forwardX * lz,
     placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
   ];
 
-  // 4 Encrypted Server & Zero-Trust Mesh Monoliths in Sanctum Corners
+  // 4 Encrypted Server & Zero-Trust Mesh Monoliths in Room Corners
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x99f6e4,
     roughness: 0.06,
@@ -1666,10 +1609,10 @@ function decorateCipherMeshRoom(
 
   const rackNodes: THREE.Mesh[] = [];
   const rackSpots: Array<[number, number, number]> = [
-    [-3.75, -cDepth - 2.6, 0x10b981],
-    [3.75, -cDepth - 2.6, 0x06b6d4],
-    [-3.75, -vTotalDepth + 2.8, 0x06b6d4],
-    [3.75, -vTotalDepth + 2.8, 0x10b981],
+    [cx - 3.65, -3.6, 0x10b981],
+    [cx + 3.65, -3.6, 0x06b6d4],
+    [cx - 3.65, -12.0, 0x06b6d4],
+    [cx + 3.65, -12.0, 0x10b981],
   ];
 
   rackSpots.forEach(([rx, rz, hue]) => {
@@ -1707,18 +1650,18 @@ function decorateCipherMeshRoom(
 
     roomGroup.add(rack);
     const [wx, wz] = toWorld(rx, rz);
-    propColliders.push({ x: wx, z: wz, radius: 0.95, minY: 0, maxY: 4.5 });
+    propColliders.push({ x: wx, z: wz, radius: 0.95, minY: minCY, maxY: maxCY });
   });
 
-  // Overhead P2P Mesh Topology Lattice spanning ceiling above Teleporter
+  // Overhead P2P Mesh Topology Lattice spanning ceiling above Teleporter (lz = -8.0)
   const meshNodesPos: Array<[number, number, number]> = [
-    [0, 3.85, vCenterZ],
-    [-3.2, 4.05, -cDepth - 3.4],
-    [3.2, 4.05, -cDepth - 3.4],
-    [-3.4, 3.95, -vTotalDepth + 3.4],
-    [3.4, 3.95, -vTotalDepth + 3.4],
-    [0, 4.15, -cDepth - 1.8],
-    [0, 4.15, -vTotalDepth + 2.0],
+    [cx, 3.85, -8.0],
+    [cx - 3.2, 4.05, -4.4],
+    [cx + 3.2, 4.05, -4.4],
+    [cx - 3.4, 3.95, -11.6],
+    [cx + 3.4, 3.95, -11.6],
+    [cx, 4.15, -2.8],
+    [cx, 4.15, -12.8],
   ];
   const nodeMeshes: THREE.Mesh[] = [];
   for (let i = 0; i < meshNodesPos.length; i++) {
@@ -1759,7 +1702,7 @@ function decorateCipherMeshRoom(
 
   // Back-Wall Rotating Cryptographic Key Core & Terminal Desk
   const cipherCore = new THREE.Group();
-  cipherCore.position.set(0, 0, -vTotalDepth + 1.45);
+  cipherCore.position.set(cx, 0, -d + 1.45);
   const consoleDesk = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.96, 1.05), titaniumMat);
   consoleDesk.position.y = 0.48;
   cipherCore.add(consoleDesk);
@@ -1794,8 +1737,8 @@ function decorateCipherMeshRoom(
   cipherCore.add(gyroOuter, gyroInner, keyCrystal);
   roomGroup.add(cipherCore);
 
-  const [cxW, czW] = toWorld(0, -vTotalDepth + 1.45);
-  propColliders.push({ x: cxW, z: czW, radius: 1.2, minY: 0, maxY: 4.5 });
+  const [cxW, czW] = toWorld(cx, -d + 1.45);
+  propColliders.push({ x: cxW, z: czW, radius: 1.2, minY: minCY, maxY: maxCY });
 
   animators.push((elapsed) => {
     gyroOuter.rotation.y = elapsed * 1.1;
@@ -2610,7 +2553,7 @@ function decorateSunlineDriftRoom(
   });
 }
 
-/** Theme 9: Trash Cash Casino — Gritty Back-Alley Street Gambling Courtyard */
+/** Theme 9: Trash Cash Casino — Gritty Back-Alley Street Gambling Hall (1st Floor) */
 function decorateTrashCashRoom(
   roomGroup: THREE.Group,
   placement: RoomPlacement,
@@ -2620,15 +2563,13 @@ function decorateTrashCashRoom(
   extStoneMat: THREE.Material,
   extTrimMat: THREE.Material
 ) {
-  const cDepth = placement.corridorDepth ?? 16.0;
-  const cHalfW = placement.corridorHalfWidth ?? 0.86;
-  const cWidth = cHalfW * 2;
-  const cHeight = 4.44; // Keeps exterior trim cleanly below y = 4.68 upper passage slab
-
-  const vWidth = placement.roomWidth;
-  const vTotalDepth = placement.roomDepth;
-  const vDepth = vTotalDepth - cDepth;
-  const vHeight = 4.68;
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.65;
+  const cx = placement.shellCenterRightOffset;
+  const floorY = placement.floorY;
+  const minCY = floorY;
+  const maxCY = floorY + 4.4;
 
   const floorMat = new THREE.MeshStandardMaterial({
     map: textures.casinoFloor,
@@ -2636,9 +2577,6 @@ function decorateTrashCashRoom(
     bumpScale: 0.02,
     roughness: 0.42,
     metalness: 0.18,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
   });
   const wallMat = new THREE.MeshStandardMaterial({
     map: textures.casinoWall,
@@ -2677,118 +2615,39 @@ function decorateTrashCashRoom(
     roughness: 0.2,
   });
 
-  // 1. Back-Alley Entry Corridor (lz: -0.29 .. -cDepth, cleanly clear of Pathogenesis & GaslightTogether)
-  const cFloorLen = cDepth + 0.18;
-  const cFloor = new THREE.Mesh(new THREE.PlaneGeometry(cWidth + 0.08, cFloorLen), floorMat);
-  cFloor.rotation.x = -Math.PI / 2;
-  cFloor.position.set(0, 0.024, 0.18 - cFloorLen / 2);
-  cFloor.receiveShadow = true;
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    '#FACC15',
+    extStoneMat,
+    extTrimMat,
+    cx
+  );
 
-  const cWallLen = cDepth - 0.45;
-  const cWallMidZ = -(0.29 + (cDepth - 0.16)) / 2;
-  const cCeiling = new THREE.Mesh(new THREE.PlaneGeometry(cWidth - 0.02, cWallLen), ceilingMat);
-  cCeiling.rotation.x = Math.PI / 2;
-  cCeiling.position.set(0, cHeight, cWallMidZ);
-  roomGroup.add(cFloor, cCeiling);
-
-  // 0.10m side walls sit cleanly inside the 1.94m alley gap without touching adjacent stone cladding
-  const cWallGeo = new THREE.BoxGeometry(0.1, cHeight, cWallLen);
-  const cLeft = new THREE.Mesh(cWallGeo, wallMat);
-  cLeft.position.set(-cHalfW - 0.05, cHeight / 2, cWallMidZ);
-  const cRight = new THREE.Mesh(cWallGeo, wallMat);
-  cRight.position.set(cHalfW + 0.05, cHeight / 2, cWallMidZ);
-  roomGroup.add(cLeft, cRight);
-
-  // Exterior Neo-Renaissance roof cap along back-alley tunnel (cleanly below y = 4.68 and clear of neighbors)
-  const cExtRoof = new THREE.Mesh(new THREE.BoxGeometry(cWidth + 0.18, 0.16, cWallLen - 0.08), extTrimMat);
-  cExtRoof.position.set(0, cHeight + 0.1, cWallMidZ);
-  roomGroup.add(cExtRoof);
-
-  // Header above doorway inside alley corridor
-  const headerH = cHeight - 3.37;
-  if (headerH > 0.05) {
-    const header = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.02, headerH, 0.2), wallMat);
-    header.position.set(0, 3.36 + headerH / 2, -0.42);
-    roomGroup.add(header);
-  }
-
-  // Overhead Pipe Conduit Arches & Neon Alley Guide Strips
+  // Overhead Steel Conduit Arches & Neon Tubes
   const pipeBars: THREE.Mesh[] = [];
-  for (let lz = -2.2; lz >= -cDepth + 1.4; lz -= 3.1) {
-    const pipeTop = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.04, 0.14, 0.2), rustySteelMat);
-    pipeTop.position.set(0, cHeight - 0.09, lz);
-    const pipeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, cHeight - 0.26, 0.16), rustySteelMat);
-    pipeL.position.set(-cHalfW + 0.05, 0.06 + (cHeight - 0.26) / 2, lz);
-    const pipeR = new THREE.Mesh(new THREE.BoxGeometry(0.08, cHeight - 0.26, 0.16), rustySteelMat);
-    pipeR.position.set(cHalfW - 0.05, 0.06 + (cHeight - 0.26) / 2, lz);
+  for (const [idx, lz] of [-3.0, -5.6, -10.4, -13.0].entries()) {
+    const pipeTop = new THREE.Mesh(new THREE.BoxGeometry(w - 0.36, 0.14, 0.2), rustySteelMat);
+    pipeTop.position.set(cx, h - 0.11, lz);
+    const pipeL = new THREE.Mesh(new THREE.BoxGeometry(0.1, h - 0.28, 0.16), rustySteelMat);
+    pipeL.position.set(cx - w / 2 + 0.22, 0.08 + (h - 0.28) / 2, lz);
+    const pipeR = new THREE.Mesh(new THREE.BoxGeometry(0.1, h - 0.28, 0.16), rustySteelMat);
+    pipeR.position.set(cx + w / 2 - 0.22, 0.08 + (h - 0.28) / 2, lz);
 
     const tube = new THREE.Mesh(
-      new THREE.BoxGeometry(cWidth - 0.24, 0.05, 0.08),
-      Math.round(Math.abs(lz)) % 2 === 0 ? neonGoldMat : neonPinkMat
+      new THREE.BoxGeometry(w - 1.4, 0.05, 0.08),
+      idx % 2 === 0 ? neonGoldMat : neonPinkMat
     );
-    tube.position.set(0, cHeight - 0.19, lz);
+    tube.position.set(cx, h - 0.22, lz);
     pipeBars.push(tube);
-
-    const floorStripe = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.016, 0.12), neonGoldMat);
-    floorStripe.position.set(0, 0.036, lz);
-    roomGroup.add(pipeTop, pipeL, pipeR, tube, floorStripe);
+    roomGroup.add(pipeTop, pipeL, pipeR, tube);
   }
-
-  // 2. Main Street Gambling Courtyard Shell (lz: -cDepth .. -vTotalDepth)
-  const vCenterZ = -cDepth - vDepth / 2;
-  const vFloor = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.12, vDepth - 0.02), floorMat);
-  vFloor.rotation.x = -Math.PI / 2;
-  vFloor.position.set(0, 0.024, vCenterZ - 0.01);
-  vFloor.receiveShadow = true;
-  const vCeiling = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.16, vDepth - 0.28), ceilingMat);
-  vCeiling.rotation.x = Math.PI / 2;
-  vCeiling.position.set(0, vHeight, vCenterZ);
-  roomGroup.add(vFloor, vCeiling);
-
-  const vSideLen = vDepth - 0.34;
-  const vSideGeo = new THREE.BoxGeometry(0.32, vHeight, vSideLen);
-  const vLeft = new THREE.Mesh(vSideGeo, wallMat);
-  vLeft.position.set(-vWidth / 2, vHeight / 2, vCenterZ);
-  const vRight = new THREE.Mesh(vSideGeo, wallMat);
-  vRight.position.set(vWidth / 2, vHeight / 2, vCenterZ);
-  const vBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.32, vHeight, 0.34), wallMat);
-  vBack.position.set(0, vHeight / 2, -vTotalDepth);
-  roomGroup.add(vLeft, vRight, vBack);
-
-  // Front return walls meeting alley corridor cleanly at lz = -cDepth
-  const wingW = (vWidth - cWidth) / 2;
-  const frontL = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
-  frontL.position.set(-cHalfW - (wingW + 0.16) / 2, vHeight / 2, -cDepth);
-  const frontR = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
-  frontR.position.set(cHalfW + (wingW + 0.16) / 2, vHeight / 2, -cDepth);
-  const hallHeaderH = vHeight - cHeight;
-  if (hallHeaderH > 0.06) {
-    const hallHeader = new THREE.Mesh(
-      new THREE.BoxGeometry(cWidth - 0.02, hallHeaderH, 0.3),
-      wallMat
-    );
-    hallHeader.position.set(0, cHeight + hallHeaderH / 2, -cDepth);
-    roomGroup.add(hallHeader);
-  }
-  roomGroup.add(frontL, frontR);
-
-  // Exterior Neo-Renaissance Cladding on Pavilion
-  const extPavH = vHeight + 0.12;
-  const extSide = new THREE.BoxGeometry(0.18, extPavH, vDepth + 0.24);
-  const extL = new THREE.Mesh(extSide, extStoneMat);
-  extL.position.set(-vWidth / 2 - 0.25, extPavH / 2, vCenterZ - 0.04);
-  const extR = new THREE.Mesh(extSide, extStoneMat);
-  extR.position.set(vWidth / 2 + 0.25, extPavH / 2, vCenterZ - 0.04);
-  const extBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.68, extPavH, 0.2), extStoneMat);
-  extBack.position.set(0, extPavH / 2, -vTotalDepth - 0.27);
-  const extWingSpan = wingW + 0.12;
-  const extFrontL = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extPavH, 0.18), extStoneMat);
-  extFrontL.position.set(-cHalfW - 0.2 - extWingSpan / 2, extPavH / 2, -cDepth + 0.25);
-  const extFrontR = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extPavH, 0.18), extStoneMat);
-  extFrontR.position.set(cHalfW + 0.2 + extWingSpan / 2, extPavH / 2, -cDepth + 0.25);
-  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.74, 0.2, vDepth + 0.42), extTrimMat);
-  extRoof.position.set(0, extPavH + 0.1, vCenterZ - 0.05);
-  roomGroup.add(extL, extR, extBack, extFrontL, extFrontR, extRoof);
 
   // Giant Back-Wall Glowing Neon Marquee ("TRASH CASH CASINO")
   const marqueeTex = textures.createTrashCashNeonTexture();
@@ -2807,20 +2666,20 @@ function decorateTrashCashRoom(
     marqueeFaceMat,
     rustySteelMat,
   ]);
-  marqueeSign.position.set(0, 3.2, -vTotalDepth + 0.28);
+  marqueeSign.position.set(cx, 3.2, -d + 0.28);
   roomGroup.add(marqueeSign);
 
   // Warm Festoon String Lights Overhead
-  for (const zLine of [-cDepth - 3.0, -cDepth - 6.6, -cDepth - 10.2]) {
-    const wire = new THREE.Mesh(new THREE.BoxGeometry(vWidth - 0.6, 0.03, 0.03), rustySteelMat);
-    wire.position.set(0, 4.18, zLine);
+  for (const zLine of [-3.8, -7.8, -11.8]) {
+    const wire = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.03, 0.03), rustySteelMat);
+    wire.position.set(cx, 4.18, zLine);
     roomGroup.add(wire);
     for (let b = -3; b <= 3; b++) {
       const bulb = new THREE.Mesh(
         new THREE.SphereGeometry(0.08, 8, 6),
         b % 2 === 0 ? neonGoldMat : neonPinkMat
       );
-      bulb.position.set(b * 1.35, 4.02 + Math.abs(b) * 0.025, zLine);
+      bulb.position.set(cx + b * 1.25, 4.02 + Math.abs(b) * 0.025, zLine);
       roomGroup.add(bulb);
     }
   }
@@ -2830,7 +2689,7 @@ function decorateTrashCashRoom(
     placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
   ];
 
-  // 4 Street Craps & Alley Poker Tables on Oil Drums / Cable Spools
+  // 4 Street Craps & Alley Poker Tables on Oil Drums (clear of central teleporter at lz = -8.0)
   const feltMat = new THREE.MeshStandardMaterial({
     map: textures.casinoTableFelt,
     roughness: 0.85,
@@ -2846,10 +2705,10 @@ function decorateTrashCashRoom(
   const floatingDice: THREE.Mesh[] = [];
 
   const tableSpots: Array<[number, number, number]> = [
-    [-3.35, -cDepth - 3.1, 0.18],
-    [3.35, -cDepth - 3.1, -0.18],
-    [-3.35, -vTotalDepth + 3.2, -0.22],
-    [3.35, -vTotalDepth + 3.2, 0.22],
+    [cx - 3.15, -3.9, 0.18],
+    [cx + 3.15, -3.9, -0.18],
+    [cx - 3.15, -11.9, -0.22],
+    [cx + 3.15, -11.9, 0.22],
   ];
 
   tableSpots.forEach(([tx, tz, yaw], idx) => {
@@ -2857,7 +2716,6 @@ function decorateTrashCashRoom(
     tbl.position.set(tx, 0, tz);
     tbl.rotation.y = yaw;
 
-    // Two weathered steel drums supporting a wooden street table board
     for (const dx of [-0.65, 0.65]) {
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.82, 12), rustySteelMat);
       drum.position.set(dx, 0.41, 0);
@@ -2872,7 +2730,6 @@ function decorateTrashCashRoom(
     felt.position.y = 0.92;
     tbl.add(felt);
 
-    // Pair of giant street dice + poker chip stacks + stacked green cash bricks
     const d1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), diceWhiteMat);
     d1.position.set(-0.24, 1.03, 0.06);
     d1.rotation.set(0.25, 0.5, 0.15);
@@ -2904,10 +2761,10 @@ function decorateTrashCashRoom(
 
     roomGroup.add(tbl);
     const [wx, wz] = toWorld(tx, tz);
-    propColliders.push({ x: wx, z: wz, radius: 1.08, minY: 0, maxY: 2.2 });
+    propColliders.push({ x: wx, z: wz, radius: 1.08, minY: minCY, maxY: maxCY });
   });
 
-  // 4 Glowing Trash Barrel Fire Braziers along the Alley Side Walls
+  // 4 Glowing Trash Barrel Fire Braziers along the Side Walls
   const fireEmberMat = new THREE.MeshStandardMaterial({
     color: 0xfdba74,
     emissive: 0xf97316,
@@ -2916,10 +2773,10 @@ function decorateTrashCashRoom(
   });
   const flamePlumes: THREE.Mesh[] = [];
   const barrelSpots: Array<[number, number]> = [
-    [-4.35, vCenterZ - 1.4],
-    [4.35, vCenterZ - 1.4],
-    [-4.35, vCenterZ + 1.5],
-    [4.35, vCenterZ + 1.5],
+    [cx - 4.25, -6.4],
+    [cx + 4.25, -6.4],
+    [cx - 4.25, -9.6],
+    [cx + 4.25, -9.6],
   ];
 
   barrelSpots.forEach(([bx, bz]) => {
@@ -2946,19 +2803,19 @@ function decorateTrashCashRoom(
 
     roomGroup.add(barrel);
     const [wx, wz] = toWorld(bx, bz);
-    propColliders.push({ x: wx, z: wz, radius: 0.65, minY: 0, maxY: 2.0 });
+    propColliders.push({ x: wx, z: wz, radius: 0.65, minY: minCY, maxY: maxCY });
   });
 
-  // Stacked Street Cash Crates & Trash Bags by the Back Wall Corners
+  // Stacked Street Cash Crates by the Back Wall Corners
   for (const side of [-1, 1]) {
     const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.75), woodCrateMat);
-    c1.position.set(side * 4.1, 0.36, -vTotalDepth + 0.9);
+    c1.position.set(cx + side * 4.0, 0.36, -d + 0.9);
     const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.54, 0.62), woodCrateMat);
-    c2.position.set(side * 4.12, 0.99, -vTotalDepth + 0.9);
+    c2.position.set(cx + side * 4.02, 0.99, -d + 0.9);
     c2.rotation.y = side * 0.22;
     roomGroup.add(c1, c2);
-    const [wx, wz] = toWorld(side * 4.1, -vTotalDepth + 0.9);
-    propColliders.push({ x: wx, z: wz, radius: 0.78, minY: 0, maxY: 2.0 });
+    const [wx, wz] = toWorld(cx + side * 4.0, -d + 0.9);
+    propColliders.push({ x: wx, z: wz, radius: 0.78, minY: minCY, maxY: maxCY });
   }
 
   animators.push((elapsed) => {
@@ -3193,7 +3050,7 @@ function buildEcoBuilding(
   return bldg;
 }
 
-/** Theme 10: Kangaroo City — Sunny Green Eco-City with Streets, Parks, Towers & Hopping Kangaroo */
+/** Theme 10: Kangaroo City — Sunny Green Eco-City with Streets, Parks, Towers & Hopping Kangaroo (1st Floor) */
 function decorateKangarooCityRoom(
   roomGroup: THREE.Group,
   placement: RoomPlacement,
@@ -3203,35 +3060,20 @@ function decorateKangarooCityRoom(
   extStoneMat: THREE.Material,
   extTrimMat: THREE.Material
 ) {
-  const cDepth = placement.corridorDepth ?? 16.0;
-  const cHalfW = placement.corridorHalfWidth ?? 0.86;
-  const cWidth = cHalfW * 2;
-  const cHeight = 4.44; // Sits cleanly below y = 4.68 upper floor structure
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.65;
+  const cx = placement.shellCenterRightOffset;
+  const floorY = placement.floorY;
+  const minCY = floorY;
+  const maxCY = floorY + 4.4;
 
-  const vWidth = placement.roomWidth;
-  const vTotalDepth = placement.roomDepth;
-  const vDepth = vTotalDepth - cDepth;
-  const vHeight = 4.68;
-
-  const corridorFloorMat = new THREE.MeshStandardMaterial({
-    map: textures.kangarooCorridorFloor,
-    bumpMap: textures.asphaltBump,
-    bumpScale: 0.015,
-    roughness: 0.62,
-    metalness: 0.08,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
   const cityFloorMat = new THREE.MeshStandardMaterial({
     map: textures.kangarooCityFloor,
     bumpMap: textures.asphaltBump,
     bumpScale: 0.014,
     roughness: 0.68,
     metalness: 0.06,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
   });
   const wallMat = new THREE.MeshStandardMaterial({
     map: textures.kangarooCityWall,
@@ -3296,121 +3138,36 @@ function decorateKangarooCityRoom(
     roughness: 0.2,
   });
 
-  // 1. Green-City Boulevard Entry Corridor (lz: -0.29 .. -cDepth)
-  const cFloorLen = cDepth + 0.18;
-  const cFloor = new THREE.Mesh(new THREE.PlaneGeometry(cWidth + 0.08, cFloorLen), corridorFloorMat);
-  cFloor.rotation.x = -Math.PI / 2;
-  cFloor.position.set(0, 0.024, 0.18 - cFloorLen / 2);
-  cFloor.receiveShadow = true;
-
-  const cWallLen = cDepth - 0.45;
-  const cWallMidZ = -(0.29 + (cDepth - 0.16)) / 2;
-  const cCeiling = new THREE.Mesh(new THREE.PlaneGeometry(cWidth - 0.02, cWallLen), skyCeilingMat);
-  cCeiling.rotation.x = Math.PI / 2;
-  cCeiling.position.set(0, cHeight, cWallMidZ);
-  roomGroup.add(cFloor, cCeiling);
-
-  const cWallGeo = new THREE.BoxGeometry(0.1, cHeight, cWallLen);
-  const cLeft = new THREE.Mesh(cWallGeo, wallMat);
-  cLeft.position.set(-cHalfW - 0.05, cHeight / 2, cWallMidZ);
-  const cRight = new THREE.Mesh(cWallGeo, wallMat);
-  cRight.position.set(cHalfW + 0.05, cHeight / 2, cWallMidZ);
-  roomGroup.add(cLeft, cRight);
-
-  const cExtRoof = new THREE.Mesh(new THREE.BoxGeometry(cWidth + 0.18, 0.16, cWallLen - 0.08), extTrimMat);
-  cExtRoof.position.set(0, cHeight + 0.1, cWallMidZ);
-  roomGroup.add(cExtRoof);
-
-  const headerH = cHeight - 3.37;
-  if (headerH > 0.05) {
-    const header = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.02, headerH, 0.2), wallMat);
-    header.position.set(0, 3.36 + headerH / 2, -0.42);
-    roomGroup.add(header);
-  }
-
-  // Overhead Eco-Trellis Pergola Arches with Hanging Greenery along Corridor
-  for (let lz = -2.2; lz >= -cDepth + 1.4; lz -= 3.1) {
-    const beamTop = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.04, 0.14, 0.22), timberMat);
-    beamTop.position.set(0, cHeight - 0.1, lz);
-    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.08, cHeight - 0.24, 0.14), timberMat);
-    postL.position.set(-cHalfW + 0.05, (cHeight - 0.24) / 2, lz);
-    const postR = new THREE.Mesh(new THREE.BoxGeometry(0.08, cHeight - 0.24, 0.14), timberMat);
-    postR.position.set(cHalfW - 0.05, (cHeight - 0.24) / 2, lz);
-    const lightBar = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.28, 0.05, 0.08), ecoLedMat);
-    lightBar.position.set(0, cHeight - 0.2, lz);
-    const vineBox = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.36, 0.12, 0.18), foliageMat);
-    vineBox.position.set(0, cHeight - 0.3, lz);
-    roomGroup.add(beamTop, postL, postR, lightBar, vineBox);
-  }
-
-  // 2. Main Green City Courtyard Shell (lz: -cDepth .. -vTotalDepth)
-  const vCenterZ = -cDepth - vDepth / 2; // -22.6
-  const vFloor = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.12, vDepth - 0.02), cityFloorMat);
-  vFloor.rotation.x = -Math.PI / 2;
-  vFloor.position.set(0, 0.024, vCenterZ - 0.01);
-  vFloor.receiveShadow = true;
-
-  const vCeiling = new THREE.Mesh(new THREE.PlaneGeometry(vWidth - 0.16, vDepth - 0.28), skyCeilingMat);
-  vCeiling.rotation.x = Math.PI / 2;
-  vCeiling.position.set(0, vHeight, vCenterZ);
-  roomGroup.add(vFloor, vCeiling);
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    cityFloorMat,
+    wallMat,
+    skyCeilingMat,
+    '#4ADE80',
+    extStoneMat,
+    extTrimMat,
+    cx
+  );
 
   // Coffered White Sky-Atrium Ceiling Ribs overhead
-  for (const zBeam of [-18.2, -21.2, -24.0, -27.0]) {
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(vWidth - 0.32, 0.18, 0.22), timberMat);
-    rib.position.set(0, vHeight - 0.09, zBeam);
-    const ribLed = new THREE.Mesh(new THREE.BoxGeometry(vWidth - 1.4, 0.05, 0.08), ecoLedMat);
-    ribLed.position.set(0, vHeight - 0.2, zBeam);
+  for (const zBeam of [-3.2, -6.5, -9.8, -13.1]) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(w - 0.36, 0.18, 0.22), timberMat);
+    rib.position.set(cx, h - 0.09, zBeam);
+    const ribLed = new THREE.Mesh(new THREE.BoxGeometry(w - 1.4, 0.05, 0.08), ecoLedMat);
+    ribLed.position.set(cx, h - 0.2, zBeam);
     roomGroup.add(rib, ribLed);
   }
 
-  const vSideLen = vDepth - 0.34;
-  const vSideGeo = new THREE.BoxGeometry(0.32, vHeight, vSideLen);
-  const vLeft = new THREE.Mesh(vSideGeo, wallMat);
-  vLeft.position.set(-vWidth / 2, vHeight / 2, vCenterZ);
-  const vRight = new THREE.Mesh(vSideGeo, wallMat);
-  vRight.position.set(vWidth / 2, vHeight / 2, vCenterZ);
-  const vBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.32, vHeight, 0.34), wallMat);
-  vBack.position.set(0, vHeight / 2, -vTotalDepth);
-  roomGroup.add(vLeft, vRight, vBack);
-
-  const wingW = (vWidth - cWidth) / 2;
-  const frontL = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
-  frontL.position.set(-cHalfW - (wingW + 0.16) / 2, vHeight / 2, -cDepth);
-  const frontR = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.16, vHeight, 0.3), wallMat);
-  frontR.position.set(cHalfW + (wingW + 0.16) / 2, vHeight / 2, -cDepth);
-  const hallHeaderH = vHeight - cHeight;
-  if (hallHeaderH > 0.06) {
-    const hallHeader = new THREE.Mesh(new THREE.BoxGeometry(cWidth - 0.02, hallHeaderH, 0.3), wallMat);
-    hallHeader.position.set(0, cHeight + hallHeaderH / 2, -cDepth);
-    roomGroup.add(hallHeader);
-  }
-  roomGroup.add(frontL, frontR);
-
-  // Exterior Neo-Renaissance Cladding on West Green-City Pavilion
-  const extPavH = vHeight + 0.12;
-  const extSide = new THREE.BoxGeometry(0.18, extPavH, vDepth + 0.24);
-  const extL = new THREE.Mesh(extSide, extStoneMat);
-  extL.position.set(-vWidth / 2 - 0.25, extPavH / 2, vCenterZ - 0.04);
-  const extR = new THREE.Mesh(extSide, extStoneMat);
-  extR.position.set(vWidth / 2 + 0.25, extPavH / 2, vCenterZ - 0.04);
-  const extBack = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.68, extPavH, 0.2), extStoneMat);
-  extBack.position.set(0, extPavH / 2, -vTotalDepth - 0.27);
-  const extWingSpan = wingW + 0.12;
-  const extFrontL = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extPavH, 0.18), extStoneMat);
-  extFrontL.position.set(-cHalfW - 0.2 - extWingSpan / 2, extPavH / 2, -cDepth + 0.25);
-  const extFrontR = new THREE.Mesh(new THREE.BoxGeometry(extWingSpan, extPavH, 0.18), extStoneMat);
-  extFrontR.position.set(cHalfW + 0.2 + extWingSpan / 2, extPavH / 2, -cDepth + 0.25);
-  const extRoof = new THREE.Mesh(new THREE.BoxGeometry(vWidth + 0.74, 0.2, vDepth + 0.42), extTrimMat);
-  extRoof.position.set(0, extPavH + 0.1, vCenterZ - 0.05);
-  roomGroup.add(extL, extR, extBack, extFrontL, extFrontR, extRoof);
-
   // Panoramic Sunny Green City Skyline Mural along the Back Wall
   const backdrop = new THREE.Mesh(
-    new THREE.PlaneGeometry(vWidth - 0.45, vHeight - 0.35),
+    new THREE.PlaneGeometry(w - 0.45, h - 0.35),
     new THREE.MeshBasicMaterial({ map: textures.kangarooCityBackdrop })
   );
-  backdrop.position.set(0, vHeight / 2 + 0.04, -vTotalDepth + 0.24);
+  backdrop.position.set(cx, h / 2 + 0.04, -d + 0.24);
   roomGroup.add(backdrop);
 
   const toWorld = (lx: number, lz: number): [number, number] => [
@@ -3418,35 +3175,31 @@ function decorateKangarooCityRoom(
     placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
   ];
 
-  // 3. Green Eco-Skyscrapers & Rooftop Gardens along Left & Right City Blocks (|lx| = 4.28)
+  // Green Eco-Skyscrapers & Rooftop Gardens along Left & Right City Blocks (|lx| = 4.18)
   const buildingSpecs: Array<[number, number, number, number, number, number]> = [
-    [-4.28, -17.55, 1.38, 1.65, 3.3, 0xf1f5f9],
-    [4.28, -17.55, 1.38, 1.65, 3.6, 0xe2e8f0],
-    [-4.3, -22.6, 1.36, 1.9, 3.9, 0xd1fae5],
-    [4.3, -22.6, 1.36, 1.9, 3.45, 0xfef3c7],
-    [-4.28, -27.55, 1.38, 1.65, 3.55, 0xe0f2fe],
-    [4.28, -27.55, 1.38, 1.65, 3.85, 0xf1f5f9],
+    [cx - 4.18, -4.0, 1.32, 1.65, 3.35, 0xf1f5f9],
+    [cx + 4.18, -4.0, 1.32, 1.65, 3.65, 0xe2e8f0],
+    [cx - 4.18, -12.0, 1.32, 1.65, 3.55, 0xd1fae5],
+    [cx + 4.18, -12.0, 1.32, 1.65, 3.85, 0xe0f2fe],
   ];
   for (const [bx, bz, bw, bd, bh, col] of buildingSpecs) {
     const bldg = buildEcoBuilding(bw, bd, bh, col, glassMat, roofTurfMat, foliageMat, timberMat);
     bldg.position.set(bx, 0, bz);
     roomGroup.add(bldg);
     const [wx, wz] = toWorld(bx, bz);
-    propColliders.push({ x: wx, z: wz, radius: 1.02, minY: 0, maxY: 4.5 });
+    propColliders.push({ x: wx, z: wz, radius: 0.98, minY: minCY, maxY: maxCY });
   }
 
-  // 4. Lush City Park Trees & Hedgerows between the Skyscrapers (|lx| = 4.25, lz = -20.1 / -25.1)
+  // Lush City Park Trees between the Skyscrapers (|lx| = 4.18, lz = -8.0)
   const treeSpots: Array<[number, number, number]> = [
-    [-4.22, -20.1, 1.08],
-    [4.22, -20.1, 0.96],
-    [-4.22, -25.1, 0.98],
-    [4.22, -25.1, 1.1],
+    [cx - 4.18, -8.0, 1.06],
+    [cx + 4.18, -8.0, 1.0],
   ];
   for (const [tx, tz, s] of treeSpots) {
     const tree = new THREE.Group();
     tree.position.set(tx, 0, tz);
 
-    const planter = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.24, 1.25), roofTurfMat);
+    const planter = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.24, 1.45), roofTurfMat);
     planter.position.y = 0.12;
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * s, 0.16 * s, 1.35 * s, 8), barkMat);
     trunk.position.y = 0.22 + 0.65 * s;
@@ -3458,20 +3211,20 @@ function decorateKangarooCityRoom(
     roomGroup.add(tree);
 
     const [wx, wz] = toWorld(tx, tz);
-    propColliders.push({ x: wx, z: wz, radius: 0.78, minY: 0, maxY: 4.0 });
+    propColliders.push({ x: wx, z: wz, radius: 0.78, minY: minCY, maxY: maxCY });
   }
 
-  // 5. Four Corner Streetlamps with Red/Amber/Green Traffic Signals
+  // Four Corner Streetlamps with Red/Amber/Green Traffic Signals
   const redSignalMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.4 });
   const amberSignalMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 0.8 });
   const greenSignalMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.8 });
   const greenLights: THREE.Mesh[] = [];
 
   for (const [sx, sz, armDirX] of [
-    [-3.45, -18.35, 1],
-    [3.45, -18.35, -1],
-    [-3.45, -26.85, 1],
-    [3.45, -26.85, -1],
+    [cx - 3.2, -4.6, 1],
+    [cx + 3.2, -4.6, -1],
+    [cx - 3.2, -11.4, 1],
+    [cx + 3.2, -11.4, -1],
   ] as Array<[number, number, number]>) {
     const postGroup = new THREE.Group();
     postGroup.position.set(sx, 0, sz);
@@ -3487,7 +3240,6 @@ function decorateKangarooCityRoom(
     const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, 0.1), warmLampMat);
     bulb.position.set(armDirX * 0.48, 2.74, 0);
 
-    // Compact 3-light traffic signal box facing street
     const sigBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.4, 0.14), steelMat);
     sigBox.position.set(armDirX * 0.12, 2.18, 0);
     const lRed = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), redSignalMat);
@@ -3502,12 +3254,12 @@ function decorateKangarooCityRoom(
     roomGroup.add(postGroup);
 
     const [wx, wz] = toWorld(sx, sz);
-    propColliders.push({ x: wx, z: wz, radius: 0.34, minY: 0, maxY: 3.2 });
+    propColliders.push({ x: wx, z: wz, radius: 0.34, minY: minCY, maxY: maxCY });
   }
 
-  // 6. Australian Diamond "Kangaroo Crossing" Street Sign by Front-Right Boulevard Corner
+  // Australian Diamond "Kangaroo Crossing" Street Sign by Front-Right Boulevard Corner
   const signGroup = new THREE.Group();
-  signGroup.position.set(1.42, 0, -17.35);
+  signGroup.position.set(cx + 1.9, 0, -2.5);
   signGroup.rotation.y = -0.32;
   const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.04, 1.52, 8), steelMat);
   signPole.position.y = 0.76;
@@ -3526,17 +3278,16 @@ function decorateKangarooCityRoom(
   signPlate.rotation.z = Math.PI / 4;
   signGroup.add(signPole, signPlate);
   roomGroup.add(signGroup);
-  const [signWX, signWZ] = toWorld(1.42, -17.35);
-  propColliders.push({ x: signWX, z: signWZ, radius: 0.32, minY: 0, maxY: 2.2 });
+  const [signWX, signWZ] = toWorld(cx + 1.9, -2.5);
+  propColliders.push({ x: signWX, z: signWZ, radius: 0.32, minY: minCY, maxY: maxCY });
 
-  // 7. Rounded-Rectangle Street Loop Path & Animated Hopping Kangaroo!
-  // Matches the exact painted asphalt ring road centerline: lx = ±2.56, lz = -18.90..-26.32
-  const loopHalfX = 2.56;
-  const loopCenterZ = -22.61;
-  const loopHalfZ = 3.71;
-  const loopR = 0.9;
-  const straightXLen = (loopHalfX - loopR) * 2; // 3.32
-  const straightZLen = (loopHalfZ - loopR) * 2; // 5.62
+  // Rounded-Rectangle Street Loop Path & Animated Hopping Kangaroo around the Central Teleporter (lz = -8.0)
+  const loopHalfX = 2.25;
+  const loopCenterZ = -8.0;
+  const loopHalfZ = 3.55;
+  const loopR = 0.85;
+  const straightXLen = (loopHalfX - loopR) * 2;
+  const straightZLen = (loopHalfZ - loopR) * 2;
   const arcLen = (Math.PI / 2) * loopR;
   const totalLoopLen = straightXLen * 2 + straightZLen * 2 + arcLen * 4;
 
@@ -3546,96 +3297,87 @@ function decorateKangarooCityRoom(
     outDir: { x: number; z: number }
   ) => {
     const u = ((uNorm % 1) + 1) % 1;
-    let d = u * totalLoopLen;
-    const minX = -loopHalfX;
-    const maxX = loopHalfX;
+    let dLen = u * totalLoopLen;
+    const minX = cx - loopHalfX;
+    const maxX = cx + loopHalfX;
     const minZ = loopCenterZ - loopHalfZ;
     const maxZ = loopCenterZ + loopHalfZ;
 
-    // 1. East straight going -Z (from maxZ - loopR to minZ + loopR)
-    if (d < straightZLen) {
+    if (dLen < straightZLen) {
       outPos.x = maxX;
-      outPos.z = maxZ - loopR - d;
+      outPos.z = maxZ - loopR - dLen;
       outDir.x = 0;
       outDir.z = -1;
       return;
     }
-    d -= straightZLen;
+    dLen -= straightZLen;
 
-    // 2. Back-East corner arc
-    if (d < arcLen) {
-      const a = (d / arcLen) * (Math.PI / 2);
+    if (dLen < arcLen) {
+      const a = (dLen / arcLen) * (Math.PI / 2);
       outPos.x = maxX - loopR + Math.cos(a) * loopR;
       outPos.z = minZ + loopR - Math.sin(a) * loopR;
       outDir.x = -Math.sin(a);
       outDir.z = -Math.cos(a);
       return;
     }
-    d -= arcLen;
+    dLen -= arcLen;
 
-    // 3. Back straight going -X
-    if (d < straightXLen) {
-      outPos.x = maxX - loopR - d;
+    if (dLen < straightXLen) {
+      outPos.x = maxX - loopR - dLen;
       outPos.z = minZ;
       outDir.x = -1;
       outDir.z = 0;
       return;
     }
-    d -= straightXLen;
+    dLen -= straightXLen;
 
-    // 4. Back-West corner arc
-    if (d < arcLen) {
-      const a = (d / arcLen) * (Math.PI / 2);
+    if (dLen < arcLen) {
+      const a = (dLen / arcLen) * (Math.PI / 2);
       outPos.x = minX + loopR - Math.sin(a) * loopR;
       outPos.z = minZ + loopR - Math.cos(a) * loopR;
       outDir.x = -Math.cos(a);
       outDir.z = Math.sin(a);
       return;
     }
-    d -= arcLen;
+    dLen -= arcLen;
 
-    // 5. West straight going +Z
-    if (d < straightZLen) {
+    if (dLen < straightZLen) {
       outPos.x = minX;
-      outPos.z = minZ + loopR + d;
+      outPos.z = minZ + loopR + dLen;
       outDir.x = 0;
       outDir.z = 1;
       return;
     }
-    d -= straightZLen;
+    dLen -= straightZLen;
 
-    // 6. Front-West corner arc
-    if (d < arcLen) {
-      const a = (d / arcLen) * (Math.PI / 2);
+    if (dLen < arcLen) {
+      const a = (dLen / arcLen) * (Math.PI / 2);
       outPos.x = minX + loopR - Math.cos(a) * loopR;
       outPos.z = maxZ - loopR + Math.sin(a) * loopR;
       outDir.x = Math.sin(a);
       outDir.z = Math.cos(a);
       return;
     }
-    d -= arcLen;
+    dLen -= arcLen;
 
-    // 7. Front straight going +X
-    if (d < straightXLen) {
-      outPos.x = minX + loopR + d;
+    if (dLen < straightXLen) {
+      outPos.x = minX + loopR + dLen;
       outPos.z = maxZ;
       outDir.x = 1;
       outDir.z = 0;
       return;
     }
-    d -= straightXLen;
+    dLen -= straightXLen;
 
-    // 8. Front-East corner arc
-    const a = Math.min(1, d / arcLen) * (Math.PI / 2);
+    const a = Math.min(1, dLen / arcLen) * (Math.PI / 2);
     outPos.x = maxX - loopR + Math.sin(a) * loopR;
     outPos.z = maxZ - loopR + Math.cos(a) * loopR;
     outDir.x = Math.cos(a);
     outDir.z = -Math.sin(a);
   };
 
-  // Place 2 low green street planter hurdles right at exact mid-hop apex positions so the Kangaroo leaps cleanly over them!
   const hopsPerLap = 16;
-  const lapDurationSec = 11.2;
+  const lapDurationSec = 10.6;
   const hurdlePos = { x: 0, z: 0 };
   const hurdleDir = { x: 0, z: 0 };
   for (const hurdleHopIdx of [1, 9]) {
@@ -3643,21 +3385,20 @@ function decorateKangarooCityRoom(
     const hurdle = new THREE.Group();
     hurdle.position.set(hurdlePos.x, 0, hurdlePos.z);
     hurdle.rotation.y = Math.atan2(hurdleDir.x, hurdleDir.z);
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.22, 0.24), timberMat);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.22, 0.24), timberMat);
     box.position.y = 0.11;
-    const hedge = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.24, 0.2), foliageMat);
+    const hedge = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.24, 0.2), foliageMat);
     hedge.position.y = 0.28;
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.04, 0.25), warmLampMat);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.04, 0.25), warmLampMat);
     stripe.position.y = 0.19;
     hurdle.add(box, hedge, stripe);
     roomGroup.add(hurdle);
     const [hWX, hWZ] = toWorld(hurdlePos.x, hurdlePos.z);
-    propColliders.push({ x: hWX, z: hWZ, radius: 0.42, minY: 0, maxY: 0.9 });
+    propColliders.push({ x: hWX, z: hWZ, radius: 0.42, minY: minCY, maxY: floorY + 0.9 });
   }
 
-  // Build Hero Kangaroo + Ground Contact Shadow
   const kangaroo = buildKangarooModel();
-  kangaroo.root.scale.setScalar(1.08);
+  kangaroo.root.scale.setScalar(1.06);
   roomGroup.add(kangaroo.root);
 
   const kShadow = new THREE.Mesh(
@@ -3673,10 +3414,9 @@ function decorateKangarooCityRoom(
     })
   );
   kShadow.rotation.x = -Math.PI / 2;
-  kShadow.position.set(loopHalfX, 0.038, loopCenterZ);
+  kShadow.position.set(cx + loopHalfX, 0.038, loopCenterZ);
   roomGroup.add(kShadow);
 
-  // Pre-allocated animation state (zero GC allocations per frame)
   const kPos = { x: 0, z: 0 };
   const kDir = { x: 0, z: 0 };
 
@@ -3686,7 +3426,6 @@ function decorateKangarooCityRoom(
     const hopIdx = Math.floor(hopFloat);
     const phase = hopFloat - hopIdx;
 
-    // Ease forward progress along the street so it pauses momentarily during takeoff crouch & surges mid-air
     let easedPhase = phase;
     let hopY = 0;
     let crouchFactor = 0;
@@ -3711,14 +3450,12 @@ function decorateKangarooCityRoom(
     kangaroo.root.position.set(kPos.x, hopY, kPos.z);
     kangaroo.root.rotation.y = Math.atan2(kDir.x, kDir.z);
 
-    // Squash/stretch crouch on takeoff/landing + agile mid-air body pitch
     const flightPitch = inFlight
       ? (0.5 - flightT) * 0.34
       : crouchFactor * 0.22;
     kangaroo.bodyPivot.position.y = 0.52 - crouchFactor * 0.09;
     kangaroo.bodyPivot.rotation.x = flightPitch;
 
-    // Hind leg kick-back (+X) on launch, forward tuck (-X) for landing
     const legSwing = inFlight
       ? Math.cos(flightT * Math.PI) * 0.54
       : -0.28 * crouchFactor;
@@ -3729,7 +3466,6 @@ function decorateKangarooCityRoom(
       arm.rotation.x = -0.14 + legSwing * 0.32;
     }
 
-    // Counterbalancing tail whip & curious Joey + ear bounce
     kangaroo.tailPivot.rotation.x = inFlight
       ? Math.sin(flightT * Math.PI) * 0.28 - 0.08
       : -0.18 * crouchFactor;
@@ -3737,16 +3473,451 @@ function decorateKangarooCityRoom(
     kangaroo.joeyPivot.position.y = 0.12 + Math.max(0, Math.sin(phase * Math.PI)) * 0.035;
     kangaroo.joeyPivot.rotation.y = Math.sin(elapsed * 2.1) * 0.22;
 
-    // Ground contact shadow stays anchored on asphalt and shrinks smoothly at peak jump
     kShadow.position.set(kPos.x, 0.038, kPos.z);
     const shadowScale = 1 / (1 + hopY * 0.55);
     kShadow.scale.setScalar(shadowScale);
 
-    // Subtle green traffic light pulse
     for (let i = 0; i < greenLights.length; i++) {
       const mat = greenLights[i].material as THREE.MeshStandardMaterial;
       mat.emissiveIntensity = 1.35 + Math.sin(elapsed * 2.8 + i * 0.8) * 0.45;
     }
+  });
+}
+
+/** Detailed Black Cargo Van with Medical Cooler & Glowing Headlights for Organhaendler-Simulator */
+function createBlackVan(textures: TextureLibrary) {
+  const van = new THREE.Group();
+
+  const paintMat = new THREE.MeshStandardMaterial({
+    color: 0x0b0d13,
+    roughness: 0.26,
+    metalness: 0.72,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.55,
+    metalness: 0.35,
+  });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    roughness: 0.22,
+    metalness: 0.88,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x09111e,
+    roughness: 0.12,
+    metalness: 0.85,
+  });
+  const tireMat = new THREE.MeshStandardMaterial({
+    color: 0x09090b,
+    roughness: 0.88,
+  });
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    roughness: 0.3,
+    metalness: 0.8,
+  });
+  const headLightMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xfde68a,
+    emissiveIntensity: 2.0,
+  });
+  const tailLightMat = new THREE.MeshStandardMaterial({
+    color: 0xf43f5e,
+    emissive: 0xe11d48,
+    emissiveIntensity: 1.85,
+  });
+  const coolerMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.32,
+    metalness: 0.2,
+  });
+  const bioGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfb7185,
+    emissive: 0xe11d48,
+    emissiveIntensity: 1.4,
+    roughness: 0.25,
+  });
+  const cargoGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfcd34d,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.25,
+  });
+
+  // Ground contact shadow under van
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 5.2),
+    new THREE.MeshBasicMaterial({
+      map: textures.contactShadow,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.032;
+  van.add(shadow);
+
+  // Chassis underbody & bumpers
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.22, 4.35), trimMat);
+  chassis.position.set(0, 0.36, 0);
+  van.add(chassis);
+
+  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.22, 0.16), trimMat);
+  frontBumper.position.set(0, 0.36, 2.22);
+  const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.2, 0.16), trimMat);
+  rearBumper.position.set(0, 0.35, -2.22);
+  van.add(frontBumper, rearBumper);
+
+  // Main high-roof cargo body (left/right walls + roof + front bulkhead so rear interior peeks out!)
+  const cargoLen = 3.05;
+  const cargoCenterZ = -0.62;
+  const sideWallGeo = new THREE.BoxGeometry(0.1, 1.54, cargoLen);
+  const sideL = new THREE.Mesh(sideWallGeo, paintMat);
+  sideL.position.set(-0.85, 1.24, cargoCenterZ);
+  const sideR = new THREE.Mesh(sideWallGeo, paintMat);
+  sideR.position.set(0.85, 1.24, cargoCenterZ);
+  const cargoRoof = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, cargoLen + 0.04), paintMat);
+  cargoRoof.position.set(0, 2.02, cargoCenterZ);
+  const cargoFloor = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.08, cargoLen), trimMat);
+  cargoFloor.position.set(0, 0.49, cargoCenterZ);
+  const cargoFrontWall = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.5, 0.1), trimMat);
+  cargoFrontWall.position.set(0, 1.24, cargoCenterZ + cargoLen / 2 - 0.05);
+  van.add(sideL, sideR, cargoRoof, cargoFloor, cargoFrontWall);
+
+  // Recessed dark side panel trim lines along cargo sides
+  for (const sx of [-0.905, 0.905]) {
+    const beltTrim = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, cargoLen - 0.25), trimMat);
+    beltTrim.position.set(sx, 0.85, cargoCenterZ);
+    const crimsonAccent = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.025, 1.6), bioGlowMat);
+    crimsonAccent.position.set(sx, 1.46, cargoCenterZ);
+    van.add(beltTrim, crimsonAccent);
+  }
+
+  // Front Cab, Sloped Hood & Tinted Windshield
+  const cabBase = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.72, 1.25), paintMat);
+  cabBase.position.set(0, 0.82, 1.5);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.34, 0.86), paintMat);
+  hood.position.set(0, 1.06, 1.72);
+  hood.rotation.x = 0.14;
+  const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.12, 0.86), paintMat);
+  cabRoof.position.set(0, 1.98, 1.22);
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.68, 0.08), glassMat);
+  windshield.position.set(0, 1.56, 1.55);
+  windshield.rotation.x = -0.44;
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.34, 0.06), trimMat);
+  grille.position.set(0, 0.78, 2.15);
+  van.add(cabBase, hood, cabRoof, windshield, grille);
+
+  // Cab side windows & side mirrors
+  for (const sx of [-1, 1]) {
+    const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.74), glassMat);
+    sideWin.position.set(sx * 0.88, 1.54, 1.24);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.75, 0.12), paintMat);
+    pillar.position.set(sx * 0.86, 1.58, 0.88);
+    const mirrorArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.05), trimMat);
+    mirrorArm.position.set(sx * 0.96, 1.32, 1.54);
+    const mirrorHead = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.12), paintMat);
+    mirrorHead.position.set(sx * 1.04, 1.34, 1.52);
+    van.add(sideWin, pillar, mirrorArm, mirrorHead);
+  }
+
+  // Roof Rack & Stainless Refrigeration / Cooling Unit
+  const roofRack = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.06, 2.35), chromeMat);
+  roofRack.position.set(0, 2.12, -0.45);
+  const chillerUnit = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.26, 0.72), coolerMat);
+  chillerUnit.position.set(0, 2.22, 0.25);
+  const chillerFan = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 12), trimMat);
+  chillerFan.position.set(0, 2.36, 0.25);
+  van.add(roofRack, chillerUnit, chillerFan);
+
+  // Headlights, Taillights & Slightly Ajar Rear Cargo Doors revealing Organ Cooler inside
+  for (const sx of [-0.66, 0.66]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.06), headLightMat);
+    hl.position.set(sx, 0.78, 2.15);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.36, 0.06), tailLightMat);
+    tl.position.set(sx * 1.15, 0.84, -2.16);
+    van.add(hl, tl);
+  }
+
+  // Left & Right Rear Cargo Doors (cracked ajar so interior medical crates glow faintly!)
+  const rearDoorL = new THREE.Group();
+  rearDoorL.position.set(-0.84, 1.24, -2.13);
+  rearDoorL.rotation.y = 0.68;
+  const rDoorMeshL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.44, 0.08), paintMat);
+  rDoorMeshL.position.x = 0.4;
+  rearDoorL.add(rDoorMeshL);
+
+  const rearDoorR = new THREE.Group();
+  rearDoorR.position.set(0.84, 1.24, -2.13);
+  rearDoorR.rotation.y = -0.92;
+  const rDoorMeshR = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.44, 0.08), paintMat);
+  rDoorMeshR.position.x = -0.4;
+  rearDoorR.add(rDoorMeshR);
+  van.add(rearDoorL, rearDoorR);
+
+  // Inside Cargo Bay: Medical Organ Cooler Case, Crimson Bio-Lock & Overhead Interior Lamp
+  const cargoLamp = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.14), cargoGlowMat);
+  cargoLamp.position.set(0, 1.92, -1.55);
+  const organCooler = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.52, 0.56), coolerMat);
+  organCooler.position.set(0.14, 0.79, -1.62);
+  organCooler.rotation.y = 0.15;
+  const coolerBand = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.09, 0.58), bioGlowMat);
+  coolerBand.position.set(0.14, 0.94, -1.62);
+  coolerBand.rotation.y = 0.15;
+  const crateB = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 0.48), trimMat);
+  crateB.position.set(-0.42, 0.74, -1.05);
+  van.add(cargoLamp, organCooler, coolerBand, crateB);
+
+  // 4 Wheels
+  const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 16);
+  const rimGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.26, 12);
+  for (const [wx, wz] of [
+    [-0.86, 1.42],
+    [0.86, 1.42],
+    [-0.86, -1.32],
+    [0.86, -1.32],
+  ]) {
+    const tire = new THREE.Mesh(wheelGeo, tireMat);
+    tire.rotation.z = Math.PI / 2;
+    tire.position.set(wx, 0.36, wz);
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.rotation.z = Math.PI / 2;
+    rim.position.set(wx, 0.36, wz);
+    van.add(tire, rim);
+  }
+
+  return { van, headLightMat, bioGlowMat };
+}
+
+/** Theme 11: Organhaendler-Simulator — Twilight Countryside Turnout with Black Van & German Briefing */
+function decorateOrganhaendlerRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  textures: TextureLibrary,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.68;
+  const cx = placement.shellCenterRightOffset;
+  const floorY = placement.floorY;
+  const minCY = floorY;
+  const maxCY = floorY + 4.4;
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.organhaendlerFloor,
+    bumpMap: textures.asphaltBump,
+    bumpScale: 0.018,
+    roughness: 0.62,
+    metalness: 0.12,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x0e131e,
+    roughness: 0.88,
+    metalness: 0.08,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0x070a13,
+    roughness: 0.92,
+  });
+
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    '#E11D48',
+    extStoneMat,
+    extTrimMat,
+    cx
+  );
+
+  // Panoramic Twilight Countryside Horizon Backdrop along Back Wall
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - 0.44, h - 0.34),
+    new THREE.MeshBasicMaterial({ map: textures.organhaendlerBackdrop })
+  );
+  backdrop.position.set(cx, h / 2 + 0.04, -d + 0.24);
+  roomGroup.add(backdrop);
+
+  // Subtle Night-Sky Ceiling Beams with Dim Moonlight Strips
+  const beamMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.4 });
+  const moonStripMat = new THREE.MeshStandardMaterial({
+    color: 0x93c5fd,
+    emissive: 0x3b82f6,
+    emissiveIntensity: 0.55,
+  });
+  for (const bz of [-3.2, -6.5, -9.8, -13.1]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(w - 0.36, 0.14, 0.18), beamMat);
+    beam.position.set(cx, h - 0.08, bz);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(w - 1.8, 0.04, 0.06), moonStripMat);
+    strip.position.set(cx, h - 0.16, bz);
+    roomGroup.add(beam, strip);
+  }
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+
+  // Indicated Stylized Countryside Landscape: Grassy Roadside Hills & Pine Trees along Left/Right Verges
+  const hillTurfMat = new THREE.MeshStandardMaterial({
+    map: textures.gardenTurf,
+    color: 0x243b2c,
+    roughness: 0.92,
+  });
+  const pineNeedleMat = new THREE.MeshStandardMaterial({ color: 0x132a1e, roughness: 0.88 });
+  const pineDarkMat = new THREE.MeshStandardMaterial({ color: 0x0d1f16, roughness: 0.92 });
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: 0x3e2723,
+    bumpMap: textures.barkBump,
+    bumpScale: 0.02,
+    roughness: 0.92,
+  });
+
+  // Low sloped earthen/grass hills framing the asphalt turnout
+  const leftHill = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.85, 10.6, 8), hillTurfMat);
+  leftHill.rotation.x = Math.PI / 2;
+  leftHill.scale.set(0.95, 1, 0.55);
+  leftHill.position.set(cx - 4.45, 0.12, -8.2);
+
+  const rightHill = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.75, 10.6, 8), hillTurfMat);
+  rightHill.rotation.x = Math.PI / 2;
+  rightHill.scale.set(0.9, 1, 0.52);
+  rightHill.position.set(cx + 4.45, 0.12, -8.2);
+
+  const backRidgeL = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.35, 7), hillTurfMat);
+  backRidgeL.position.set(cx - 3.6, 0.58, -d + 1.05);
+  const backRidgeR = new THREE.Mesh(new THREE.ConeGeometry(1.85, 1.45, 7), hillTurfMat);
+  backRidgeR.position.set(cx + 3.6, 0.62, -d + 1.05);
+  roomGroup.add(leftHill, rightHill, backRidgeL, backRidgeR);
+
+  // Stylized Pine Trees along the Rural Forest Verge
+  const pineSpots: Array<[number, number, number]> = [
+    [cx - 4.18, -3.6, 1.05],
+    [cx + 4.18, -3.7, 0.95],
+    [cx - 4.22, -7.8, 1.15],
+    [cx - 4.12, -13.4, 1.08],
+    [cx + 4.12, -13.3, 1.02],
+  ];
+  for (const [px, pz, s] of pineSpots) {
+    const pine = new THREE.Group();
+    pine.position.set(px, 0, pz);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.15 * s, 1.1 * s, 7), trunkMat);
+    trunk.position.y = 0.55 * s;
+    const cone1 = new THREE.Mesh(new THREE.ConeGeometry(0.76 * s, 1.35 * s, 7), pineNeedleMat);
+    cone1.position.y = 1.45 * s;
+    const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.6 * s, 1.15 * s, 7), pineDarkMat);
+    cone2.position.y = 2.15 * s;
+    const cone3 = new THREE.Mesh(new THREE.ConeGeometry(0.42 * s, 0.9 * s, 7), pineNeedleMat);
+    cone3.position.y = 2.75 * s;
+    pine.add(trunk, cone1, cone2, cone3);
+    roomGroup.add(pine);
+    const [wx, wz] = toWorld(px, pz);
+    propColliders.push({ x: wx, z: wz, radius: 0.72, minY: minCY, maxY: maxCY });
+  }
+
+  // Rural Steel Guardrail & Reflective Roadside Delineator Posts on East Edge
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.75 });
+  const railBeam = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 7.6), steelMat);
+  railBeam.position.set(cx + 3.62, 0.62, -8.4);
+  roomGroup.add(railBeam);
+  const reflectorMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.5,
+  });
+  for (const rz of [-4.8, -6.6, -8.4, -10.2, -12.0]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.74, 0.1), steelMat);
+    post.position.set(cx + 3.68, 0.37, rz);
+    const refDot = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.06), reflectorMat);
+    refDot.position.set(cx + 3.57, 0.64, rz);
+    roomGroup.add(post, refDot);
+  }
+
+  // Rural Sodium Streetlamp overlooking the Turnout
+  const lampGroup = new THREE.Group();
+  lampGroup.position.set(cx + 3.45, 0, -8.2);
+  const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 3.65, 10), steelMat);
+  lampPole.position.y = 1.82;
+  const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.06, 0.06), steelMat);
+  lampArm.position.set(-0.34, 3.62, 0);
+  const lampHead = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.18), steelMat);
+  lampHead.position.set(-0.68, 3.58, 0);
+  const sodiumBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfde68a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 2.1,
+  });
+  const sodiumBulb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.12), sodiumBulbMat);
+  sodiumBulb.position.set(-0.68, 3.52, 0);
+  lampGroup.add(lampPole, lampArm, lampHead, sodiumBulb);
+  roomGroup.add(lampGroup);
+  const [lWX, lWZ] = toWorld(cx + 3.45, -8.2);
+  propColliders.push({ x: lWX, z: lWZ, radius: 0.42, minY: minCY, maxY: maxCY });
+
+  // Detailed Black Van ("Schwarzer Van") parked angled on the rear-left turnout (clear of teleporter at lz = -8.0)
+  const { van, headLightMat, bioGlowMat } = createBlackVan(textures);
+  const vanX = cx - 2.05;
+  const vanZ = -11.95;
+  const vanYaw = 0.48;
+  van.position.set(vanX, 0, vanZ);
+  van.rotation.y = vanYaw;
+  roomGroup.add(van);
+
+  // Twin wheel-base colliders along the van body axis
+  const vanFwdX = Math.sin(vanYaw);
+  const vanFwdZ = Math.cos(vanYaw);
+  for (const offset of [-1.05, 1.05]) {
+    const [vwx, vwz] = toWorld(vanX + vanFwdX * offset, vanZ + vanFwdZ * offset);
+    propColliders.push({ x: vwx, z: vwz, radius: 1.15, minY: minCY, maxY: maxCY });
+  }
+
+  // German Briefing Lectern explaining Organhaendler-Simulator near front-right walkway
+  const signGroup = new THREE.Group();
+  signGroup.position.set(cx + 2.55, 0, -3.25);
+  signGroup.rotation.y = -0.52;
+  const standPedestal = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.96, 0.32), steelMat);
+  standPedestal.position.y = 0.48;
+  const standBoard = new THREE.Mesh(new THREE.BoxGeometry(2.36, 1.38, 0.12), [
+    steelMat,
+    steelMat,
+    steelMat,
+    steelMat,
+    new THREE.MeshStandardMaterial({
+      map: textures.organhaendlerInfoSign,
+      roughness: 0.35,
+      emissive: new THREE.Color(0x1f0810),
+      emissiveIntensity: 0.35,
+    }),
+    steelMat,
+  ]);
+  standBoard.position.y = 1.62;
+  const crimsonTopBar = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.06, 0.14), bioGlowMat);
+  crimsonTopBar.position.y = 2.32;
+  signGroup.add(standPedestal, standBoard, crimsonTopBar);
+  roomGroup.add(signGroup);
+  const [sWX, sWZ] = toWorld(cx + 2.55, -3.25);
+  propColliders.push({ x: sWX, z: sWZ, radius: 0.95, minY: minCY, maxY: floorY + 2.5 });
+
+  animators.push((elapsed) => {
+    // Subtle diesel engine idle vibration on the black van & flickering sodium streetlamp
+    van.position.y = Math.sin(elapsed * 26.0) * 0.004;
+    headLightMat.emissiveIntensity = 1.85 + Math.sin(elapsed * 3.1) * 0.25;
+    bioGlowMat.emissiveIntensity = 1.2 + Math.sin(elapsed * 4.2) * 0.45;
+    sodiumBulbMat.emissiveIntensity =
+      1.85 + Math.sin(elapsed * 7.5) * 0.18 + (Math.sin(elapsed * 19.3) > 0.94 ? -0.45 : 0);
   });
 }
 
@@ -3886,6 +4057,16 @@ export function buildThemedRooms(
         extStoneMat,
         extTrimMat
       );
+    } else if (placement.game.theme === 'organhaendler') {
+      decorateOrganhaendlerRoom(
+        roomGroup,
+        placement,
+        textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
     } else {
       decorateArcadeFallbackRoom(roomGroup, placement, extStoneMat, extTrimMat);
     }
@@ -3964,6 +4145,8 @@ export function buildThemedRooms(
             ? '#A7F3D0'
             : active.game.theme === 'kangaroo_city'
             ? '#DCFCE7'
+            : active.game.theme === 'organhaendler'
+            ? '#F59E0B'
             : active.game.accentColor;
         dynamicRoomLight.color.set(themeColor);
         dynamicRoomLight.position.set(active.teleporterX, active.floorY + 4.2, active.teleporterZ);
@@ -3972,6 +4155,8 @@ export function buildThemedRooms(
             ? 4.4
             : active.game.theme === 'kangaroo_city'
             ? 4.1 + teleportProgress * 2.2
+            : active.game.theme === 'organhaendler'
+            ? 3.8 + teleportProgress * 2.2
             : active.game.theme === 'stickman'
             ? 3.8 + teleportProgress * 2.2
             : 3.2 + teleportProgress * 2.5;

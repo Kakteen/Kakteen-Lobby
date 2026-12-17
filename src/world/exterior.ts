@@ -216,12 +216,6 @@ export function buildAtriumExterior(
     emissiveIntensity: 0.45,
     roughness: 0.24,
   });
-  const emeraldGlassMat = new THREE.MeshStandardMaterial({
-    color: 0xa7f3d0,
-    emissive: 0x10b981,
-    emissiveIntensity: 0.85,
-    roughness: 0.22,
-  });
   const sconceGlowMat = new THREE.MeshStandardMaterial({
     color: 0xffe6b3,
     emissive: 0xffb347,
@@ -288,38 +282,29 @@ export function buildAtriumExterior(
   // Foundations beneath EVERY projecting wing so zero walls hover above the Aegean Sea!
   // North Secret Study (x = -8.12..+4.52, z = -15.5..-17.89)
   addWingFoundation(-1.8, -16.7, 12.8, 2.5, -6.6);
-  // West Ground Wings: Pathogenesis + GaslightTogether (x = -29.8..-14.2, z = -11.8..+11.8)
-  addWingFoundation(-22.0, 0, 15.8, 23.6, -6.4);
-  // West Bay 5 Wing: Kartlstubn + Sunline Drift (x = -29.8..-14.2, z = +13.5..+23.7)
-  addWingFoundation(-22.0, 18.6, 15.8, 10.2, -6.8);
-  // East Ground Wings: Mario + Tunnel + Stickman (x = +14.2..+29.9, z = -11.4..+11.4)
-  addWingFoundation(22.05, 0, 15.9, 22.8, -6.4);
-  // East South-East Wing: Atelier Wardrobe (x = +14.2..+21.8, z = +11.6..+18.2)
-  addWingFoundation(18.0, 14.9, 7.7, 6.6, -6.8);
-  // East Bay 5 Stone Arcade & Stickman Fighter (two non-overlapping podium blocks clear of Wardrobe)
-  addWingFoundation(22.0, 20.95, 15.6, 5.5, -6.8);
-  addWingFoundation(25.75, 15.85, 7.9, 4.7, -6.8);
-  // East CipherMesh Sanctum Fortress Bastion (x = +29.9..+43.7, z = -5.6..+5.6)
-  addWingFoundation(36.8, 0, 13.8, 11.4, -6.8);
-  // West Trash Cash Casino Back-Alley Pavilion (x = -29.9..-43.7, z = -5.6..+5.6)
-  addWingFoundation(-36.8, 0, 13.8, 11.4, -6.8);
-  // West Kangaroo City Green-City Pavilion (x = -30.3..-44.0, z = +6.7..+18.1)
-  addWingFoundation(-37.15, 12.4, 13.0, 11.4, -6.8);
+  // Symmetric West & East Wings on Slots 1 & 3 (z = -11.8..+11.8), Slot 5 (z = 18.6), and Slot 7 (z = 31.0)
+  for (const side of [-1, 1]) {
+    addWingFoundation(side * 22.0, 0, 15.8, 23.6, -6.4);
+    addWingFoundation(side * 22.0, 18.6, 15.8, 10.2, -6.8);
+    addWingFoundation(side * 22.0, 31.0, 15.8, 10.2, -6.8);
+  }
 
   // Sculpted Aegean Acropolis Coastal Rock Shelves rising out of y = -12.5 up to y = -4.8
-  // (Kept strictly below the wings and clear of the South Parkour sea gorge at |x| < 12, z > 28!)
+  // (Kept strictly below the wings and clear of the South Parkour sea gorge at |x| < 12, z > 40.3!)
   const cliffClusters: Array<[number, number, number, number, number, boolean]> = [
     [0, -14, -4.6, 20, 16, false],
-    [-22, -4, -4.8, 18, 22, true],
-    [-24, 19, -5.2, 16, 14, true],
-    [-38, 0, -5.2, 16, 14, true],
-    [22, -4, -4.8, 18, 22, true],
-    [22, 19, -5.2, 16, 14, true],
-    [38, 0, -5.2, 16, 14, true],
+    [-22, -2, -4.8, 18, 22, true],
+    [22, -2, -4.8, 18, 22, true],
+    [-24, 18.6, -5.2, 16, 12, true],
+    [24, 18.6, -5.2, 16, 12, true],
+    [-24, 31.0, -5.2, 16, 12, true],
+    [24, 31.0, -5.2, 16, 12, true],
+    [-40, 8, -5.2, 15, 22, true],
+    [40, 8, -5.2, 15, 22, true],
     [-44, -12, -4.2, 15, 16, true],
-    [48, -12, -4.5, 14, 15, true],
-    [-8, -28, -4.0, 22, 14, true],
-    [14, -27, -4.2, 20, 14, true],
+    [44, -12, -4.2, 15, 16, true],
+    [-14, -28, -4.0, 20, 14, true],
+    [14, -28, -4.0, 20, 14, true],
   ];
   for (const [cx, cz, topY, rx, rz, hasGrass] of cliffClusters) {
     const h = topY - SEA_Y;
@@ -343,20 +328,20 @@ export function buildAtriumExterior(
   // Coastal Mediterranean Cypress, Olive Trees, Umbrella Pines, Flowering Scrub & Mossy Boulders
   const cliffTrees: Array<[number, number, number, number]> = [
     [-44, -4.1, -16, 1.15],
-    [-48, -4.1, -6, 1.35],
-    [-47, -4.1, 4, 1.1],
-    [-36, -5.1, 24, 1.05],
-    [-47, -5.1, 15, 1.2],
-    [35, -5.1, 24, 1.05],
-    [33, -5.1, 13, 1.18],
-    [47, -4.4, -14, 1.25],
-    [49, -5.1, -4, 1.4],
-    [47, -5.1, 7, 1.1],
+    [44, -4.1, -16, 1.15],
+    [-46, -5.1, -4, 1.3],
+    [46, -5.1, -4, 1.3],
+    [-45, -5.1, 10, 1.15],
+    [45, -5.1, 10, 1.15],
+    [-36, -5.1, 22, 1.1],
+    [36, -5.1, 22, 1.1],
+    [-35, -5.1, 34, 1.05],
+    [35, -5.1, 34, 1.05],
     [-16, -3.9, -29, 1.3],
     [-22, -3.9, -24, 1.15],
     [0, -3.9, -31, 1.45],
-    [16, -3.9, -29, 1.25],
-    [23, -4.1, -24, 1.12],
+    [16, -3.9, -29, 1.3],
+    [22, -3.9, -24, 1.15],
   ];
   const trunkMat = new THREE.MeshStandardMaterial({
     color: 0x5c4033,
@@ -472,11 +457,11 @@ export function buildAtriumExterior(
     addBox(side * 14.65, 13.98, layout.hallCenterZ, 0.44, 0.44, sideCorniceLen, marbleMat);
 
     // West & East Lower-Gallery End Pilasters (y = 5.04..10.98) strictly outside upper wing bays
-    for (const pz of [-15.1, -12.3, 12.3, 24.7, 27.5]) {
+    for (const pz of [-15.1, -12.3, 12.3, 24.7, 37.1, 39.9]) {
       addBox(side * 14.54, 8.01, pz, 0.22, 5.94, 0.52, marbleMat);
     }
     // West & East Upper Clerestory Pilasters (y = 11.46..13.74) strictly between belt & eaves cornices
-    for (const pz of [-15.1, -12.3, -9.3, -3.1, 3.1, 9.3, 12.3, 15.5, 21.7, 24.7, 27.5]) {
+    for (const pz of [-15.1, -12.3, -9.3, -3.1, 3.1, 9.3, 12.3, 15.5, 21.7, 24.7, 27.9, 34.1, 37.1, 39.9]) {
       addBox(side * 14.54, 12.6, pz, 0.22, 2.28, 0.52, marbleMat);
     }
 
@@ -490,8 +475,8 @@ export function buildAtriumExterior(
       }
     }
 
-    // Outer N/S Upper Gallery Windows on West/East faces (z = -13.6 & +25.8 where no upper wing sits)
-    for (const zEnd of [-13.6, 25.8]) {
+    // Outer N/S Upper Gallery Windows on West/East faces (z = -13.6 & +38.2 where no upper wing sits)
+    for (const zEnd of [-13.6, layout.hallMaxZ - 2.1]) {
       const endWin = buildExteriorArchedWindow(1.65, 2.75, marbleMat, windowGlassMat);
       endWin.position.set(side * 14.43, 7.85, zEnd);
       endWin.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
@@ -650,245 +635,97 @@ export function buildAtriumExterior(
     }
   }
 
-  // 1st-Floor Bay 5 Game Portal Wings (Sunline Drift West & Stickman Fighter East at z = 18.6)
-  // extRoof top sits at y = 9.95, walls span |x| = 14.2..29.76, z = 13.45..23.75
-  for (const side of [-1, 1]) {
-    const cz = 18.6;
-    const roof = buildTerracottaHipRoof(15.2, 10.2, 1.55, terracottaMat);
-    roof.position.set(side * 21.95, 9.96, cz);
-    ext.add(roof);
+  // 1st-Floor Game Portal Wings at Slot 5 (z = 18.6) and Slot 7 (z = 31.0) on both West & East sides
+  // extRoof top sits at y = 9.95, walls span |x| = 14.2..29.76, z = wz ± 5.25
+  for (const wz of [18.6, 31.0]) {
+    for (const side of [-1, 1]) {
+      const roof = buildTerracottaHipRoof(15.2, 10.2, 1.55, terracottaMat);
+      roof.position.set(side * 21.95, 9.96, wz);
+      ext.add(roof);
 
-    // North (13.38) & South (23.82) pilasters & glowing arched windows
-    for (const px of [side * 15.2, side * 22.0, side * 29.1]) {
-      addBox(px, 7.4, 13.37, 0.48, 4.65, 0.18, marbleMat);
-      addBox(px, 7.4, 23.83, 0.48, 4.65, 0.18, marbleMat);
-    }
-    for (const wx of [side * 18.4, side * 25.4]) {
-      const wN = buildExteriorArchedWindow(1.55, 2.05, marbleMat, windowGlassMat);
-      wN.position.set(wx, 7.25, 13.44);
-      wN.rotation.y = Math.PI;
-      ext.add(wN);
+      // North & South pilasters & glowing arched windows
+      for (const px of [side * 15.2, side * 22.0, side * 29.1]) {
+        addBox(px, 7.4, wz - 5.23, 0.48, 4.65, 0.18, marbleMat);
+        addBox(px, 7.4, wz + 5.23, 0.48, 4.65, 0.18, marbleMat);
+      }
+      for (const wx of [side * 18.4, side * 25.4]) {
+        const wN = buildExteriorArchedWindow(1.55, 2.05, marbleMat, windowGlassMat);
+        wN.position.set(wx, 7.25, wz - 5.16);
+        wN.rotation.y = Math.PI;
+        ext.add(wN);
 
-      const wS = buildExteriorArchedWindow(1.55, 2.05, marbleMat, windowGlassMat);
-      wS.position.set(wx, 7.25, 23.76);
-      ext.add(wS);
-    }
+        const wS = buildExteriorArchedWindow(1.55, 2.05, marbleMat, windowGlassMat);
+        wS.position.set(wx, 7.25, wz + 5.16);
+        ext.add(wS);
+      }
 
-    // Back wall pilasters & windows at |x| = 29.76
-    const backPilX = side * 29.85;
-    const backWinX = side * 29.77;
-    for (const pz of [14.3, 18.6, 22.9]) {
-      addBox(backPilX, 7.4, pz, 0.18, 4.65, 0.46, marbleMat);
-    }
-    for (const wz of [16.45, 20.75]) {
-      const wBack = buildExteriorArchedWindow(1.45, 2.0, marbleMat, windowGlassMat);
-      wBack.position.set(backWinX, 7.25, wz);
-      wBack.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
-      ext.add(wBack);
-    }
+      // Back wall pilasters & windows at |x| = 29.76
+      const backPilX = side * 29.85;
+      const backWinX = side * 29.77;
+      for (const pz of [wz - 4.3, wz, wz + 4.3]) {
+        addBox(backPilX, 7.4, pz, 0.18, 4.65, 0.46, marbleMat);
+      }
+      for (const woz of [wz - 2.15, wz + 2.15]) {
+        const wBack = buildExteriorArchedWindow(1.45, 2.0, marbleMat, windowGlassMat);
+        wBack.position.set(backWinX, 7.25, woz);
+        wBack.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
+        ext.add(wBack);
+      }
 
-    // Clean marble belt frieze ring between ground tier (y<=4.88) and 1st-floor wing (y=5.0)
-    addBox(side * 21.95, 4.94, cz, 15.5, 0.14, 10.55, marbleMat);
+      // Clean marble belt frieze ring between ground tier (y<=4.88) and 1st-floor wing (y=5.0)
+      addBox(side * 21.95, 4.94, wz, 15.5, 0.14, 10.55, marbleMat);
+    }
   }
 
   // ============================================================================
-  // 5. SOUTH & OUTER GROUND-WING FACADES (Kartlstubn, Wardrobe, Bay 5 Arcade, CipherMesh)
+  // 5. SYMMETRIC GROUND-WING FACADES (Slots 1, 3, 5, 7 on West & East)
   // ============================================================================
-  // A. Kartlstubn Bavarian Wing (West Bay 5: x = -29.76..-14.2, z = +13.7..+23.5, supporting Sunline Drift)
-  const kSouthZ = 23.76;
-  const kNorthZ = 13.44;
-  const kBackX = -29.77;
+  for (const wz of [-6.2, 6.2, 18.6, 31.0]) {
+    for (const side of [-1, 1]) {
+      // North & South wing side facades
+      for (const px of [side * 15.0, side * 18.4, side * 22.0, side * 25.6, side * 29.2]) {
+        addBox(px, 2.39, wz + 5.23, 0.48, 4.78, 0.18, marbleMat);
+        addBox(px, 2.39, wz - 5.23, 0.48, 4.78, 0.18, marbleMat);
+      }
+      for (const wx of [side * 16.7, side * 20.2, side * 23.8, side * 27.4]) {
+        const sWin = buildExteriorArchedWindow(1.45, 2.0, marbleMat, windowGlassMat);
+        sWin.position.set(wx, 2.25, wz + 5.16);
+        ext.add(sWin);
 
-  for (const kx of [-29.3, -25.8, -22.0, -18.2, -14.8]) {
-    addBox(kx, 2.39, 23.83, 0.5, 4.78, 0.18, marbleMat);
-    addBox(kx, 2.39, 13.37, 0.5, 4.78, 0.18, marbleMat);
-  }
-  for (const kwx of [-27.55, -23.9, -20.1, -16.5]) {
-    const kWin = buildExteriorArchedWindow(1.5, 2.05, marbleMat, windowGlassMat);
-    kWin.position.set(kwx, 2.25, kSouthZ);
-    ext.add(kWin);
-  }
-  for (const kwx of [-27.55, -20.1]) {
-    const kNorthWin = buildExteriorArchedWindow(1.5, 2.05, marbleMat, windowGlassMat);
-    kNorthWin.position.set(kwx, 2.25, kNorthZ);
-    kNorthWin.rotation.y = Math.PI;
-    ext.add(kNorthWin);
-  }
-  for (const kwz of [16.4, 20.8]) {
-    const kSideWin = buildExteriorArchedWindow(1.55, 2.05, marbleMat, windowGlassMat);
-    kSideWin.position.set(kBackX, 2.25, kwz);
-    kSideWin.rotation.y = -Math.PI / 2;
-    ext.add(kSideWin);
-  }
+        const nWin = buildExteriorArchedWindow(1.45, 2.0, marbleMat, windowGlassMat);
+        nWin.position.set(wx, 2.25, wz - 5.16);
+        nWin.rotation.y = Math.PI;
+        ext.add(nWin);
+      }
 
-  // B. Atelier Wardrobe Wing (East Bay 4: x = +14.2..+21.4, z = +12.0..+18.0, tucked cleanly under Stickman Fighter terrace)
-  const wSouthZ = layout.wardrobe.maxZ + 0.33; // 18.33 (flush against Wardrobe extS outer face 18.32)
-  const wEastX = layout.wardrobe.maxX + 0.35; // 21.75 (flush against Wardrobe extE outer face 21.74)
-  for (const wx of [15.1, 21.1]) {
-    addBox(wx, 2.38, wSouthZ + 0.08, 0.44, 4.76, 0.18, marbleMat);
-  }
-  const wWinS = buildExteriorArchedWindow(1.65, 2.1, marbleMat, windowGlassMat);
-  wWinS.position.set(18.1, 2.28, wSouthZ);
-  ext.add(wWinS);
+      // Back wall pilasters & windows at |x| = 29.76
+      const pilX = side * 29.85;
+      const winX = side * 29.77;
+      for (const pz of [wz - 4.3, wz, wz + 4.3]) {
+        addBox(pilX, 2.38, pz, 0.18, 4.76, 0.46, marbleMat);
+      }
+      for (const woz of [wz - 2.15, wz + 2.15]) {
+        const gWin = buildExteriorArchedWindow(1.45, 2.0, marbleMat, windowGlassMat);
+        gWin.position.set(winX, 2.25, woz);
+        gWin.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
+        ext.add(gWin);
+      }
 
-  const wWinE = buildExteriorArchedWindow(1.75, 2.1, marbleMat, windowGlassMat);
-  wWinE.position.set(wEastX, 2.28, layout.wardrobe.centerZ);
-  wWinE.rotation.y = Math.PI / 2;
-  ext.add(wWinE);
-
-  // C. Grounded East Bay 5 Classical Stone Colonnade Undercroft supporting Stickman Fighter (y = 0 .. 4.94)
-  addBox(21.95, 0.12, 20.95, 15.3, 0.24, 5.4, marbleMat);
-  addBox(25.75, 0.12, 15.9, 7.6, 0.24, 4.7, marbleMat);
-  for (const cx of [15.2, 18.8, 22.3, 25.8, 29.2]) {
-    const colS = buildExtColumn(4.62, 0.34, roseMarbleMat, marbleMat);
-    colS.position.set(cx, 0.24, 23.35);
-    ext.add(colS);
-  }
-  for (const cz of [13.9, 17.1, 20.3]) {
-    const colE = buildExtColumn(4.62, 0.34, roseMarbleMat, marbleMat);
-    colE.position.set(29.2, 0.24, cz);
-    ext.add(colE);
-  }
-  for (const cx of [22.6, 26.0]) {
-    const colN = buildExtColumn(4.62, 0.34, roseMarbleMat, marbleMat);
-    colN.position.set(cx, 0.24, 13.9);
-    ext.add(colN);
-  }
-
-  // D. West & East Back Ground Wings (outer extBack face at x = ±29.76)
-  for (const [side, wzList] of [
-    [-1, [-9.2, -3.2, 3.2, 9.2]],
-    [1, [-9.2, -3.2, 3.2, 9.2]],
-  ] as Array<[number, number[]]>) {
-    const pilX = side * 29.85;
-    const winX = side * 29.77;
-    for (const pz of [-11.0, -6.2, -1.6, 1.6, 6.2, 11.0]) {
-      addBox(pilX, 2.38, pz, 0.18, 4.76, 0.44, marbleMat);
-    }
-    for (const wz of wzList) {
-      const gWin = buildExteriorArchedWindow(1.4, 1.95, marbleMat, windowGlassMat);
-      gWin.position.set(winX, 2.25, wz);
-      gWin.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
-      ext.add(gWin);
+      // Warm Exterior Sconce Orbs along visible Slot 5 & Slot 7 ground facades
+      if (wz >= 18.0) {
+        for (const ox of [side * 18.4, side * 25.6]) {
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), sconceGlowMat);
+          orb.position.set(ox, 3.15, wz + 5.36);
+          ext.add(orb);
+        }
+      }
     }
   }
 
-  // E. CipherMesh Tunnel Junction Collars & East Sanctum Fortress Pavilion (x = 29.86..43.77, z = ±5.74)
-  // Neat travertine corner piers sealing the 0.19m junction between Mario/Stickman and CipherMesh Sanctum
-  for (const tSide of [-1, 1]) {
-    addBox(29.85, 2.37, tSide * 1.12, 0.22, 4.74, 0.22, marbleMat);
-  }
-  // Sanctum roof sitting strictly atop Sanctum extRoof (y = 5.00)
-  const cmRoof = buildTerracottaHipRoof(13.0, 10.6, 1.1, slateRoofMat);
-  cmRoof.position.set(36.8, 5.0, 0);
-  ext.add(cmRoof);
-
-  for (const cx of [31.2, 36.8, 42.6]) {
-    for (const sz of [-5.84, 5.84]) {
-      addBox(cx, 2.39, sz, 0.48, 4.78, 0.18, marbleMat);
-    }
-  }
-  for (const cz of [-4.6, 0, 4.6]) {
-    addBox(43.87, 2.39, cz, 0.18, 4.78, 0.48, marbleMat);
-  }
-  // Emerald-lit CipherMesh architectural slit windows & sconce globes on Sanctum exterior
-  for (const wx of [34.0, 39.7]) {
-    for (const sz of [-1, 1]) {
-      const cWin = buildExteriorArchedWindow(1.25, 2.15, marbleMat, emeraldGlassMat);
-      cWin.position.set(wx, 2.32, sz * 5.75);
-      if (sz < 0) cWin.rotation.y = Math.PI;
-      ext.add(cWin);
-    }
-  }
-  for (const wz of [-2.3, 2.3]) {
-    const cEastWin = buildExteriorArchedWindow(1.35, 2.2, marbleMat, emeraldGlassMat);
-    cEastWin.position.set(43.78, 2.32, wz);
-    cEastWin.rotation.y = Math.PI / 2;
-    ext.add(cEastWin);
-  }
-
-  // E2. Trash Cash Casino Tunnel Junction Collars & West Street-Casino Pavilion (x = -29.86..-43.77, z = ±5.74)
-  for (const tSide of [-1, 1]) {
-    addBox(-29.85, 2.37, tSide * 1.12, 0.22, 4.74, 0.22, marbleMat);
-  }
-  const tcRoof = buildTerracottaHipRoof(13.0, 10.6, 1.1, slateRoofMat);
-  tcRoof.position.set(-36.8, 5.0, 0);
-  ext.add(tcRoof);
-
-  for (const cx of [-31.2, -36.8, -42.6]) {
-    for (const sz of [-5.84, 5.84]) {
-      addBox(cx, 2.39, sz, 0.48, 4.78, 0.18, marbleMat);
-    }
-  }
-  for (const cz of [-4.6, 0, 4.6]) {
-    addBox(-43.87, 2.39, cz, 0.18, 4.78, 0.48, marbleMat);
-  }
-  const goldWindowMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xfacc15,
-    emissiveIntensity: 0.85,
-    roughness: 0.22,
-  });
-  for (const wx of [-34.0, -39.7]) {
-    for (const sz of [-1, 1]) {
-      const tcWin = buildExteriorArchedWindow(1.25, 2.15, marbleMat, goldWindowMat);
-      tcWin.position.set(wx, 2.32, sz * 5.75);
-      if (sz < 0) tcWin.rotation.y = Math.PI;
-      ext.add(tcWin);
-    }
-  }
-  for (const wz of [-2.3, 2.3]) {
-    const tcWestWin = buildExteriorArchedWindow(1.35, 2.2, marbleMat, goldWindowMat);
-    tcWestWin.position.set(-43.78, 2.32, wz);
-    tcWestWin.rotation.y = -Math.PI / 2;
-    ext.add(tcWestWin);
-  }
-
-  // E3. Kangaroo City Tunnel Junction Collars & West Green-City Pavilion (x = -29.86..-43.77, z = 12.4 ± 5.74)
-  for (const tSide of [-1, 1]) {
-    addBox(-29.85, 2.37, 12.4 + tSide * 1.12, 0.22, 4.74, 0.22, marbleMat);
-  }
-  const kcRoof = buildTerracottaHipRoof(13.0, 10.6, 1.1, terracottaMat);
-  kcRoof.position.set(-36.8, 5.0, 12.4);
-  ext.add(kcRoof);
-
-  for (const cx of [-31.2, -36.8, -42.6]) {
-    for (const sz of [12.4 - 5.84, 12.4 + 5.84]) {
-      addBox(cx, 2.39, sz, 0.48, 4.78, 0.18, marbleMat);
-    }
-  }
-  for (const cz of [12.4 - 4.6, 12.4, 12.4 + 4.6]) {
-    addBox(-43.87, 2.39, cz, 0.18, 4.78, 0.48, marbleMat);
-  }
-  for (const wx of [-34.0, -39.7]) {
-    for (const sz of [-1, 1]) {
-      const kcWin = buildExteriorArchedWindow(1.25, 2.15, marbleMat, emeraldGlassMat);
-      kcWin.position.set(wx, 2.32, 12.4 + sz * 5.75);
-      if (sz < 0) kcWin.rotation.y = Math.PI;
-      ext.add(kcWin);
-    }
-  }
-  for (const wz of [12.4 - 2.3, 12.4 + 2.3]) {
-    const kcWestWin = buildExteriorArchedWindow(1.35, 2.2, marbleMat, emeraldGlassMat);
-    kcWestWin.position.set(-43.78, 2.32, wz);
-    kcWestWin.rotation.y = -Math.PI / 2;
-    ext.add(kcWestWin);
-  }
-
-  // F. Warm Exterior Sconce Orbs along projecting South/East pilasters (night/day jewel accents)
-  for (const [sx, sy, sz] of [
-    [-25.8, 3.15, kSouthZ + 0.18],
-    [-18.2, 3.15, kSouthZ + 0.18],
-    [15.2, 3.3, 23.62],
-    [22.4, 3.3, 23.62],
-    [29.5, 3.3, 23.62],
-    [15.1, 3.15, wSouthZ + 0.18],
-    [21.1, 3.15, wSouthZ + 0.18],
-    [-8.0, 3.1, -18.08],
-    [4.4, 3.1, -18.08],
-  ] as Array<[number, number, number]>) {
+  // Warm Exterior Sconce Orbs flanking North Secret Study
+  for (const sx of [-8.0, 4.4]) {
     const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), sconceGlowMat);
-    orb.position.set(sx, sy, sz);
+    orb.position.set(sx, 3.1, -18.08);
     ext.add(orb);
   }
 

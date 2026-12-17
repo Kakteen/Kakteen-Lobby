@@ -53,6 +53,9 @@ export interface TextureLibrary {
   kangarooCityWall: THREE.CanvasTexture;
   kangarooCityBackdrop: THREE.CanvasTexture;
   kangarooSignTexture: THREE.CanvasTexture;
+  organhaendlerFloor: THREE.CanvasTexture;
+  organhaendlerBackdrop: THREE.CanvasTexture;
+  organhaendlerInfoSign: THREE.CanvasTexture;
   createMarqueeTexture: (game: GameEntry) => THREE.CanvasTexture;
   createUpperRoomSignTexture: (
     title: string,
@@ -2040,6 +2043,181 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   })();
 
+  const organhaendlerFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    // Dusk countryside turf shoulders flanking a quiet dark asphalt country lane
+    const turfGrad = ctx.createLinearGradient(0, 0, 512, 0);
+    turfGrad.addColorStop(0, '#1B2D1F');
+    turfGrad.addColorStop(0.16, '#233827');
+    turfGrad.addColorStop(0.18, '#3B3A32');
+    turfGrad.addColorStop(0.24, '#1B1F28');
+    turfGrad.addColorStop(0.76, '#1B1F28');
+    turfGrad.addColorStop(0.82, '#3B3A32');
+    turfGrad.addColorStop(0.84, '#233827');
+    turfGrad.addColorStop(1, '#1B2D1F');
+    ctx.fillStyle = turfGrad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle gravel & asphalt grain speckles
+    for (let i = 0; i < 650; i++) {
+      const gx = (i * 73) % 512;
+      const gy = (i * 137) % 512;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.14)';
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+
+    // Subtle weathered road shoulder lines & dashed center line
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.35)';
+    ctx.fillRect(128, 0, 6, 512);
+    ctx.fillRect(378, 0, 6, 512);
+
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.55)';
+    for (let y = 14; y < 512; y += 64) {
+      ctx.fillRect(253, y, 6, 34);
+    }
+
+    // Faint curved tire tracks heading toward the parked van shoulder
+    ctx.strokeStyle = 'rgba(8, 10, 15, 0.42)';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(212, 512);
+    ctx.quadraticCurveTo(205, 310, 152, 84);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(286, 512);
+    ctx.quadraticCurveTo(278, 310, 224, 84);
+    ctx.stroke();
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 2);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return track(tex);
+  })();
+
+  const organhaendlerBackdrop = (() => {
+    const [canvas, ctx] = makeCanvas(1024, 512);
+    // Moody twilight night sky with crimson-amber horizon glow
+    const sky = ctx.createLinearGradient(0, 0, 0, 400);
+    sky.addColorStop(0, '#070B16');
+    sky.addColorStop(0.55, '#171C2E');
+    sky.addColorStop(0.84, '#3B1E32');
+    sky.addColorStop(1, '#78352E');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 1024, 512);
+
+    // Stars & pale crescent moon
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+    for (let i = 0; i < 65; i++) {
+      const sx = (i * 157 + 23) % 1024;
+      const sy = (i * 89 + 17) % 240;
+      ctx.fillRect(sx, sy, i % 4 === 0 ? 2.5 : 1.5, i % 4 === 0 ? 2.5 : 1.5);
+    }
+    ctx.fillStyle = '#FEF3C7';
+    ctx.beginPath();
+    ctx.arc(810, 96, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0D1222';
+    ctx.beginPath();
+    ctx.arc(822, 89, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Distant rolling hills (2 misty silhouettes)
+    ctx.fillStyle = '#181E2C';
+    ctx.beginPath();
+    ctx.moveTo(0, 345);
+    ctx.quadraticCurveTo(180, 275, 390, 330);
+    ctx.quadraticCurveTo(650, 375, 860, 290);
+    ctx.quadraticCurveTo(960, 265, 1024, 315);
+    ctx.lineTo(1024, 512);
+    ctx.lineTo(0, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#111722';
+    ctx.beginPath();
+    ctx.moveTo(0, 392);
+    ctx.quadraticCurveTo(260, 335, 512, 375);
+    ctx.quadraticCurveTo(790, 415, 1024, 352);
+    ctx.lineTo(1024, 512);
+    ctx.lineTo(0, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    // Pine tree forest ridge silhouette along horizon
+    ctx.fillStyle = '#0B1119';
+    for (let x = 14; x < 1024; x += 28) {
+      const h = 44 + ((x * 13) % 38);
+      const baseY = 408;
+      ctx.beginPath();
+      ctx.moveTo(x, baseY - h);
+      ctx.lineTo(x - 16, baseY);
+      ctx.lineTo(x + 16, baseY);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillRect(0, 405, 1024, 107);
+
+    // Vanishing country road into the mist
+    ctx.fillStyle = '#181D26';
+    ctx.beginPath();
+    ctx.moveTo(476, 405);
+    ctx.lineTo(548, 405);
+    ctx.lineTo(632, 512);
+    ctx.lineTo(392, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
+  const organhaendlerInfoSign = (() => {
+    const [canvas, ctx] = makeCanvas(512, 360);
+    ctx.fillStyle = '#0B101D';
+    ctx.fillRect(0, 0, 512, 360);
+
+    ctx.strokeStyle = '#E11D48';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 492, 340);
+
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(20, 20, 472, 320);
+
+    ctx.fillStyle = '#F59E0B';
+    ctx.font = '600 18px "JetBrains Mono", monospace';
+    ctx.fillText('EINSATZ-BRIEFING · WING 11', 36, 56);
+
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = '700 32px "Outfit", sans-serif';
+    ctx.fillText('Organhändler-Simulator', 36, 98);
+
+    ctx.fillStyle = '#FDA4AF';
+    ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Schwarzer Van · Kühlbox · Nachtfahrt', 36, 128);
+
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = '400 18px "Plus Jakarta Sans", sans-serif';
+    const lines = [
+      '• Diskrete Beschaffung & Eiltransporte quer',
+      '  durch eine abgelegene Nachtlandschaft.',
+      '• Verwalte Kühlketten, Routen im schwarzen',
+      '  Van, Aufträge und heikle Übergaben.',
+      '• Steig auf die rote Plattform in der Mitte,',
+      '  um direkt ins Spiel zu starten.',
+    ];
+    lines.forEach((line, i) => {
+      ctx.fillText(line, 36, 174 + i * 26);
+    });
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
   return {
     atriumMosaic,
     atriumRusticated,
@@ -2087,6 +2265,9 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     kangarooCityWall,
     kangarooCityBackdrop,
     kangarooSignTexture,
+    organhaendlerFloor,
+    organhaendlerBackdrop,
+    organhaendlerInfoSign,
     createMarqueeTexture,
     createUpperRoomSignTexture,
     createGalleryPaintingTexture,

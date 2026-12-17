@@ -21,6 +21,7 @@ export type RoomTheme =
   | 'sunline_drift'
   | 'trash_cash'
   | 'kangaroo_city'
+  | 'organhaendler'
   | 'arcade';
 
 export interface GameEntry {
@@ -146,7 +147,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'trash-cash-casino',
     title: 'Trash Cash Casino',
-    subtitle: 'Back-Alley Street Gambling',
+    subtitle: 'Back-Alley Street Gambling · 1st Floor',
     tagline: 'High-stakes alley dice, dumpster jackpots, and neon street hustles.',
     playUrl: 'https://kakteen.github.io/Trash-Cash-Casino/',
     repoUrl: 'https://github.com/Kakteen/Trash-Cash-Casino',
@@ -154,11 +155,12 @@ export const GAMES: GameEntry[] = [
     accentColor: '#FACC15',
     secondaryColor: '#EC4899',
     wingCode: 'WING 09',
+    floorLabel: '1F',
   },
   {
     id: 'kangaroo-city',
     title: 'Kangaroo City',
-    subtitle: 'Grüne Stadt · Straßen-Parcours',
+    subtitle: 'Grüne Stadt · Straßen-Parcours · 1st Floor',
     tagline: 'Springe als Känguru durch eine sonnige grüne Stadt voller Straßen, Parks und Hochhäuser.',
     playUrl: 'https://kakteen.github.io/Kangaroo-City/',
     repoUrl: 'https://github.com/Kakteen/Kangaroo-City',
@@ -166,5 +168,18 @@ export const GAMES: GameEntry[] = [
     accentColor: '#4ADE80',
     secondaryColor: '#F59E0B',
     wingCode: 'WING 10',
+    floorLabel: '1F',
+  },
+  {
+    id: 'organhaendler',
+    title: 'Organhändler-Simulator',
+    subtitle: 'Nachtschicht · Schwarzer Van & Diskrete Fracht',
+    tagline: 'Übernimm diskrete Organtransporte im schwarzen Van durch die nächtliche Landschaft.',
+    playUrl: 'https://kakteen.github.io/Organhaendler-simulator/',
+    repoUrl: 'https://github.com/Kakteen/Organhaendler-simulator',
+    theme: 'organhaendler',
+    accentColor: '#E11D48',
+    secondaryColor: '#F59E0B',
+    wingCode: 'WING 11',
   },
 ];
