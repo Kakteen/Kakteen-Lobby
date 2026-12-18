@@ -302,12 +302,12 @@ export interface WorldLayout {
 export const HALL_HALF_WIDTH = 11.2;
 export const AISLE_OUTER_HALF_WIDTH = 14.2;
 export const HALL_MIN_Z = -15.5;
-export const HALL_MAX_Z = 40.3;
-export const HALL_CENTER_Z = (HALL_MIN_Z + HALL_MAX_Z) / 2; // 12.4
-export const HALL_LENGTH = HALL_MAX_Z - HALL_MIN_Z; // 55.8
-export const HALL_HALF_LENGTH = HALL_LENGTH / 2; // 27.9
+export const HALL_MAX_Z = 52.7;
+export const HALL_CENTER_Z = (HALL_MIN_Z + HALL_MAX_Z) / 2; // 18.6
+export const HALL_LENGTH = HALL_MAX_Z - HALL_MIN_Z; // 68.2
+export const HALL_HALF_LENGTH = HALL_LENGTH / 2; // 34.1
 export const BAY_SPACING = 6.2;
-export const BAY_Z_CENTERS = [-12.4, -6.2, 0.0, 6.2, 12.4, 18.6, 24.8, 31.0, 37.2];
+export const BAY_Z_CENTERS = [-12.4, -6.2, 0.0, 6.2, 12.4, 18.6, 24.8, 31.0, 37.2, 43.4, 49.6];
 export const UPPER_GALLERY_Y = 5.0;
 export const MID_LANDING_Y = 3.25;
 
@@ -326,7 +326,7 @@ const TELEPORTER_LOCAL_Z = 8.0;
  * - Architect's Secret Study hidden behind the Grand Staircase (West Golden Vestibule secret door)
  * - Walkable curved marble Imperial staircase up to the 1st Floor (y = 5.0)
  * - 1st Floor odd bays: Grand Library / Observatory (-6.2), Art Gallery / Treasury Vault (+6.2),
- *   Sunline Drift / Stickman Fighter (+18.6), Trash Cash Casino / Silvester in Berlin (+31.0)
+ *   Sunline Drift / Stickman Fighter (+18.6), Trash Cash Casino / Kangaroo City (+31.0)
  * - South archway (z = +40.3) into the Skyline Gauntlet Jump & Run
  */
 export function buildWorldLayout(games: GameEntry[]): WorldLayout {
@@ -364,8 +364,9 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     { side: 'east', slotIndex: 5, floorY: UPPER_GALLERY_Y }, // z = +18.6 (Stickman Fighter · 1F)
     { side: 'west', slotIndex: 5, floorY: UPPER_GALLERY_Y }, // z = +18.6 (Sunline Drift · 1F)
     { side: 'west', slotIndex: 7, floorY: UPPER_GALLERY_Y }, // z = +31.0 (Trash Cash Casino · 1F)
-    { side: 'east', slotIndex: 7, floorY: UPPER_GALLERY_Y }, // z = +31.0 (Silvester in Berlin · 1F)
+    { side: 'east', slotIndex: 7, floorY: UPPER_GALLERY_Y }, // z = +31.0 (Kangaroo City · 1F)
     { side: 'west', slotIndex: 7, floorY: 0 }, // z = +31.0 (Organhändler-Simulator)
+    { side: 'east', slotIndex: 9, floorY: 0 }, // z = +43.4 (Kokser-King)
   ];
 
   const groundSlotMap = new Map<string, BayPlacementSpec>();
@@ -408,7 +409,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
   };
 
   // 1. West & East Ground-Floor Arcade Piers + Upper Gallery Columns
-  const pierZPositions = [-15.5, -9.3, -3.1, 3.1, 9.3, 15.5, 21.7, 27.9, 34.1, 40.3];
+  const pierZPositions = [-15.5, -9.3, -3.1, 3.1, 9.3, 15.5, 21.7, 27.9, 34.1, 40.3, 46.5, 52.7];
   for (const pz of pierZPositions) {
     pillars.push({ x: -HALL_HALF_WIDTH, z: pz, radius: 0.65, minY: 0, maxY: 4.8 });
     pillars.push({ x: HALL_HALF_WIDTH, z: pz, radius: 0.65, minY: 0, maxY: 4.8 });

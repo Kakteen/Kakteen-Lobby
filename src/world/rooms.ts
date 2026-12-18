@@ -3050,7 +3050,7 @@ function buildEcoBuilding(
   return bldg;
 }
 
-/** Theme 10: Silvester in Berlin — Sunny Green Eco-City with Streets, Parks, Towers & Hopping Kangaroo (1st Floor) */
+/** Theme 10: Kangaroo City — Sunny Green Eco-City with Streets, Parks, Towers & Hopping Kangaroo (1st Floor) */
 function decorateKangarooCityRoom(
   roomGroup: THREE.Group,
   placement: RoomPlacement,
@@ -3921,6 +3921,402 @@ function decorateOrganhaendlerRoom(
   });
 }
 
+/** Theme 12: Kokser-King — Golden-Hour Downtown Street, Brick Storefronts, Waypoint & Stash Diorama */
+function decorateKokserKingRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  textures: TextureLibrary,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.68;
+  const cx = placement.shellCenterRightOffset;
+  const floorY = placement.floorY;
+  const minCY = floorY;
+  const maxCY = floorY + 4.4;
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.kokserFloor,
+    bumpMap: textures.asphaltBump,
+    bumpScale: 0.014,
+    roughness: 0.64,
+    metalness: 0.08,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.kokserWall,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.022,
+    roughness: 0.78,
+    metalness: 0.05,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0xc26e68,
+    roughness: 0.88,
+    metalness: 0.04,
+  });
+
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    '#22C55E',
+    extStoneMat,
+    extTrimMat,
+    cx
+  );
+
+  // Back-wall Panoramic Golden-Hour Downtown Sunset Horizon (matching IMG_1550)
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - 0.44, h - 0.34),
+    new THREE.MeshBasicMaterial({ map: textures.kokserBackdrop })
+  );
+  backdrop.position.set(cx, h / 2 + 0.04, -d + 0.24);
+  roomGroup.add(backdrop);
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+
+  // Shared Street & Cartel Materials
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.75 });
+  const silverSteelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.8 });
+  const woodPoleMat = new THREE.MeshStandardMaterial({
+    map: textures.timber,
+    color: 0x694228,
+    roughness: 0.86,
+  });
+  const awningMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.62 });
+  const wireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 });
+  const warmLampMat = new THREE.MeshStandardMaterial({
+    color: 0xfffbeb,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 2.0,
+  });
+  const waypointMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.45,
+    transparent: true,
+    opacity: 0.54,
+    depthWrite: false,
+  });
+  const greenStashMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x16a34a,
+    emissiveIntensity: 0.42,
+    roughness: 0.55,
+  });
+  const pineGreenMat = new THREE.MeshStandardMaterial({ color: 0x2e8b47, roughness: 0.84 });
+  const pineDarkMat = new THREE.MeshStandardMaterial({ color: 0x236f38, roughness: 0.86 });
+
+  // White Downtown Storefront Awnings jutting from Left & Right Brick Walls
+  for (const side of [-1, 1]) {
+    for (const az of [-4.6, -8.4, -12.2]) {
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 2.35), awningMat);
+      awning.position.set(cx + side * (w / 2 - 0.52), 2.75, az);
+      awning.rotation.z = side * 0.24;
+      roomGroup.add(awning);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 2.37), steelMat);
+      trim.position.set(cx + side * (w / 2 - 0.96), 2.64, az);
+      roomGroup.add(trim);
+    }
+  }
+
+  // Wooden Utility Poles & Overhead Power Lines Crossing the Street
+  const poleSpots: Array<[number, number]> = [
+    [cx - 3.65, -4.6],
+    [cx - 3.65, -11.4],
+    [cx + 3.65, -4.6],
+    [cx + 3.65, -11.4],
+  ];
+  for (const [px, pz] of poleSpots) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.35, 9), woodPoleMat);
+    pole.position.set(px, 2.175, pz);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.09, 0.09), woodPoleMat);
+    arm.position.set(px, 4.18, pz);
+    roomGroup.add(pole, arm);
+
+    const [wx, wz] = toWorld(px, pz);
+    propColliders.push({ x: wx, z: wz, radius: 0.38, minY: minCY, maxY: maxCY });
+  }
+  for (const wzLine of [-4.6, -11.4]) {
+    for (const xOff of [-0.42, 0.42]) {
+      const spanWire = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 7.3, 6), wireMat);
+      spanWire.rotation.z = Math.PI / 2;
+      spanWire.position.set(cx, 4.22, wzLine + xOff);
+      roomGroup.add(spanWire);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const longWire = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 11.2, 6), wireMat);
+    longWire.rotation.x = Math.PI / 2;
+    longWire.position.set(cx + side * 3.65, 4.22, -8.0);
+    roomGroup.add(longWire);
+  }
+
+  // Left Sidewalk Props: Glowing Yellow Mission Waypoint + Blocky Downtown Avatar ("Bruno Ecke")
+  const waypointPos: [number, number] = [cx - 3.05, -6.1];
+  const waypointCol = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 2.35, 16), waypointMat);
+  waypointCol.position.set(waypointPos[0], 1.18, waypointPos[1]);
+  const waypointRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.48, 0.04, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.8 })
+  );
+  waypointRing.rotation.x = Math.PI / 2;
+  waypointRing.position.set(waypointPos[0], 0.05, waypointPos[1]);
+  const waypointMarker = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.22, 0),
+    new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.8 })
+  );
+  waypointMarker.position.set(waypointPos[0], 1.48, waypointPos[1]);
+  roomGroup.add(waypointCol, waypointRing, waypointMarker);
+
+  // Low-Poly Blocky Downtown Character standing on Left Sidewalk (navy jacket, cap, skin tone)
+  const avatarGroup = new THREE.Group();
+  avatarGroup.position.set(cx - 3.72, 0, -6.1);
+  avatarGroup.rotation.y = Math.PI / 2 - 0.35;
+  const navyMat = new THREE.MeshStandardMaterial({ color: 0x1e2b42, roughness: 0.72 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.75 });
+  const capMat = new THREE.MeshStandardMaterial({ color: 0x111a2c, roughness: 0.65 });
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.68, 0.16), navyMat);
+  legL.position.set(-0.1, 0.34, 0);
+  const legR = legL.clone();
+  legR.position.set(0.1, 0.34, 0);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.66, 0.24), navyMat);
+  torso.position.set(0, 1.01, 0);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.08, 0.25), silverSteelMat);
+  stripe.position.set(0, 1.18, 0);
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.58, 0.14), navyMat);
+  armL.position.set(-0.3, 1.02, 0);
+  const armR = armL.clone();
+  armR.position.set(0.3, 1.02, 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), skinMat);
+  head.position.set(0, 1.54, 0);
+  const cap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    capMat
+  );
+  cap.position.set(0, 1.56, 0);
+  avatarGroup.add(legL, legR, torso, stripe, armL, armR, head, cap);
+  roomGroup.add(avatarGroup);
+  const [avWX, avWZ] = toWorld(cx - 3.65, -6.1);
+  propColliders.push({ x: avWX, z: avWZ, radius: 0.62, minY: minCY, maxY: maxCY });
+
+  // Red Fire Hydrant, Blue Dispenser Box & Black Trash Bin on Left Curb
+  const hydrantMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.42, metalness: 0.25 });
+  const hydrant = new THREE.Group();
+  hydrant.position.set(cx - 3.28, 0, -7.75);
+  const hBody = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.52, 10), hydrantMat);
+  hBody.position.y = 0.26;
+  const hCap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), hydrantMat);
+  hCap.position.y = 0.52;
+  const hNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.34, 8), hydrantMat);
+  hNozzle.rotation.z = Math.PI / 2;
+  hNozzle.position.y = 0.38;
+  hydrant.add(hBody, hCap, hNozzle);
+  roomGroup.add(hydrant);
+
+  const trashBin = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.19, 0.64, 12),
+    new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.65, metalness: 0.35 })
+  );
+  trashBin.position.set(cx - 3.72, 0.32, -8.35);
+  const blueBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.72, 0.34),
+    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.48, metalness: 0.4 })
+  );
+  blueBox.position.set(cx - 3.28, 0.36, -9.15);
+  roomGroup.add(trashBin, blueBox);
+  const [tbWX, tbWZ] = toWorld(cx - 3.5, -8.45);
+  propColliders.push({ x: tbWX, z: tbWZ, radius: 0.85, minY: minCY, maxY: maxCY });
+
+  // Stash Crates, Green "Kraut-Samen" Baggie Packs & Cash Bricks at Back-Left Corner
+  const stashGroup = new THREE.Group();
+  stashGroup.position.set(cx - 3.55, 0, -13.1);
+  const crateBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.68, 0.9), woodPoleMat);
+  crateBase.position.y = 0.34;
+  const crateTop = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.46, 0.58), woodPoleMat);
+  crateTop.position.set(-0.22, 0.91, -0.08);
+  crateTop.rotation.y = 0.25;
+  stashGroup.add(crateBase, crateTop);
+  for (let i = 0; i < 4; i++) {
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.22), greenStashMat);
+    pack.position.set(0.18 + (i % 2) * 0.24, 0.75 + Math.floor(i / 2) * 0.15, 0.12 - (i % 2) * 0.18);
+    pack.rotation.y = i * 0.35;
+    stashGroup.add(pack);
+  }
+  const cashBrick = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.1, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.65 })
+  );
+  cashBrick.position.set(0.24, 0.73, -0.22);
+  stashGroup.add(cashBrick);
+  roomGroup.add(stashGroup);
+  const [stWX, stWZ] = toWorld(cx - 3.55, -13.1);
+  propColliders.push({ x: stWX, z: stWZ, radius: 0.92, minY: minCY, maxY: maxCY });
+
+  // Right Sidewalk Props: Downtown Streetlamp, Traffic Signal, Cone Pines & Mini Steel Water Tower
+  const lampGroup = new THREE.Group();
+  lampGroup.position.set(cx + 3.45, 0, -8.4);
+  const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.7, 10), steelMat);
+  lampPole.position.y = 1.85;
+  const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.06), steelMat);
+  lampArm.position.set(-0.34, 3.66, 0);
+  const lampBulb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.14), warmLampMat);
+  lampBulb.position.set(-0.62, 3.6, 0);
+  lampGroup.add(lampPole, lampArm, lampBulb);
+  roomGroup.add(lampGroup);
+  const [lpWX, lpWZ] = toWorld(cx + 3.45, -8.4);
+  propColliders.push({ x: lpWX, z: lpWZ, radius: 0.42, minY: minCY, maxY: maxCY });
+
+  // Traffic Light Gantry over Right Lane near Entrance (z = -4.2)
+  const trafficGroup = new THREE.Group();
+  trafficGroup.position.set(cx + 3.25, 0, -4.15);
+  const tPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.65, 10), steelMat);
+  tPost.position.y = 1.825;
+  const tArm = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.08, 0.08), steelMat);
+  tArm.position.set(-0.68, 3.58, 0);
+  const tHousing = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.68, 0.18), steelMat);
+  tHousing.position.set(-1.18, 3.3, 0);
+  trafficGroup.add(tPost, tArm, tHousing);
+  const sigColors = [0xef4444, 0xfacc15, 0x22c55e];
+  const sigMaterials: THREE.MeshStandardMaterial[] = [];
+  sigColors.forEach((col, i) => {
+    const sMat = new THREE.MeshStandardMaterial({
+      color: col,
+      emissive: col,
+      emissiveIntensity: i === 2 ? 1.8 : 0.35,
+    });
+    sigMaterials.push(sMat);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.065, 12), sMat);
+    lens.position.set(-1.18, 3.48 - i * 0.18, 0.095);
+    trafficGroup.add(lens);
+  });
+  roomGroup.add(trafficGroup);
+
+  // Stylized Green Cone Pine Trees on Right Sidewalk (matching screenshot low-poly pines)
+  for (const [tx, tz, sc] of [
+    [cx + 3.92, -6.5, 1.05],
+    [cx + 3.85, -10.8, 0.92],
+  ] as Array<[number, number, number]>) {
+    const pine = new THREE.Group();
+    pine.position.set(tx, 0, tz);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * sc, 0.14 * sc, 0.95 * sc, 8), woodPoleMat);
+    trunk.position.y = 0.48 * sc;
+    const cone1 = new THREE.Mesh(new THREE.ConeGeometry(0.76 * sc, 1.35 * sc, 8), pineGreenMat);
+    cone1.position.y = 1.45 * sc;
+    const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.56 * sc, 1.15 * sc, 8), pineDarkMat);
+    cone2.position.y = 2.22 * sc;
+    pine.add(trunk, cone1, cone2);
+    roomGroup.add(pine);
+    const [pWX, pWZ] = toWorld(tx, tz);
+    propColliders.push({ x: pWX, z: pWZ, radius: 0.72, minY: minCY, maxY: maxCY });
+  }
+
+  // Steel-Legged Downtown Water Tower Miniature in Back-Right Corner
+  const tower = new THREE.Group();
+  tower.position.set(cx + 3.7, 0, -13.3);
+  for (const [lx, lz] of [
+    [-0.5, -0.5],
+    [0.5, -0.5],
+    [-0.5, 0.5],
+    [0.5, 0.5],
+  ]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 2.35, 8), silverSteelMat);
+    leg.position.set(lx * 0.85, 1.15, lz * 0.85);
+    leg.rotation.z = lx > 0 ? 0.12 : -0.12;
+    leg.rotation.x = lz > 0 ? -0.12 : 0.12;
+    tower.add(leg);
+  }
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 1.15, 14), silverSteelMat);
+  tank.position.y = 2.85;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.76, 0.55, 14), silverSteelMat);
+  roof.position.y = 3.7;
+  tower.add(tank, roof);
+  roomGroup.add(tower);
+  const [twWX, twWZ] = toWorld(cx + 3.7, -13.3);
+  propColliders.push({ x: twWX, z: twWZ, radius: 0.95, minY: minCY, maxY: maxCY });
+
+  // Front-Left: Framed Live Screenshot Monitor displaying user's Downtown screenshot (cropped clean of browser chrome)
+  const monitorGroup = new THREE.Group();
+  monitorGroup.position.set(cx - 2.65, 0, -3.15);
+  monitorGroup.rotation.y = 0.52;
+  const mPedestal = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.96, 0.32), steelMat);
+  mPedestal.position.y = 0.48;
+  const screenTex = new THREE.TextureLoader().load('./assets/aistudio/IMG_1550_a5c6680c.png', (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.repeat.set(1, 0.84);
+    tex.offset.set(0, 0.01);
+    tex.needsUpdate = true;
+  });
+  const mBoard = new THREE.Mesh(new THREE.BoxGeometry(2.36, 1.42, 0.12), [
+    steelMat,
+    steelMat,
+    steelMat,
+    steelMat,
+    new THREE.MeshBasicMaterial({ map: screenTex }),
+    steelMat,
+  ]);
+  mBoard.position.y = 1.65;
+  const mBar = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.06, 0.14), greenStashMat);
+  mBar.position.y = 2.38;
+  monitorGroup.add(mPedestal, mBoard, mBar);
+  roomGroup.add(monitorGroup);
+  const [monWX, monWZ] = toWorld(cx - 2.65, -3.15);
+  propColliders.push({ x: monWX, z: monWZ, radius: 0.95, minY: minCY, maxY: floorY + 2.5 });
+
+  // Front-Right: German Syndicate Briefing Lectern
+  const signGroup = new THREE.Group();
+  signGroup.position.set(cx + 2.65, 0, -3.15);
+  signGroup.rotation.y = -0.52;
+  const standPedestal = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.96, 0.32), steelMat);
+  standPedestal.position.y = 0.48;
+  const standBoard = new THREE.Mesh(new THREE.BoxGeometry(2.36, 1.38, 0.12), [
+    steelMat,
+    steelMat,
+    steelMat,
+    steelMat,
+    new THREE.MeshStandardMaterial({
+      map: textures.kokserInfoSign,
+      roughness: 0.35,
+      emissive: new THREE.Color(0x0b1f14),
+      emissiveIntensity: 0.35,
+    }),
+    steelMat,
+  ]);
+  standBoard.position.y = 1.62;
+  const emeraldTopBar = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.06, 0.14), greenStashMat);
+  emeraldTopBar.position.y = 2.32;
+  signGroup.add(standPedestal, standBoard, emeraldTopBar);
+  roomGroup.add(signGroup);
+  const [sgWX, sgWZ] = toWorld(cx + 2.65, -3.15);
+  propColliders.push({ x: sgWX, z: sgWZ, radius: 0.95, minY: minCY, maxY: floorY + 2.5 });
+
+  animators.push((elapsed) => {
+    waypointMarker.rotation.y = elapsed * 2.1;
+    waypointMarker.position.y = 1.48 + Math.sin(elapsed * 3.0) * 0.12;
+    waypointMat.opacity = 0.42 + Math.sin(elapsed * 3.4) * 0.14;
+    avatarGroup.position.y = Math.abs(Math.sin(elapsed * 2.2)) * 0.03;
+
+    // Cycle downtown intersection signal (Green -> Amber -> Red)
+    const phase = Math.floor((elapsed * 0.65) % 5);
+    sigMaterials[0].emissiveIntensity = phase === 4 ? 1.9 : 0.25;
+    sigMaterials[1].emissiveIntensity = phase === 3 ? 1.9 : 0.25;
+    sigMaterials[2].emissiveIntensity = phase < 3 ? 1.9 : 0.25;
+  });
+}
+
 export function buildThemedRooms(
   scene: THREE.Scene,
   layout: WorldLayout,
@@ -4067,6 +4463,16 @@ export function buildThemedRooms(
         extStoneMat,
         extTrimMat
       );
+    } else if (placement.game.theme === 'kokser_king') {
+      decorateKokserKingRoom(
+        roomGroup,
+        placement,
+        textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
     } else {
       decorateArcadeFallbackRoom(roomGroup, placement, extStoneMat, extTrimMat);
     }
@@ -4147,6 +4553,8 @@ export function buildThemedRooms(
             ? '#DCFCE7'
             : active.game.theme === 'organhaendler'
             ? '#F59E0B'
+            : active.game.theme === 'kokser_king'
+            ? '#FBBF24'
             : active.game.accentColor;
         dynamicRoomLight.color.set(themeColor);
         dynamicRoomLight.position.set(active.teleporterX, active.floorY + 4.2, active.teleporterZ);
@@ -4157,6 +4565,8 @@ export function buildThemedRooms(
             ? 4.1 + teleportProgress * 2.2
             : active.game.theme === 'organhaendler'
             ? 3.8 + teleportProgress * 2.2
+            : active.game.theme === 'kokser_king'
+            ? 4.1 + teleportProgress * 2.2
             : active.game.theme === 'stickman'
             ? 3.8 + teleportProgress * 2.2
             : 3.2 + teleportProgress * 2.5;

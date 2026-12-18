@@ -828,6 +828,10 @@ export function buildLobbyAtrium(
     [10.0, 0, 27.9, false],
     [-10.0, 0, 34.1, true],
     [10.0, 0, 34.1, true],
+    [-10.0, 0, 40.3, false],
+    [10.0, 0, 40.3, false],
+    [-10.0, 0, 46.5, true],
+    [10.0, 0, 46.5, true],
     // South Portico Framing Planters (clear of Gauntlet arch ±1.8 and Highscore Monument -3.85)
     [-7.4, 0, layout.hallMaxZ - 1.1, true],
     [7.4, 0, layout.hallMaxZ - 1.1, true],
@@ -912,7 +916,7 @@ export function buildLobbyAtrium(
   // Cascading Atrium Ivy Garlands & Hanging Blossoms along Upper Gallery Balconies & Piers
   const ivySpots: Array<[number, number, number]> = [];
   for (const side of [-1, 1]) {
-    for (let iz = -6.2; iz <= 34.15; iz += 3.1) {
+    for (let iz = -6.2; iz <= layout.hallMaxZ - 6.1; iz += 3.1) {
       ivySpots.push([side * 10.72, 4.92, iz]);
     }
   }
@@ -1685,7 +1689,7 @@ export function buildLobbyAtrium(
     groundCornice.position.set(pierX, 4.96, layout.hallCenterZ);
     atriumGroup.add(groundCornice);
 
-    const corbelCount = 36;
+    const corbelCount = 44;
     const corbels = new THREE.InstancedMesh(corbelGeo, marbleMat, corbelCount);
     const cDummy = new THREE.Object3D();
     for (let c = 0; c < corbelCount; c++) {
@@ -2171,7 +2175,7 @@ export function buildLobbyAtrium(
     }
 
     // Heraldic Coat-of-Arms Medallions mounted on the spandrels between upper arches
-    for (const pz of [-9.3, -3.1, 3.1, 9.3, 15.5, 21.7, 27.9, 34.1]) {
+    for (let pz = -9.3; pz <= layout.hallMaxZ - 6.0; pz += layout.baySpacing) {
       const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 16), crestMat);
       shield.rotation.z = Math.PI / 2;
       shield.position.set(side * (layout.hallHalfWidth - 0.44), 9.65, pz);
@@ -2618,7 +2622,7 @@ export function buildLobbyAtrium(
     lowerChord.position.set(sx * 5.4, 16.25, layout.hallCenterZ);
     skylightGroup.add(lowerChord);
 
-    const strutCount = 48;
+    const strutCount = Math.round(layout.hallLength * 0.86);
     const strutGeo = new THREE.BoxGeometry(0.12, 0.9, 0.1);
     const struts = new THREE.InstancedMesh(strutGeo, ironMat, strutCount);
     const sDummy = new THREE.Object3D();

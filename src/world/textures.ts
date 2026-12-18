@@ -56,6 +56,10 @@ export interface TextureLibrary {
   organhaendlerFloor: THREE.CanvasTexture;
   organhaendlerBackdrop: THREE.CanvasTexture;
   organhaendlerInfoSign: THREE.CanvasTexture;
+  kokserFloor: THREE.CanvasTexture;
+  kokserWall: THREE.CanvasTexture;
+  kokserBackdrop: THREE.CanvasTexture;
+  kokserInfoSign: THREE.CanvasTexture;
   createMarqueeTexture: (game: GameEntry) => THREE.CanvasTexture;
   createUpperRoomSignTexture: (
     title: string,
@@ -2218,6 +2222,292 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   })();
 
+  const kokserFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    // Left concrete sidewalk (x: 0..168), Asphalt road (168..372), Right concrete sidewalk (372..512)
+    ctx.fillStyle = '#B8BDC4';
+    ctx.fillRect(0, 0, 168, 512);
+    ctx.fillRect(372, 0, 140, 512);
+
+    // Sidewalk paving slab seams
+    ctx.strokeStyle = 'rgba(71, 85, 105, 0.34)';
+    ctx.lineWidth = 2;
+    for (let y = 0; y < 512; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(168, y);
+      ctx.moveTo(372, y);
+      ctx.lineTo(512, y);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(84, 0);
+    ctx.lineTo(84, 512);
+    ctx.moveTo(442, 0);
+    ctx.lineTo(442, 512);
+    ctx.stroke();
+
+    // Raised curb borders along both sidewalks
+    ctx.fillStyle = '#949CA6';
+    ctx.fillRect(156, 0, 12, 512);
+    ctx.fillRect(372, 0, 12, 512);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(156, 0, 3, 512);
+    ctx.fillRect(381, 0, 3, 512);
+
+    // Dark downtown asphalt roadway
+    ctx.fillStyle = '#2A2F38';
+    ctx.fillRect(168, 0, 204, 512);
+    for (let i = 0; i < 850; i++) {
+      const gx = 170 + ((i * 61) % 200);
+      const gy = (i * 139) % 512;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.14)';
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+
+    // Crisp yellow dashed center road markings
+    ctx.fillStyle = '#FACC15';
+    for (let y = 16; y < 512; y += 64) {
+      ctx.fillRect(267, y, 6, 34);
+    }
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 2.5);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return track(tex);
+  })();
+
+  const kokserWall = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    // Warm downtown brick base matching Kokser-King screenshot buildings
+    ctx.fillStyle = '#8F4D47';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const brickH = 16;
+    const brickW = 36;
+    for (let row = 0; row < 512 / brickH; row++) {
+      const y = row * brickH;
+      const offset = (row % 2) * (brickW / 2);
+      for (let col = -1; col < 512 / brickW + 1; col++) {
+        const x = col * brickW + offset;
+        const hash = (row * 31 + col * 17) & 7;
+        ctx.fillStyle =
+          hash === 0
+            ? '#A35C54'
+            : hash === 1
+            ? '#7F433E'
+            : hash === 2
+            ? '#97534C'
+            : '#8C4B45';
+        ctx.fillRect(x + 1, y + 1, brickW - 2, brickH - 2);
+      }
+    }
+
+    // Two rows of crisp 4-pane grid windows with dark frames & white cross mullions
+    const drawWindow = (wx: number, wy: number, ww: number, wh: number) => {
+      ctx.fillStyle = '#1E242D';
+      ctx.fillRect(wx - 5, wy - 5, ww + 10, wh + 10);
+      ctx.fillStyle = '#334659';
+      ctx.fillRect(wx, wy, ww, wh);
+      ctx.fillStyle = 'rgba(255, 226, 178, 0.16)';
+      ctx.fillRect(wx + 4, wy + 4, ww * 0.4, wh - 8);
+      // White 4-pane cross mullions
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(wx + ww / 2 - 2, wy, 4, wh);
+      ctx.fillRect(wx, wy + wh / 2 - 2, ww, 4);
+      // Stone window sill
+      ctx.fillStyle = '#646B75';
+      ctx.fillRect(wx - 7, wy + wh + 3, ww + 14, 7);
+    };
+
+    for (let x = 28; x < 500; x += 124) {
+      drawWindow(x, 48, 76, 92);
+      drawWindow(x, 224, 76, 92);
+    }
+
+    // Ground-floor dark concrete plinth trim
+    ctx.fillStyle = '#474E59';
+    ctx.fillRect(0, 444, 512, 68);
+    ctx.fillStyle = '#646C78';
+    ctx.fillRect(0, 438, 512, 8);
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 1));
+  })();
+
+  const kokserBackdrop = (() => {
+    const [canvas, ctx] = makeCanvas(1024, 512);
+    // Warm pink-coral to golden-peach sunset sky matching IMG_1550
+    const sky = ctx.createLinearGradient(0, 0, 0, 390);
+    sky.addColorStop(0, '#B85A6C');
+    sky.addColorStop(0.42, '#DE7E6E');
+    sky.addColorStop(0.78, '#F6B87E');
+    sky.addColorStop(1, '#FDE5A8');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 1024, 512);
+
+    // Distant lavender/purple pyramidal mountains
+    ctx.fillStyle = '#8F7D9C';
+    ctx.beginPath();
+    ctx.moveTo(160, 365);
+    ctx.lineTo(310, 168);
+    ctx.lineTo(460, 365);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#7E6D8C';
+    ctx.beginPath();
+    ctx.moveTo(640, 365);
+    ctx.lineTo(805, 132);
+    ctx.lineTo(975, 365);
+    ctx.closePath();
+    ctx.fill();
+
+    // Large glowing low sunset sun sphere with halo
+    const sunGrad = ctx.createRadialGradient(475, 215, 20, 475, 215, 175);
+    sunGrad.addColorStop(0, 'rgba(255, 253, 232, 1)');
+    sunGrad.addColorStop(0.35, 'rgba(254, 240, 178, 0.85)');
+    sunGrad.addColorStop(1, 'rgba(251, 191, 114, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.beginPath();
+    ctx.arc(475, 215, 175, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath();
+    ctx.arc(475, 215, 62, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Downtown brick buildings receding along the sunset street
+    const drawBrickBuilding = (bx: number, by: number, bw: number, bh: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = '#334155';
+      for (let wy = by + 16; wy < by + bh - 24; wy += 32) {
+        for (let wx = bx + 12; wx < bx + bw - 20; wx += 28) {
+          ctx.fillRect(wx, wy, 18, 22);
+          ctx.fillStyle = '#E2E8F0';
+          ctx.fillRect(wx + 8, wy, 2, 22);
+          ctx.fillRect(wx, wy + 10, 18, 2);
+          ctx.fillStyle = '#334155';
+        }
+      }
+    };
+    drawBrickBuilding(16, 172, 165, 220, '#8A4944');
+    drawBrickBuilding(192, 214, 128, 178, '#9B564E');
+    drawBrickBuilding(576, 194, 140, 198, '#8E4B45');
+    drawBrickBuilding(734, 228, 112, 164, '#7E423E');
+
+    // Steel-legged Water Tower on the right skyline
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(862, 392);
+    ctx.lineTo(886, 172);
+    ctx.moveTo(954, 392);
+    ctx.lineTo(930, 172);
+    ctx.moveTo(908, 392);
+    ctx.lineTo(908, 172);
+    ctx.moveTo(870, 310);
+    ctx.lineTo(946, 240);
+    ctx.moveTo(946, 310);
+    ctx.lineTo(870, 240);
+    ctx.stroke();
+    ctx.fillStyle = '#D8E0EA';
+    ctx.fillRect(862, 92, 92, 82);
+    ctx.fillStyle = '#B8C4D4';
+    ctx.beginPath();
+    ctx.moveTo(856, 92);
+    ctx.lineTo(908, 60);
+    ctx.lineTo(960, 92);
+    ctx.closePath();
+    ctx.fill();
+
+    // Stylized green cone pine trees & green horizon ground
+    ctx.fillStyle = '#4B7847';
+    ctx.fillRect(0, 378, 1024, 134);
+    for (const [tx, ty, ts] of [
+      [338, 384, 1.0],
+      [755, 384, 1.25],
+      [818, 388, 0.9],
+    ]) {
+      ctx.fillStyle = '#5B3E2B';
+      ctx.fillRect(tx - 6 * ts, ty - 24 * ts, 12 * ts, 24 * ts);
+      ctx.fillStyle = '#2F8A47';
+      ctx.beginPath();
+      ctx.moveTo(tx, ty - 118 * ts);
+      ctx.lineTo(tx - 38 * ts, ty - 22 * ts);
+      ctx.lineTo(tx + 38 * ts, ty - 22 * ts);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Vanishing Downtown asphalt road at center bottom
+    ctx.fillStyle = '#2A2F38';
+    ctx.beginPath();
+    ctx.moveTo(466, 378);
+    ctx.lineTo(558, 378);
+    ctx.lineTo(662, 512);
+    ctx.lineTo(362, 512);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.moveTo(512, 384);
+    ctx.lineTo(512, 510);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
+  const kokserInfoSign = (() => {
+    const [canvas, ctx] = makeCanvas(512, 360);
+    ctx.fillStyle = '#0B101D';
+    ctx.fillRect(0, 0, 512, 360);
+
+    ctx.strokeStyle = '#22C55E';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 492, 340);
+
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(20, 20, 472, 320);
+
+    ctx.fillStyle = '#F59E0B';
+    ctx.font = '600 18px "JetBrains Mono", monospace';
+    ctx.fillText('SYNDIKAT-BRIEFING · WING 12', 36, 56);
+
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = '700 34px "Outfit", sans-serif';
+    ctx.fillText('Kokser-King', 36, 98);
+
+    ctx.fillStyle = '#4ADE80';
+    ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Downtown · Benzie-Kartell · 1/8 Gebiete', 36, 128);
+
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = '400 18px "Plus Jakarta Sans", sans-serif';
+    const lines = [
+      '• Erster Kontakt: Besuche Bruno „Ecke“ Vogt am',
+      '  gelben Wegpunkt oder nutze den Kurier [1].',
+      '• Kaufe Kraut-Samen, baue dein Imperium auf',
+      '  und kontrolliere alle 8 Stadt-Gebiete.',
+      '• Steig auf die grüne Plattform in der Mitte,',
+      '  um direkt nach Downtown zu starten.',
+    ];
+    lines.forEach((line, i) => {
+      ctx.fillText(line, 36, 174 + i * 26);
+    });
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
   return {
     atriumMosaic,
     atriumRusticated,
@@ -2268,6 +2558,10 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     organhaendlerFloor,
     organhaendlerBackdrop,
     organhaendlerInfoSign,
+    kokserFloor,
+    kokserWall,
+    kokserBackdrop,
+    kokserInfoSign,
     createMarqueeTexture,
     createUpperRoomSignTexture,
     createGalleryPaintingTexture,

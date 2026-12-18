@@ -288,9 +288,10 @@ export function buildAtriumExterior(
     addWingFoundation(side * 22.0, 18.6, 15.8, 10.2, -6.8);
     addWingFoundation(side * 22.0, 31.0, 15.8, 10.2, -6.8);
   }
+  addWingFoundation(22.0, 43.4, 15.8, 10.2, -6.8);
 
   // Sculpted Aegean Acropolis Coastal Rock Shelves rising out of y = -12.5 up to y = -4.8
-  // (Kept strictly below the wings and clear of the South Parkour sea gorge at |x| < 12, z > 40.3!)
+  // (Kept strictly below the wings and clear of the South Parkour sea gorge at |x| < 12, z > 52.7!)
   const cliffClusters: Array<[number, number, number, number, number, boolean]> = [
     [0, -14, -4.6, 20, 16, false],
     [-22, -2, -4.8, 18, 22, true],
@@ -299,6 +300,7 @@ export function buildAtriumExterior(
     [24, 18.6, -5.2, 16, 12, true],
     [-24, 31.0, -5.2, 16, 12, true],
     [24, 31.0, -5.2, 16, 12, true],
+    [24, 43.4, -5.2, 16, 12, true],
     [-40, 8, -5.2, 15, 22, true],
     [40, 8, -5.2, 15, 22, true],
     [-44, -12, -4.2, 15, 16, true],
@@ -337,6 +339,7 @@ export function buildAtriumExterior(
     [36, -5.1, 22, 1.1],
     [-35, -5.1, 34, 1.05],
     [35, -5.1, 34, 1.05],
+    [36, -5.1, 46, 1.05],
     [-16, -3.9, -29, 1.3],
     [-22, -3.9, -24, 1.15],
     [0, -3.9, -31, 1.45],
@@ -457,11 +460,11 @@ export function buildAtriumExterior(
     addBox(side * 14.65, 13.98, layout.hallCenterZ, 0.44, 0.44, sideCorniceLen, marbleMat);
 
     // West & East Lower-Gallery End Pilasters (y = 5.04..10.98) strictly outside upper wing bays
-    for (const pz of [-15.1, -12.3, 12.3, 24.7, 37.1, 39.9]) {
+    for (const pz of [-15.1, -12.3, 12.3, 24.7, 37.1, 43.3, 49.5, 52.3]) {
       addBox(side * 14.54, 8.01, pz, 0.22, 5.94, 0.52, marbleMat);
     }
     // West & East Upper Clerestory Pilasters (y = 11.46..13.74) strictly between belt & eaves cornices
-    for (const pz of [-15.1, -12.3, -9.3, -3.1, 3.1, 9.3, 12.3, 15.5, 21.7, 24.7, 27.9, 34.1, 37.1, 39.9]) {
+    for (const pz of [-15.1, -12.3, -9.3, -3.1, 3.1, 9.3, 12.3, 15.5, 21.7, 24.7, 27.9, 34.1, 37.1, 40.3, 46.5, 49.5, 52.3]) {
       addBox(side * 14.54, 12.6, pz, 0.22, 2.28, 0.52, marbleMat);
     }
 
@@ -475,8 +478,8 @@ export function buildAtriumExterior(
       }
     }
 
-    // Outer N/S Upper Gallery Windows on West/East faces (z = -13.6 & +38.2 where no upper wing sits)
-    for (const zEnd of [-13.6, layout.hallMaxZ - 2.1]) {
+    // Outer N/S Upper Gallery Windows on West/East faces (where no upper wing sits)
+    for (const zEnd of [-13.6, 37.2, 43.4, layout.hallMaxZ - 2.1]) {
       const endWin = buildExteriorArchedWindow(1.65, 2.75, marbleMat, windowGlassMat);
       endWin.position.set(side * 14.43, 7.85, zEnd);
       endWin.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
@@ -678,10 +681,17 @@ export function buildAtriumExterior(
   }
 
   // ============================================================================
-  // 5. SYMMETRIC GROUND-WING FACADES (Slots 1, 3, 5, 7 on West & East)
+  // 5. SYMMETRIC GROUND-WING FACADES (Slots 1, 3, 5, 7 on West & East + East Slot 9 Kokser-King)
   // ============================================================================
-  for (const wz of [-6.2, 6.2, 18.6, 31.0]) {
-    for (const side of [-1, 1]) {
+  const groundWingGroups: Array<{ wz: number; sides: Array<-1 | 1>; isGroundOnly?: boolean }> = [
+    { wz: -6.2, sides: [-1, 1] },
+    { wz: 6.2, sides: [-1, 1] },
+    { wz: 18.6, sides: [-1, 1] },
+    { wz: 31.0, sides: [-1, 1] },
+    { wz: 43.4, sides: [1], isGroundOnly: true },
+  ];
+  for (const { wz, sides, isGroundOnly } of groundWingGroups) {
+    for (const side of sides) {
       // North & South wing side facades
       for (const px of [side * 15.0, side * 18.4, side * 22.0, side * 25.6, side * 29.2]) {
         addBox(px, 2.39, wz + 5.23, 0.48, 4.78, 0.18, marbleMat);
@@ -711,13 +721,21 @@ export function buildAtriumExterior(
         ext.add(gWin);
       }
 
-      // Warm Exterior Sconce Orbs along visible Slot 5 & Slot 7 ground facades
+      // Warm Exterior Sconce Orbs along visible Slot 5, 7 & 9 ground facades
       if (wz >= 18.0) {
         for (const ox of [side * 18.4, side * 25.6]) {
           const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), sconceGlowMat);
           orb.position.set(ox, 3.15, wz + 5.36);
           ext.add(orb);
         }
+      }
+
+      // Standalone ground-only pavilion roof when no 1st-floor room sits overhead
+      if (isGroundOnly) {
+        addBox(side * 21.95, 4.9, wz, 15.5, 0.14, 10.55, marbleMat);
+        const gRoof = buildTerracottaHipRoof(15.2, 10.2, 1.45, terracottaMat);
+        gRoof.position.set(side * 21.95, 4.97, wz);
+        ext.add(gRoof);
       }
     }
   }

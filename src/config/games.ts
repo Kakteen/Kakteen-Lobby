@@ -22,6 +22,7 @@ export type RoomTheme =
   | 'trash_cash'
   | 'kangaroo_city'
   | 'organhaendler'
+  | 'kokser_king'
   | 'arcade';
 
 export interface GameEntry {
@@ -159,7 +160,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: 'kangaroo-city',
-    title: 'Silvester in Berlin',
+    title: 'Kangaroo City',
     subtitle: 'Grüne Stadt · Straßen-Parcours · 1st Floor',
     tagline: 'Springe als Känguru durch eine sonnige grüne Stadt voller Straßen, Parks und Hochhäuser.',
     playUrl: 'https://kakteen.github.io/Kangaroo-City/',
@@ -181,5 +182,17 @@ export const GAMES: GameEntry[] = [
     accentColor: '#E11D48',
     secondaryColor: '#F59E0B',
     wingCode: 'WING 11',
+  },
+  {
+    id: 'kokser-king',
+    title: 'Kokser-King',
+    subtitle: 'Downtown Kartell & Straßen-Imperium',
+    tagline: 'Baue in Downtown dein Straßen-Imperium auf – Kurier, Kraut-Samen, Deals & Reviere.',
+    playUrl: 'https://kakteen.github.io/Kokser-King/',
+    repoUrl: 'https://github.com/Kakteen/Kokser-King',
+    theme: 'kokser_king',
+    accentColor: '#22C55E',
+    secondaryColor: '#F59E0B',
+    wingCode: 'WING 12',
   },
 ];
