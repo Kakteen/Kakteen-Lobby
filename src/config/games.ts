@@ -159,7 +159,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: 'kangaroo-city',
-    title: 'Kangaroo City',
+    title: 'Silvester in Berlin',
     subtitle: 'Grüne Stadt · Straßen-Parcours · 1st Floor',
     tagline: 'Springe als Känguru durch eine sonnige grüne Stadt voller Straßen, Parks und Hochhäuser.',
     playUrl: 'https://kakteen.github.io/Kangaroo-City/',

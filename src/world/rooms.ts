@@ -3050,7 +3050,7 @@ function buildEcoBuilding(
   return bldg;
 }
 
-/** Theme 10: Kangaroo City — Sunny Green Eco-City with Streets, Parks, Towers & Hopping Kangaroo (1st Floor) */
+/** Theme 10: Silvester in Berlin — Sunny Green Eco-City with Streets, Parks, Towers & Hopping Kangaroo (1st Floor) */
 function decorateKangarooCityRoom(
   roomGroup: THREE.Group,
   placement: RoomPlacement,

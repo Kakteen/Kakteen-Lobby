@@ -326,7 +326,7 @@ const TELEPORTER_LOCAL_Z = 8.0;
  * - Architect's Secret Study hidden behind the Grand Staircase (West Golden Vestibule secret door)
  * - Walkable curved marble Imperial staircase up to the 1st Floor (y = 5.0)
  * - 1st Floor odd bays: Grand Library / Observatory (-6.2), Art Gallery / Treasury Vault (+6.2),
- *   Sunline Drift / Stickman Fighter (+18.6), Trash Cash Casino / Kangaroo City (+31.0)
+ *   Sunline Drift / Stickman Fighter (+18.6), Trash Cash Casino / Silvester in Berlin (+31.0)
  * - South archway (z = +40.3) into the Skyline Gauntlet Jump & Run
  */
 export function buildWorldLayout(games: GameEntry[]): WorldLayout {
@@ -364,7 +364,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     { side: 'east', slotIndex: 5, floorY: UPPER_GALLERY_Y }, // z = +18.6 (Stickman Fighter · 1F)
     { side: 'west', slotIndex: 5, floorY: UPPER_GALLERY_Y }, // z = +18.6 (Sunline Drift · 1F)
     { side: 'west', slotIndex: 7, floorY: UPPER_GALLERY_Y }, // z = +31.0 (Trash Cash Casino · 1F)
-    { side: 'east', slotIndex: 7, floorY: UPPER_GALLERY_Y }, // z = +31.0 (Kangaroo City · 1F)
+    { side: 'east', slotIndex: 7, floorY: UPPER_GALLERY_Y }, // z = +31.0 (Silvester in Berlin · 1F)
     { side: 'west', slotIndex: 7, floorY: 0 }, // z = +31.0 (Organhändler-Simulator)
   ];
 
