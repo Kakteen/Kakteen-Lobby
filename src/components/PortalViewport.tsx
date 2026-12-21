@@ -480,6 +480,11 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         window.matchMedia?.('(pointer: coarse)').matches ||
         /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
+      // iPad / mobile fill-rate budget: cap pixel ratio at 1.0 so Retina displays
+      // don't waste GPU cycles rendering at native 2x+ resolution. Desktop caps at 1.5.
+      const isLowEndMobile = isMobileDevice && /iPad|iPhone|Android/.test(navigator.userAgent);
+      const mobilePixelRatio = isLowEndMobile ? 1.0 : Math.min(window.devicePixelRatio, 1.15);
+
       const renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
         powerPreference: 'high-performance',
@@ -487,17 +492,19 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMappingExposure = 1.06;
       renderer.setPixelRatio(
         isSoftwareGl
           ? 1
           : isMobileDevice
-          ? Math.min(window.devicePixelRatio, 1.15)
+          ? mobilePixelRatio
           : Math.min(window.devicePixelRatio, 1.5)
       );
-      // Crisp single-pass shadow map on every device (cached statically on mobile)
-      renderer.shadowMap.enabled = !isSoftwareGl;
-      renderer.shadowMap.type = THREE.PCFShadowMap;
+      // Crisp single-pass shadow map. Lower resolution on mobile to save fill rate;
+      // autoUpdate is disabled below and refreshed on a throttle.
+      renderer.shadowMap.enabled = !isSoftwareGl && !isLowEndMobile;
+      renderer.shadowMap.type = isLowEndMobile ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+      renderer.shadowMap.autoUpdate = !isLowEndMobile;
       renderer.setSize(container.clientWidth, container.clientHeight);
       renderer.domElement.style.display = 'block';
       renderer.domElement.style.width = '100%';
@@ -542,7 +549,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.55);
       keyLight.position.set(-22, 34, 20);
       keyLight.castShadow = !isSoftwareGl;
-      const shadowRes = isMobileDevice ? 768 : 1536;
+      const shadowRes = isLowEndMobile ? 512 : isMobileDevice ? 768 : 1536;
       keyLight.shadow.mapSize.set(shadowRes, shadowRes);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 96;
@@ -550,8 +557,8 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
       keyLight.shadow.camera.right = 34;
       keyLight.shadow.camera.top = 34;
       keyLight.shadow.camera.bottom = -34;
-      keyLight.shadow.bias = -0.00035;
-      keyLight.shadow.normalBias = 0.02;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.025;
       scene.add(keyLight);
 
       const fillLight = new THREE.DirectionalLight(0x9ec5f8, 0.55);
@@ -572,7 +579,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         isMobileDevice ? 2 : 8
       );
       const textures = createTextureLibrary(maxAniso);
-      const atriumCtx = buildLobbyAtrium(scene, layout, textures);
+      const atriumCtx = buildLobbyAtrium(scene, layout, textures, isSoftwareGl || isMobileDevice);
       const roomsCtx = buildThemedRooms(
         scene,
         layout,
@@ -652,7 +659,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         });
       }
 
-      if (isMobileDevice && !isSoftwareGl) {
+      if (isMobileDevice && !isSoftwareGl && !isLowEndMobile) {
         renderer.shadowMap.autoUpdate = false;
         renderer.shadowMap.needsUpdate = true;
       }
@@ -1723,6 +1730,7 @@ export const PortalViewport = React.forwardRef<PortalViewportHandle, PortalViewp
         if (
           isMobileDevice &&
           !isSoftwareGl &&
+          !isLowEndMobile &&
           remoteAvatars.size > 0 &&
           remotePlayersVisibleRef.current &&
           nowMs - lastMobileShadowRefreshMs > 250

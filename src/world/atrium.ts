@@ -330,7 +330,8 @@ function buildJusticeStatueMonument(
 export function buildLobbyAtrium(
   scene: THREE.Scene,
   layout: WorldLayout,
-  textures: TextureLibrary
+  textures: TextureLibrary,
+  isLowEnd = false
 ): AtriumUpdateContext {
   const atriumGroup = new THREE.Group();
   atriumGroup.name = 'LobbyAtrium';
@@ -345,6 +346,7 @@ export function buildLobbyAtrium(
       uTime: { value: 0 },
       uHorizonColor: { value: new THREE.Color(0xb8cbe0) },
       uSunDir: { value: new THREE.Vector3(-22, 34, 20).normalize() },
+      uLowEnd: { value: isLowEnd ? 1 : 0 },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -380,7 +382,8 @@ export function buildLobbyAtrium(
       float cloudFbm(vec2 p) {
         float v = 0.0;
         float a = 0.5;
-        for (int i = 0; i < 3; i++) {
+        int layers = uLowEnd > 0.5 ? 1 : 3;
+        for (int i = 0; i < layers; i++) {
           v += a * noise2(p);
           p = p * 2.04 + vec2(11.3, 7.1);
           a *= 0.5;
@@ -404,8 +407,8 @@ export function buildLobbyAtrium(
         col += vec3(0.95, 0.84, 0.65) * pow(sunAmt, 8.0) * 0.18;
         col += vec3(1.0, 0.96, 0.86) * pow(sunAmt, 160.0) * 0.45;
 
-        // Soft drifting Mediterranean cumulus & high cirrus wisps
-        if (h > 0.02) {
+        // Soft drifting Mediterranean cumulus & high cirrus wisps (one octave on low-end)
+        if (h > 0.02 && uLowEnd < 0.5) {
           vec2 uv = dir.xz / (h + 0.24);
           float c1 = cloudFbm(uv * 1.15 + vec2(uTime * 0.008, -uTime * 0.005));
           float c2 = cloudFbm(uv * 2.4 - vec2(uTime * 0.012, uTime * 0.007));
@@ -698,7 +701,7 @@ export function buildLobbyAtrium(
     bed.add(curb);
 
     const soil = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.14, 2.02), turfMat);
-    soil.position.y = 0.32;
+    soil.position.y = 0.41; // sits cleanly on curb top (y = 0.34), no z-fighting
     soil.receiveShadow = true;
     bed.add(soil);
 
@@ -1650,39 +1653,69 @@ export function buildLobbyAtrium(
     const pierX = side * layout.hallHalfWidth;
     const outerX = side * layout.aisleOuterHalfWidth;
 
-    // Ground-floor rusticated piers along X = ±11.2
-    for (let pz = layout.hallMinZ; pz <= layout.hallMaxZ + 0.1; pz += layout.baySpacing) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.18, 4.75, 1.18), rusticatedMat);
-      pier.position.set(pierX, 2.375, pz);
-      pier.castShadow = true;
-      pier.receiveShadow = true;
-      atriumGroup.add(pier);
+    // Ground-frustum piers — instanced to keep draw calls low on iPad/mobile
+    const pierCount = layout.bayZCenters.length;
+    const pierGeo = new THREE.BoxGeometry(1.18, 4.75, 1.18);
+    const pierBaseGeo = new THREE.BoxGeometry(1.42, 0.38, 1.42);
+    const pierSubBaseGeo = new THREE.BoxGeometry(1.52, 0.14, 1.52);
+    const pierCapGeo = new THREE.BoxGeometry(1.38, 0.26, 1.38);
+    const pDummy = new THREE.Object3D();
 
-      const pierBase = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.38, 1.42), marbleMat);
-      pierBase.position.set(pierX, 0.19, pz);
-      atriumGroup.add(pierBase);
+    const instPier = new THREE.InstancedMesh(pierGeo, rusticatedMat, pierCount * 2);
+    instPier.castShadow = true;
+    instPier.receiveShadow = true;
+    const instPierBase = new THREE.InstancedMesh(pierBaseGeo, marbleMat, pierCount * 2);
+    instPierBase.receiveShadow = true;
+    const instPierSubBase = new THREE.InstancedMesh(pierSubBaseGeo, marbleMat, pierCount * 2);
+    instPierSubBase.receiveShadow = true;
+    const instPierCap = new THREE.InstancedMesh(pierCapGeo, goldenPlasterMat, pierCount * 2);
+    instPierCap.receiveShadow = true;
 
-      const pierSubBase = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.14, 1.52), marbleMat);
-      pierSubBase.position.set(pierX, 0.07, pz);
-      atriumGroup.add(pierSubBase);
+    let pIdx = 0;
+    for (let i = 0; i < pierCount; i++) {
+      const pz = layout.bayZCenters[i];
+      const pzSideX = pierX;
 
-      const pierCap = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.26, 1.38), goldenPlasterMat);
-      pierCap.position.set(pierX, 4.82, pz);
-      atriumGroup.add(pierCap);
+      // Pier column
+      pDummy.position.set(pzSideX, 2.375, pz);
+      pDummy.updateMatrix();
+      instPier.setMatrixAt(pIdx, pDummy.matrix);
+
+      // Base
+      pDummy.position.set(pzSideX, 0.19, pz);
+      pDummy.updateMatrix();
+      instPierBase.setMatrixAt(pIdx, pDummy.matrix);
+
+      // Sub-base
+      pDummy.position.set(pzSideX, 0.07, pz);
+      pDummy.updateMatrix();
+      instPierSubBase.setMatrixAt(pIdx, pDummy.matrix);
+
+      // Cap
+      pDummy.position.set(pzSideX, 4.82, pz);
+      pDummy.updateMatrix();
+      instPierCap.setMatrixAt(pIdx, pDummy.matrix);
+
+      pIdx++;
 
       // Curved brass wall sconce bracket + globe facing the central atrium
       const sconceBackplate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.2), brassMat);
-      sconceBackplate.position.set(pierX - side * 0.61, 3.35, pz);
+      sconceBackplate.position.set(pzSideX - side * 0.61, 3.35, pz);
       atriumGroup.add(sconceBackplate);
 
       const sconceArm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.1), brassMat);
-      sconceArm.position.set(pierX - side * 0.72, 3.35, pz);
+      sconceArm.position.set(pzSideX - side * 0.72, 3.35, pz);
       atriumGroup.add(sconceArm);
 
       const sconceOrb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), sconceGlowMat);
-      sconceOrb.position.set(pierX - side * 0.82, 3.55, pz);
+      sconceOrb.position.set(pzSideX - side * 0.82, 3.55, pz);
       atriumGroup.add(sconceOrb);
     }
+    instPier.computeBoundingSphere();
+    instPierBase.computeBoundingSphere();
+    instPierSubBase.computeBoundingSphere();
+    instPierCap.computeBoundingSphere();
+    atriumGroup.add(instPier, instPierBase, instPierSubBase, instPierCap);
 
     // Continuous Ground-Floor Cornice Frieze (y = 4.98) + Carved Dentil Corbels
     const groundCornice = new THREE.Mesh(corniceBandGeo, goldenPlasterMat);
@@ -2162,17 +2195,30 @@ export function buildLobbyAtrium(
       atriumGroup.add(col);
     }
 
+    const archCount = layout.bayZCenters.length * 2;
+    const uDummy = new THREE.Object3D();
+    let uIdx = 0;
+    const instUArch = new THREE.InstancedMesh(upperArchGeo, upperStoneMat, archCount);
+    instUArch.castShadow = true;
+    instUArch.receiveShadow = true;
+    const instUArchivolt = new THREE.InstancedMesh(upperArchivoltGeo, marbleMat, archCount);
     for (const bz of layout.bayZCenters) {
-      const uArch = new THREE.Mesh(upperArchGeo, upperStoneMat);
-      uArch.position.set(side * layout.hallHalfWidth, 8.85, bz);
-      uArch.rotation.y = Math.PI / 2;
-      atriumGroup.add(uArch);
+      for (const sd of [-1, 1]) {
+        uDummy.position.set(sd * layout.hallHalfWidth, 8.85, bz);
+        uDummy.rotation.y = Math.PI / 2;
+        uDummy.updateMatrix();
+        instUArch.setMatrixAt(uIdx, uDummy.matrix);
 
-      const uArchivolt = new THREE.Mesh(upperArchivoltGeo, marbleMat);
-      uArchivolt.position.set(side * (layout.hallHalfWidth - 0.365), 8.95, bz);
-      uArchivolt.rotation.y = Math.PI / 2;
-      atriumGroup.add(uArchivolt);
+        uDummy.position.set(sd * (layout.hallHalfWidth - 0.365), 8.95, bz);
+        uDummy.rotation.y = Math.PI / 2;
+        uDummy.updateMatrix();
+        instUArchivolt.setMatrixAt(uIdx, uDummy.matrix);
+        uIdx++;
+      }
     }
+    instUArch.computeBoundingSphere();
+    instUArchivolt.computeBoundingSphere();
+    atriumGroup.add(instUArch, instUArchivolt);
 
     // Heraldic Coat-of-Arms Medallions mounted on the spandrels between upper arches
     for (let pz = -9.3; pz <= layout.hallMaxZ - 6.0; pz += layout.baySpacing) {
@@ -2205,28 +2251,51 @@ export function buildLobbyAtrium(
     atriumGroup.add(triforiumWall);
 
     // Three-arched glowing clerestory loggia openings separated by small marble colonnettes
+    // (instanced across both sides to keep draw calls low on iPad)
+    const triforiumWinCount = layout.bayZCenters.length * 3 * 2;
+    const triforiumColCount = layout.bayZCenters.length * 2 * 2;
+    const tDummy = new THREE.Object3D();
+    let tIdx = 0;
+    let tColIdx = 0;
+    const instTriforiumWins = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1.08, 1.62),
+      triforiumWinMat,
+      triforiumWinCount
+    );
+    const instTriforiumArches = new THREE.InstancedMesh(
+      new THREE.TorusGeometry(0.54, 0.055, 6, 14, Math.PI),
+      marbleMat,
+      triforiumWinCount
+    );
+    const instTriforiumCols = new THREE.InstancedMesh(triforiumColGeo, marbleMat, triforiumColCount);
     for (const bz of layout.bayZCenters) {
       for (const offset of [-1.45, 0, 1.45]) {
-        const win = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 1.62), triforiumWinMat);
-        win.position.set(side * (layout.hallHalfWidth - 0.36), 12.55, bz + offset);
-        win.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
-        atriumGroup.add(win);
+        for (const sd of [-1, 1]) {
+          tDummy.position.set(sd * (layout.hallHalfWidth - 0.36), 12.55, bz + offset);
+          tDummy.rotation.y = sd === -1 ? Math.PI / 2 : -Math.PI / 2;
+          tDummy.updateMatrix();
+          instTriforiumWins.setMatrixAt(tIdx, tDummy.matrix);
 
-        const winArch = new THREE.Mesh(
-          new THREE.TorusGeometry(0.54, 0.055, 6, 14, Math.PI),
-          marbleMat
-        );
-        winArch.position.set(side * (layout.hallHalfWidth - 0.39), 13.05, bz + offset);
-        winArch.rotation.y = Math.PI / 2;
-        atriumGroup.add(winArch);
+          tDummy.position.set(sd * (layout.hallHalfWidth - 0.39), 13.05, bz + offset);
+          tDummy.rotation.y = Math.PI / 2;
+          tDummy.updateMatrix();
+          instTriforiumArches.setMatrixAt(tIdx, tDummy.matrix);
+          tIdx++;
+        }
       }
-
       for (const colOffset of [-0.725, 0.725]) {
-        const tCol = new THREE.Mesh(triforiumColGeo, marbleMat);
-        tCol.position.set(side * (layout.hallHalfWidth - 0.43), 12.4, bz + colOffset);
-        atriumGroup.add(tCol);
+        for (const sd of [-1, 1]) {
+          tDummy.position.set(sd * (layout.hallHalfWidth - 0.43), 12.4, bz + colOffset);
+          tDummy.updateMatrix();
+          instTriforiumCols.setMatrixAt(tColIdx, tDummy.matrix);
+          tColIdx++; // Note: intentional separate counter; triforiumColCount sized accordingly
+        }
       }
     }
+    instTriforiumWins.computeBoundingSphere();
+    instTriforiumArches.computeBoundingSphere();
+    instTriforiumCols.computeBoundingSphere();
+    atriumGroup.add(instTriforiumWins, instTriforiumArches, instTriforiumCols);
 
     // Carved Truss Corbel Brackets beneath every transverse roof beam
     for (let pz = layout.hallMinZ + 0.3; pz <= layout.hallMaxZ - 0.2; pz += layout.baySpacing) {
