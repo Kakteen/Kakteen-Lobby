@@ -23,6 +23,7 @@ export type RoomTheme =
   | 'kangaroo_city'
   | 'organhaendler'
   | 'kokser_king'
+  | 'spannwerk'
   | 'arcade';
 
 export interface GameEntry {
@@ -194,5 +195,17 @@ export const GAMES: GameEntry[] = [
     accentColor: '#22C55E',
     secondaryColor: '#F59E0B',
     wingCode: 'WING 12',
+  },
+  {
+    id: 'spannwerk',
+    title: 'Spannwerk',
+    subtitle: 'Brückenbau- & Statik-Simulator',
+    tagline: 'Konstruiere tragfähige Fachwerk-, Seil- und Bogenbrücken über tiefe Schluchten unter Echtzeit-Last.',
+    playUrl: 'https://kakteen.github.io/Spannwerk/',
+    repoUrl: 'https://github.com/Kakteen/Spannwerk',
+    theme: 'spannwerk',
+    accentColor: '#38BDF8',
+    secondaryColor: '#F59E0B',
+    wingCode: 'WING 13',
   },
 ];

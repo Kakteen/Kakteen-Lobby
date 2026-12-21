@@ -288,7 +288,9 @@ export function buildAtriumExterior(
     addWingFoundation(side * 22.0, 18.6, 15.8, 10.2, -6.8);
     addWingFoundation(side * 22.0, 31.0, 15.8, 10.2, -6.8);
   }
-  addWingFoundation(22.0, 43.4, 15.8, 10.2, -6.8);
+  for (const side of [-1, 1]) {
+    addWingFoundation(side * 22.0, 43.4, 15.8, 10.2, -6.8);
+  }
 
   // Sculpted Aegean Acropolis Coastal Rock Shelves rising out of y = -12.5 up to y = -4.8
   // (Kept strictly below the wings and clear of the South Parkour sea gorge at |x| < 12, z > 52.7!)
@@ -300,6 +302,7 @@ export function buildAtriumExterior(
     [24, 18.6, -5.2, 16, 12, true],
     [-24, 31.0, -5.2, 16, 12, true],
     [24, 31.0, -5.2, 16, 12, true],
+    [-24, 43.4, -5.2, 16, 12, true],
     [24, 43.4, -5.2, 16, 12, true],
     [-40, 8, -5.2, 15, 22, true],
     [40, 8, -5.2, 15, 22, true],
@@ -339,6 +342,7 @@ export function buildAtriumExterior(
     [36, -5.1, 22, 1.1],
     [-35, -5.1, 34, 1.05],
     [35, -5.1, 34, 1.05],
+    [-36, -5.1, 46, 1.05],
     [36, -5.1, 46, 1.05],
     [-16, -3.9, -29, 1.3],
     [-22, -3.9, -24, 1.15],
@@ -681,14 +685,14 @@ export function buildAtriumExterior(
   }
 
   // ============================================================================
-  // 5. SYMMETRIC GROUND-WING FACADES (Slots 1, 3, 5, 7 on West & East + East Slot 9 Kokser-King)
+  // 5. SYMMETRIC GROUND-WING FACADES (Slots 1, 3, 5, 7 & 9 on West & East)
   // ============================================================================
   const groundWingGroups: Array<{ wz: number; sides: Array<-1 | 1>; isGroundOnly?: boolean }> = [
     { wz: -6.2, sides: [-1, 1] },
     { wz: 6.2, sides: [-1, 1] },
     { wz: 18.6, sides: [-1, 1] },
     { wz: 31.0, sides: [-1, 1] },
-    { wz: 43.4, sides: [1], isGroundOnly: true },
+    { wz: 43.4, sides: [-1, 1], isGroundOnly: true },
   ];
   for (const { wz, sides, isGroundOnly } of groundWingGroups) {
     for (const side of sides) {

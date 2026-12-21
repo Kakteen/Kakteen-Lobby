@@ -367,6 +367,7 @@ export function buildWorldLayout(games: GameEntry[]): WorldLayout {
     { side: 'east', slotIndex: 7, floorY: UPPER_GALLERY_Y }, // z = +31.0 (Kangaroo City · 1F)
     { side: 'west', slotIndex: 7, floorY: 0 }, // z = +31.0 (Organhändler-Simulator)
     { side: 'east', slotIndex: 9, floorY: 0 }, // z = +43.4 (Kokser-King)
+    { side: 'west', slotIndex: 9, floorY: 0 }, // z = +43.4 (Spannwerk)
   ];
 
   const groundSlotMap = new Map<string, BayPlacementSpec>();

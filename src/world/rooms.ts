@@ -4317,6 +4317,524 @@ function decorateKokserKingRoom(
   });
 }
 
+/** Theme 13: Spannwerk — Poly-Bridge-Style Canyon Gorge Bridge Simulator & Statics Lab */
+function decorateSpannwerkRoom(
+  roomGroup: THREE.Group,
+  placement: RoomPlacement,
+  textures: TextureLibrary,
+  propColliders: CircleCollider[],
+  animators: Array<(elapsed: number) => void>,
+  extStoneMat: THREE.Material,
+  extTrimMat: THREE.Material
+) {
+  const w = placement.roomWidth;
+  const d = placement.roomDepth;
+  const h = 4.68;
+  const cx = placement.shellCenterRightOffset;
+  const floorY = placement.floorY;
+  const minCY = floorY;
+  const maxCY = floorY + 4.4;
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.spannwerkFloor,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.012,
+    roughness: 0.54,
+    metalness: 0.16,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.spannwerkWall,
+    roughness: 0.56,
+    metalness: 0.18,
+  });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.72,
+    metalness: 0.35,
+  });
+
+  buildRoomShell(
+    roomGroup,
+    w,
+    d,
+    h,
+    placement.doorOpeningWidth,
+    floorMat,
+    wallMat,
+    ceilingMat,
+    '#38BDF8',
+    extStoneMat,
+    extTrimMat,
+    cx
+  );
+
+  // Back-wall Panoramic Alpine Canyon & Steel Arch Gorge Vista
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - 0.44, h - 0.34),
+    new THREE.MeshBasicMaterial({ map: textures.spannwerkBackdrop })
+  );
+  backdrop.position.set(cx, h / 2 + 0.04, -d + 0.24);
+  roomGroup.add(backdrop);
+
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    placement.doorX + placement.rightX * lx - placement.forwardX * lz,
+    placement.doorZ + placement.rightZ * lx - placement.forwardZ * lz,
+  ];
+
+  // Shared Structural Engineering Materials
+  const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.78 });
+  const silverSteelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.85 });
+  const trussOrangeMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.38, metalness: 0.55 });
+  const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.42, metalness: 0.35 });
+  const timberDeckMat = new THREE.MeshStandardMaterial({
+    map: textures.timber,
+    color: 0xb47b45,
+    roughness: 0.82,
+  });
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.86, metalness: 0.06 });
+  const cliffRockMat = new THREE.MeshStandardMaterial({
+    map: textures.parkourStone,
+    bumpMap: textures.stoneBump,
+    bumpScale: 0.03,
+    color: 0x64748b,
+    roughness: 0.9,
+  });
+  const riverMat = new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
+    emissive: 0x0369a1,
+    emissiveIntensity: 0.38,
+    roughness: 0.16,
+    metalness: 0.45,
+  });
+  const cyanStripMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 1.85,
+  });
+
+  // Architectural Cyan Ceiling Strip Lights & Steel Cross-Rafters
+  for (const lzRafter of [-3.4, -7.8, -11.8]) {
+    const rafter = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.18, 0.22), darkSteelMat);
+    rafter.position.set(cx, h - 0.12, lzRafter);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(w - 1.4, 0.04, 0.08), cyanStripMat);
+    strip.position.set(cx, h - 0.22, lzRafter);
+    roomGroup.add(rafter, strip);
+  }
+
+  // Helper to place a structural member beam between two local 3D points
+  const addBeam = (
+    parent: THREE.Group,
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    radius: number,
+    mat: THREE.Material
+  ) => {
+    const pA = new THREE.Vector3(ax, ay, az);
+    const pB = new THREE.Vector3(bx, by, bz);
+    const delta = new THREE.Vector3().subVectors(pB, pA);
+    const len = delta.length();
+    if (len < 0.001) return null;
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 8), mat);
+    mesh.position.copy(pA).addScaledVector(delta, 0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
+    parent.add(mesh);
+    return mesh;
+  };
+
+  // Front-Left: CAD Blueprint Drafting Table & Live Truss Stress Monitor (cx - 2.65, -3.15)
+  const cadGroup = new THREE.Group();
+  cadGroup.position.set(cx - 2.65, 0, -3.15);
+  cadGroup.rotation.y = 0.52;
+  const cadBase = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.88, 0.82), darkSteelMat);
+  cadBase.position.y = 0.44;
+  const cadDesk = new THREE.Mesh(
+    new THREE.BoxGeometry(2.15, 0.08, 1.02),
+    new THREE.MeshStandardMaterial({ color: 0x0c4a6e, roughness: 0.35, metalness: 0.2 })
+  );
+  cadDesk.position.set(0, 0.92, 0.04);
+  cadDesk.rotation.x = 0.16;
+  const cadScreenFrame = new THREE.Mesh(new THREE.BoxGeometry(1.88, 1.12, 0.09), darkSteelMat);
+  cadScreenFrame.position.set(0, 1.62, -0.22);
+  const cadScreenBg = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.74, 0.96),
+    new THREE.MeshStandardMaterial({
+      color: 0x082f49,
+      emissive: 0x0c4a6e,
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+    })
+  );
+  cadScreenBg.position.set(0, 1.62, -0.17);
+  cadGroup.add(cadBase, cadDesk, cadScreenFrame, cadScreenBg);
+
+  // Miniature 2D truss graphic right on the CAD display
+  const cadTrussMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 1.4,
+  });
+  const cadStressMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.5,
+  });
+  const cadPts: Array<[number, number]> = [
+    [-0.7, 1.38],
+    [-0.35, 1.72],
+    [0, 1.38],
+    [0.35, 1.72],
+    [0.7, 1.38],
+  ];
+  for (let i = 0; i < cadPts.length - 1; i++) {
+    addBeam(
+      cadGroup,
+      cadPts[i][0],
+      cadPts[i][1],
+      -0.155,
+      cadPts[i + 1][0],
+      cadPts[i + 1][1],
+      -0.155,
+      0.015,
+      i === 1 || i === 2 ? cadStressMat : cadTrussMat
+    );
+  }
+  addBeam(cadGroup, -0.7, 1.38, -0.155, 0.7, 1.38, -0.155, 0.018, cadTrussMat);
+  addBeam(cadGroup, -0.35, 1.72, -0.155, 0.35, 1.72, -0.155, 0.015, cadTrussMat);
+  const cadHeader = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 0.11), cyanStripMat);
+  cadHeader.position.set(0, 2.21, -0.22);
+  cadGroup.add(cadHeader);
+  roomGroup.add(cadGroup);
+  const [cadWX, cadWZ] = toWorld(cx - 2.65, -3.15);
+  propColliders.push({ x: cadWX, z: cadWZ, radius: 0.98, minY: minCY, maxY: floorY + 2.4 });
+
+  // Front-Right: German Statik-Briefing Lectern (cx + 2.65, -3.15)
+  const signGroup = new THREE.Group();
+  signGroup.position.set(cx + 2.65, 0, -3.15);
+  signGroup.rotation.y = -0.52;
+  const standPedestal = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.96, 0.32), darkSteelMat);
+  standPedestal.position.y = 0.48;
+  const standBoard = new THREE.Mesh(new THREE.BoxGeometry(2.36, 1.38, 0.12), [
+    darkSteelMat,
+    darkSteelMat,
+    darkSteelMat,
+    darkSteelMat,
+    new THREE.MeshStandardMaterial({
+      map: textures.spannwerkInfoSign,
+      roughness: 0.32,
+      emissive: new THREE.Color(0x0c2438),
+      emissiveIntensity: 0.38,
+    }),
+    darkSteelMat,
+  ]);
+  standBoard.position.y = 1.62;
+  const cyanTopBar = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.06, 0.14), cyanStripMat);
+  cyanTopBar.position.y = 2.32;
+  signGroup.add(standPedestal, standBoard, cyanTopBar);
+  roomGroup.add(signGroup);
+  const [sgWX, sgWZ] = toWorld(cx + 2.65, -3.15);
+  propColliders.push({ x: sgWX, z: sgWZ, radius: 0.95, minY: minCY, maxY: floorY + 2.5 });
+
+  // Left Bay: Structural Material Rack — Timber Planks, Steel Beams & Cable Spools (cx - 3.72, -6.8)
+  const rackGroup = new THREE.Group();
+  rackGroup.position.set(cx - 3.72, 0, -6.8);
+  for (const [rx, rz] of [
+    [-0.45, -1.05],
+    [0.45, -1.05],
+    [-0.45, 1.05],
+    [0.45, 1.05],
+  ]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.35, 0.09), darkSteelMat);
+    post.position.set(rx, 1.175, rz);
+    rackGroup.add(post);
+  }
+  for (const sy of [0.32, 1.08, 1.84]) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 2.2), darkSteelMat);
+    shelf.position.set(0, sy, 0);
+    rackGroup.add(shelf);
+  }
+  // Timber deck planks on bottom shelf
+  for (let i = 0; i < 4; i++) {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 1.85), timberDeckMat);
+    plank.position.set(-0.26 + i * 0.18, 0.42 + (i % 2) * 0.09, 0);
+    rackGroup.add(plank);
+  }
+  // Orange steel truss tubes on middle shelf
+  for (let i = 0; i < 3; i++) {
+    const steelBar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.9, 10), trussOrangeMat);
+    steelBar.rotation.x = Math.PI / 2;
+    steelBar.position.set(-0.2 + i * 0.2, 1.18, 0);
+    rackGroup.add(steelBar);
+  }
+  // Coiled suspension cable drums on top shelf
+  for (const sz of [-0.55, 0.55]) {
+    const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.34, 16), silverSteelMat);
+    spool.rotation.z = Math.PI / 2;
+    spool.position.set(0, 2.13, sz);
+    const cableWrap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.21, 0.21, 0.24, 14),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.65 })
+    );
+    cableWrap.rotation.z = Math.PI / 2;
+    cableWrap.position.set(0, 2.13, sz);
+    rackGroup.add(spool, cableWrap);
+  }
+  roomGroup.add(rackGroup);
+  const [rkWX, rkWZ] = toWorld(cx - 3.72, -6.8);
+  propColliders.push({ x: rkWX, z: rkWZ, radius: 1.05, minY: minCY, maxY: floorY + 2.6 });
+
+  // Right Bay: Hydraulic Stress-Testing Press Rig (cx + 3.72, -6.8)
+  const rigGroup = new THREE.Group();
+  rigGroup.position.set(cx + 3.72, 0, -6.8);
+  const rigBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.52, 1.35), darkSteelMat);
+  rigBase.position.y = 0.26;
+  const rigFrameL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.4, 0.16), craneYellowMat);
+  rigFrameL.position.set(0, 1.5, -0.52);
+  const rigFrameR = rigFrameL.clone();
+  rigFrameR.position.set(0, 1.5, 0.52);
+  const rigTop = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 1.24), darkSteelMat);
+  rigTop.position.set(0, 2.66, 0);
+  rigGroup.add(rigBase, rigFrameL, rigFrameR, rigTop);
+
+  // Specimen truss inside press + animated hydraulic ram & stress readout column
+  const specimenGroup = new THREE.Group();
+  specimenGroup.position.set(0, 0.55, 0);
+  addBeam(specimenGroup, 0, 0, -0.4, 0, 0.55, 0, 0.032, trussOrangeMat);
+  addBeam(specimenGroup, 0, 0, 0.4, 0, 0.55, 0, 0.032, trussOrangeMat);
+  addBeam(specimenGroup, 0, 0, -0.4, 0, 0, 0.4, 0.035, timberDeckMat);
+  rigGroup.add(specimenGroup);
+
+  const hydraulicPiston = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.85, 12), silverSteelMat);
+  hydraulicPiston.position.set(0, 2.05, 0);
+  const pistonPlate = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.45), craneYellowMat);
+  pistonPlate.position.set(0, 1.58, 0);
+  rigGroup.add(hydraulicPiston, pistonPlate);
+
+  const stressLedMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x22c55e,
+    emissiveIntensity: 1.6,
+  });
+  const stressMeter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 0.14), stressLedMat);
+  stressMeter.position.set(-0.36, 1.55, 0.54);
+  rigGroup.add(stressMeter);
+  roomGroup.add(rigGroup);
+  const [rgWX, rgWZ] = toWorld(cx + 3.72, -6.8);
+  propColliders.push({ x: rgWX, z: rgWZ, radius: 1.0, minY: minCY, maxY: floorY + 2.8 });
+
+  // Rear Centerpiece: Canyon Gorge Bridge Test Diorama (lz = -11.4 .. -14.4)
+  const gorgeGroup = new THREE.Group();
+  gorgeGroup.position.set(cx, 0, -12.85);
+  roomGroup.add(gorgeGroup);
+
+  // Shimmering Canyon River Bed between the Abutments
+  const riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.0), riverMat);
+  riverMesh.rotation.x = -Math.PI / 2;
+  riverMesh.position.set(0, 0.06, 0);
+  gorgeGroup.add(riverMesh);
+
+  // Rocky Left & Right Canyon Abutments topped with Concrete Anchor Pads
+  for (const side of [-1, 1]) {
+    const cliff = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.38, 3.05), cliffRockMat);
+    cliff.position.set(side * 3.55, 0.69, 0);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.24, 2.2), concreteMat);
+    pad.position.set(side * 3.25, 1.44, 0);
+    const anchorBlock = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 1.8), darkSteelMat);
+    anchorBlock.position.set(side * 2.82, 1.64, 0);
+    gorgeGroup.add(cliff, pad, anchorBlock);
+  }
+
+  // Yellow & Black Hazard Guardrail along Front of Canyon Test Pit (lz = -10.85)
+  const railLeft = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.08, 0.08), craneYellowMat);
+  railLeft.position.set(0, 0.92, 1.85);
+  gorgeGroup.add(railLeft);
+  for (let rx = -3.8; rx <= 3.8; rx += 1.52) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.95, 8), darkSteelMat);
+    post.position.set(rx, 0.475, 1.85);
+    gorgeGroup.add(post);
+  }
+
+  // Span Steel Warren Arch Bridge across Canyon (-2.85 .. +2.85 at y = 1.54)
+  const bridgeGroup = new THREE.Group();
+  gorgeGroup.add(bridgeGroup);
+
+  const deckPlanks: THREE.Mesh[] = [];
+  const jointNodes: Array<{ mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; localX: number }> = [];
+  const bayXs = [-2.85, -1.9, -0.95, 0, 0.95, 1.9, 2.85];
+  const topChordYs = [1.54, 2.52, 2.98, 3.14, 2.98, 2.52, 1.54];
+  const railZs = [-0.72, 0.72];
+
+  for (let b = 0; b < bayXs.length - 1; b++) {
+    const x0 = bayXs[b];
+    const x1 = bayXs[b + 1];
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.11, 1.48), timberDeckMat);
+    plank.position.set((x0 + x1) * 0.5, 1.54, 0);
+    bridgeGroup.add(plank);
+    deckPlanks.push(plank);
+
+    for (const rz of railZs) {
+      addBeam(bridgeGroup, x0, 1.54, rz, x1, 1.54, rz, 0.045, darkSteelMat);
+      addBeam(bridgeGroup, x0, topChordYs[b], rz, x1, topChordYs[b + 1], rz, 0.048, trussOrangeMat);
+      if (b > 0 && b < bayXs.length - 1) {
+        addBeam(bridgeGroup, x0, 1.54, rz, x0, topChordYs[b], rz, 0.032, silverSteelMat);
+      }
+      // Alternating Warren truss diagonals
+      if (b % 2 === 0) {
+        addBeam(bridgeGroup, x0, 1.54, rz, x1, topChordYs[b + 1], rz, 0.036, trussOrangeMat);
+      } else {
+        addBeam(bridgeGroup, x0, topChordYs[b], rz, x1, 1.54, rz, 0.036, trussOrangeMat);
+      }
+    }
+    // Overhead cross-bracing between left & right arch trusses
+    if (b >= 1 && b <= bayXs.length - 3) {
+      addBeam(
+        bridgeGroup,
+        x1,
+        topChordYs[b + 1],
+        railZs[0],
+        x1,
+        topChordYs[b + 1],
+        railZs[1],
+        0.032,
+        darkSteelMat
+      );
+    }
+  }
+
+  // Glowing Pin-Joint Spheres at each Truss Node (animate stress color green -> amber -> red under truck load)
+  for (let i = 0; i < bayXs.length; i++) {
+    for (const rz of railZs) {
+      const nMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x22c55e,
+        emissiveIntensity: 1.35,
+        roughness: 0.25,
+      });
+      const nodeDeck = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), nMat);
+      nodeDeck.position.set(bayXs[i], 1.54, rz);
+      bridgeGroup.add(nodeDeck);
+      jointNodes.push({ mesh: nodeDeck, mat: nMat, localX: bayXs[i] });
+
+      if (i > 0 && i < bayXs.length - 1) {
+        const nodeTop = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), nMat);
+        nodeTop.position.set(bayXs[i], topChordYs[i], rz);
+        bridgeGroup.add(nodeTop);
+        jointNodes.push({ mesh: nodeTop, mat: nMat, localX: bayXs[i] });
+      }
+    }
+  }
+
+  // Animated Engineering Test Truck crossing the Bridge Deck
+  const truckGroup = new THREE.Group();
+  truckGroup.position.set(0, 1.62, 0);
+  const truckChassis = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.16, 0.66), darkSteelMat);
+  truckChassis.position.y = 0.2;
+  const truckCab = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.62), craneYellowMat);
+  truckCab.position.set(0.36, 0.48, 0);
+  const truckWindshield = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 0.2, 0.52),
+    new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x38bdf8, emissiveIntensity: 0.85 })
+  );
+  truckWindshield.position.set(0.56, 0.54, 0);
+  const truckCargo = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.58), trussOrangeMat);
+  truckCargo.position.set(-0.24, 0.44, 0);
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 2.0,
+  });
+  const truckBeacon = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.09, 10), beaconMat);
+  truckBeacon.position.set(0.36, 0.74, 0);
+  truckGroup.add(truckChassis, truckCab, truckWindshield, truckCargo, truckBeacon);
+
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+  const truckWheels: THREE.Mesh[] = [];
+  for (const [wx, wz] of [
+    [-0.36, -0.34],
+    [-0.36, 0.34],
+    [0.36, -0.34],
+    [0.36, 0.34],
+  ]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.09, 12), wheelMat);
+    wheel.rotation.x = Math.PI / 2;
+    wheel.position.set(wx, 0.14, wz);
+    truckGroup.add(wheel);
+    truckWheels.push(wheel);
+  }
+  gorgeGroup.add(truckGroup);
+
+  // Overhead Gantry Crane Beam & Trolley above the Canyon Gorge
+  const craneBeam = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.18, 0.24), craneYellowMat);
+  craneBeam.position.set(0, 4.18, 0);
+  const trolley = new THREE.Group();
+  trolley.position.set(0, 4.02, 0);
+  const trolleyBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.32), darkSteelMat);
+  const hoistCable = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.68, 6), silverSteelMat);
+  hoistCable.position.y = -0.36;
+  const hoistHook = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), trussOrangeMat);
+  hoistHook.position.y = -0.72;
+  trolley.add(trolleyBox, hoistCable, hoistHook);
+  gorgeGroup.add(craneBeam, trolley);
+
+  // Protect the canyon gorge pit with colliders along the hazard railing
+  for (const gx of [-2.8, 0, 2.8]) {
+    const [gWX, gWZ] = toWorld(cx + gx, -12.4);
+    propColliders.push({ x: gWX, z: gWZ, radius: 1.75, minY: minCY, maxY: maxCY });
+  }
+
+  animators.push((elapsed) => {
+    // Drive test truck smoothly across the bridge deck from abutment to abutment
+    const cycle = (elapsed * 0.22) % 1;
+    const truckX = -3.3 + cycle * 6.6;
+    const midFactor = Math.max(0, 1 - Math.abs(truckX) / 2.9);
+    const flexDip = -0.045 * midFactor * midFactor;
+
+    truckGroup.position.x = truckX;
+    truckGroup.position.y = 1.62 + flexDip;
+    truckBeacon.visible = Math.sin(elapsed * 12) > 0;
+    for (const wMesh of truckWheels) {
+      wMesh.rotation.z = -elapsed * 7.5;
+    }
+
+    // Subtle elastic deck sag on center bridge planks as truck passes
+    for (let i = 0; i < deckPlanks.length; i++) {
+      const px = (bayXs[i] + bayXs[i + 1]) * 0.5;
+      const dist = Math.abs(px - truckX);
+      const localDip = dist < 1.3 ? -0.035 * (1 - dist / 1.3) : 0;
+      deckPlanks[i].position.y = 1.54 + localDip;
+    }
+
+    // Joint stress glow shifts green -> amber -> red as truck crosses nearby joint
+    for (const j of jointNodes) {
+      const proximity = Math.max(0, 1 - Math.abs(j.localX - truckX) / 1.65);
+      if (proximity > 0.55) {
+        j.mat.emissive.setHex(0xf97316);
+        j.mat.emissiveIntensity = 1.8;
+      } else if (proximity > 0.18) {
+        j.mat.emissive.setHex(0xfacc15);
+        j.mat.emissiveIntensity = 1.45;
+      } else {
+        j.mat.emissive.setHex(0x22c55e);
+        j.mat.emissiveIntensity = 1.1;
+      }
+    }
+
+    // Overhead crane trolley glides gently across the canyon
+    trolley.position.x = Math.sin(elapsed * 0.45) * 2.4;
+
+    // Hydraulic stress press oscillates smoothly
+    const pressWave = (Math.sin(elapsed * 1.9) + 1) * 0.5;
+    pistonPlate.position.y = 1.58 - pressWave * 0.36;
+    hydraulicPiston.position.y = 2.05 - pressWave * 0.18;
+    specimenGroup.scale.y = 1 - pressWave * 0.12;
+    stressMeter.scale.y = 0.4 + pressWave * 0.75;
+    stressLedMat.emissive.setHex(pressWave > 0.72 ? 0xef4444 : pressWave > 0.38 ? 0xf59e0b : 0x22c55e);
+  });
+}
+
 export function buildThemedRooms(
   scene: THREE.Scene,
   layout: WorldLayout,
@@ -4473,6 +4991,16 @@ export function buildThemedRooms(
         extStoneMat,
         extTrimMat
       );
+    } else if (placement.game.theme === 'spannwerk') {
+      decorateSpannwerkRoom(
+        roomGroup,
+        placement,
+        textures,
+        propColliders,
+        anims,
+        extStoneMat,
+        extTrimMat
+      );
     } else {
       decorateArcadeFallbackRoom(roomGroup, placement, extStoneMat, extTrimMat);
     }
@@ -4555,6 +5083,8 @@ export function buildThemedRooms(
             ? '#F59E0B'
             : active.game.theme === 'kokser_king'
             ? '#FBBF24'
+            : active.game.theme === 'spannwerk'
+            ? '#38BDF8'
             : active.game.accentColor;
         dynamicRoomLight.color.set(themeColor);
         dynamicRoomLight.position.set(active.teleporterX, active.floorY + 4.2, active.teleporterZ);
@@ -4567,6 +5097,8 @@ export function buildThemedRooms(
             ? 3.8 + teleportProgress * 2.2
             : active.game.theme === 'kokser_king'
             ? 4.1 + teleportProgress * 2.2
+            : active.game.theme === 'spannwerk'
+            ? 4.0 + teleportProgress * 2.3
             : active.game.theme === 'stickman'
             ? 3.8 + teleportProgress * 2.2
             : 3.2 + teleportProgress * 2.5;

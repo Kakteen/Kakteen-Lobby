@@ -60,6 +60,10 @@ export interface TextureLibrary {
   kokserWall: THREE.CanvasTexture;
   kokserBackdrop: THREE.CanvasTexture;
   kokserInfoSign: THREE.CanvasTexture;
+  spannwerkFloor: THREE.CanvasTexture;
+  spannwerkWall: THREE.CanvasTexture;
+  spannwerkBackdrop: THREE.CanvasTexture;
+  spannwerkInfoSign: THREE.CanvasTexture;
   createMarqueeTexture: (game: GameEntry) => THREE.CanvasTexture;
   createUpperRoomSignTexture: (
     title: string,
@@ -2508,6 +2512,299 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     return track(tex);
   })();
 
+  const spannwerkFloor = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    // Dark structural CAD concrete-slate testbed with blueprint grid & metric ticks
+    ctx.fillStyle = '#111A28';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle concrete aggregate noise
+    for (let i = 0; i < 1100; i++) {
+      const gx = (i * 79 + 13) % 512;
+      const gy = (i * 149 + 29) % 512;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(56, 189, 248, 0.04)' : 'rgba(255, 255, 255, 0.025)';
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+
+    // Fine blueprint grid (32px subgrid, 128px major structural bay)
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.lineWidth = 1;
+    for (let p = 0; p <= 512; p += 32) {
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, 512);
+      ctx.moveTo(0, p);
+      ctx.lineTo(512, p);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+    ctx.lineWidth = 2.5;
+    for (let p = 0; p <= 512; p += 128) {
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, 512);
+      ctx.moveTo(0, p);
+      ctx.lineTo(512, p);
+      ctx.stroke();
+    }
+
+    // Drafting node crosshairs at major intersections
+    ctx.fillStyle = '#F59E0B';
+    for (let x = 128; x < 512; x += 128) {
+      for (let y = 128; y < 512; y += 128) {
+        ctx.fillRect(x - 4, y - 4, 8, 8);
+      }
+    }
+
+    // Construction hazard stripe borders along outer test deck edges
+    for (let y = 0; y < 512; y += 32) {
+      ctx.fillStyle = (y / 32) % 2 === 0 ? '#F59E0B' : '#1E293B';
+      ctx.fillRect(0, y, 16, 32);
+      ctx.fillRect(496, y, 16, 32);
+    }
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 4));
+  })();
+
+  const spannwerkWall = (() => {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    // Blueprint engineering drafting panels on steel-gray framing
+    ctx.fillStyle = '#0D1827';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Fine cyan blueprint coordinate grid
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.lineWidth = 1.5;
+    for (let p = 0; p <= 512; p += 32) {
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, 512);
+      ctx.moveTo(0, p);
+      ctx.lineTo(512, p);
+      ctx.stroke();
+    }
+
+    // Panel borders & steel rivets
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, 492, 492);
+    ctx.fillStyle = '#64748B';
+    for (const [rx, ry] of [
+      [24, 24],
+      [488, 24],
+      [24, 488],
+      [488, 488],
+      [256, 24],
+      [256, 488],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(rx, ry, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Blueprint Warren Truss Elevation Diagram drawn cleanly in white/cyan/amber
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.52)';
+    ctx.lineWidth = 3;
+    const baseY = 278;
+    const topY = 178;
+    ctx.beginPath();
+    ctx.moveTo(56, baseY);
+    ctx.lineTo(456, baseY);
+    ctx.moveTo(116, topY);
+    ctx.lineTo(396, topY);
+    for (let i = 0; i < 6; i++) {
+      const bx = 56 + i * 66;
+      const nx = 56 + (i + 1) * 66;
+      const mx = (bx + nx) / 2;
+      ctx.moveTo(bx, baseY);
+      ctx.lineTo(mx, topY);
+      ctx.lineTo(nx, baseY);
+    }
+    ctx.stroke();
+
+    // Load vector arrow & amber stress node highlights
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(256, 106);
+    ctx.lineTo(256, 166);
+    ctx.lineTo(246, 152);
+    ctx.moveTo(256, 166);
+    ctx.lineTo(266, 152);
+    ctx.stroke();
+
+    ctx.fillStyle = '#38BDF8';
+    ctx.font = '600 18px "JetBrains Mono", monospace';
+    ctx.fillText('SPANNWERK · STATIK-RASTER [kN]', 56, 84);
+    ctx.fillStyle = '#FCD34D';
+    ctx.fillText('MAX LAST  Δσ <= 100%', 56, 336);
+
+    // Lower dark steel wainscot base band
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(0, 396, 512, 116);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(0, 392, 512, 6);
+
+    return track(finalizeTexture(canvas, maxAnisotropy, 3, 1));
+  })();
+
+  const spannwerkBackdrop = (() => {
+    const [canvas, ctx] = makeCanvas(1024, 512);
+    // Crisp sunlit alpine canyon sky gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, 340);
+    sky.addColorStop(0, '#1D4ED8');
+    sky.addColorStop(0.45, '#38BDF8');
+    sky.addColorStop(0.85, '#BAE6FD');
+    sky.addColorStop(1, '#FEF3C7');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 1024, 512);
+
+    // Warm sunlit halo & clouds
+    const sunGrad = ctx.createRadialGradient(512, 145, 18, 512, 145, 165);
+    sunGrad.addColorStop(0, 'rgba(255, 253, 240, 0.95)');
+    sunGrad.addColorStop(0.4, 'rgba(254, 243, 199, 0.55)');
+    sunGrad.addColorStop(1, 'rgba(254, 243, 199, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.beginPath();
+    ctx.arc(512, 145, 165, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Distant blue-violet mountain ridge
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.moveTo(0, 370);
+    ctx.lineTo(140, 220);
+    ctx.lineTo(290, 295);
+    ctx.lineTo(445, 195);
+    ctx.lineTo(590, 285);
+    ctx.lineTo(760, 180);
+    ctx.lineTo(920, 265);
+    ctx.lineTo(1024, 220);
+    ctx.lineTo(1024, 390);
+    ctx.lineTo(0, 390);
+    ctx.closePath();
+    ctx.fill();
+
+    // Left & Right Steep Terracotta-Slate Canyon Gorge Cliffs
+    ctx.fillStyle = '#57463B';
+    ctx.beginPath();
+    ctx.moveTo(0, 120);
+    ctx.lineTo(240, 245);
+    ctx.lineTo(310, 415);
+    ctx.lineTo(0, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#4A3B32';
+    ctx.beginPath();
+    ctx.moveTo(1024, 110);
+    ctx.lineTo(784, 245);
+    ctx.lineTo(714, 415);
+    ctx.lineTo(1024, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    // Green pine plateaus crowning both cliff ledges
+    ctx.fillStyle = '#2F6F44';
+    ctx.fillRect(0, 232, 238, 16);
+    ctx.fillRect(786, 232, 238, 16);
+
+    // Shimmering Canyon River far below
+    const riverGrad = ctx.createLinearGradient(0, 395, 0, 512);
+    riverGrad.addColorStop(0, '#0284C7');
+    riverGrad.addColorStop(1, '#0F172A');
+    ctx.fillStyle = riverGrad;
+    ctx.beginPath();
+    ctx.moveTo(310, 412);
+    ctx.lineTo(714, 412);
+    ctx.lineTo(820, 512);
+    ctx.lineTo(204, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    // Iconic Red-Orange Poly Bridge Style Steel Arch Truss spanning the distant gorge
+    ctx.strokeStyle = '#EA580C';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(220, 246);
+    ctx.lineTo(804, 246);
+    ctx.stroke();
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(226, 246);
+    ctx.quadraticCurveTo(512, 146, 798, 246);
+    ctx.stroke();
+    for (let x = 250; x <= 774; x += 38) {
+      const t = (x - 226) / (798 - 226);
+      const archY = 246 - 4 * 100 * t * (1 - t);
+      ctx.beginPath();
+      ctx.moveTo(x, 246);
+      ctx.lineTo(x, archY);
+      if (x + 38 <= 790) {
+        const tNext = (x + 38 - 226) / (798 - 226);
+        const archNext = 246 - 4 * 100 * tNext * (1 - tNext);
+        ctx.moveTo(x, 246);
+        ctx.lineTo(x + 38, archNext);
+      }
+      ctx.stroke();
+    }
+
+    // Subtle blueprint coordinate frame border
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, 1008, 496);
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
+  const spannwerkInfoSign = (() => {
+    const [canvas, ctx] = makeCanvas(512, 360);
+    ctx.fillStyle = '#0B101D';
+    ctx.fillRect(0, 0, 512, 360);
+
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, 492, 340);
+
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(20, 20, 472, 320);
+
+    ctx.fillStyle = '#F59E0B';
+    ctx.font = '600 18px "JetBrains Mono", monospace';
+    ctx.fillText('STATIK-BRIEFING · WING 13', 36, 56);
+
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = '700 34px "Outfit", sans-serif';
+    ctx.fillText('Spannwerk', 36, 98);
+
+    ctx.fillStyle = '#38BDF8';
+    ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Brückenbau-Simulator · Fachwerk & Physik', 36, 128);
+
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = '400 18px "Plus Jakarta Sans", sans-serif';
+    const lines = [
+      '• Konstruiere tragfähige Brücken aus Holz,',
+      '  Stahlträgern, Fahrbahn und Zugseilen.',
+      '• Prüfe Druck- & Zugkräfte unter echtem',
+      '  Fahrzeuggewicht im Budget-Limit.',
+      '• Steig auf die blaue Plattform in der Mitte,',
+      '  um Spannwerk direkt zu starten.',
+    ];
+    lines.forEach((line, i) => {
+      ctx.fillText(line, 36, 174 + i * 26);
+    });
+
+    const tex = finalizeTexture(canvas, maxAnisotropy, 1, 1);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return track(tex);
+  })();
+
   return {
     atriumMosaic,
     atriumRusticated,
@@ -2562,6 +2859,10 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     kokserWall,
     kokserBackdrop,
     kokserInfoSign,
+    spannwerkFloor,
+    spannwerkWall,
+    spannwerkBackdrop,
+    spannwerkInfoSign,
     createMarqueeTexture,
     createUpperRoomSignTexture,
     createGalleryPaintingTexture,

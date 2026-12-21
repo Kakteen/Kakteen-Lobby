@@ -361,6 +361,7 @@ export function buildLobbyAtrium(
       uniform float uTime;
       uniform vec3 uHorizonColor;
       uniform vec3 uSunDir;
+      uniform float uLowEnd;
 
       float hash21(vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
@@ -382,8 +383,8 @@ export function buildLobbyAtrium(
       float cloudFbm(vec2 p) {
         float v = 0.0;
         float a = 0.5;
-        int layers = uLowEnd > 0.5 ? 1 : 3;
-        for (int i = 0; i < layers; i++) {
+        for (int i = 0; i < 3; i++) {
+          if (uLowEnd > 0.5 && i >= 1) break;
           v += a * noise2(p);
           p = p * 2.04 + vec2(11.3, 7.1);
           a *= 0.5;
