@@ -1654,27 +1654,29 @@ export function buildLobbyAtrium(
     const pierX = side * layout.hallHalfWidth;
     const outerX = side * layout.aisleOuterHalfWidth;
 
-    // Ground-frustum piers — instanced to keep draw calls low on iPad/mobile
-    const pierCount = layout.bayZCenters.length;
+    // Ground-frustum piers — instanced to keep draw calls low on iPad/mobile.
+    // Piers sit on bay boundaries (z = hallMinZ + i * baySpacing), matching the
+    // arcade pier colliders in layout.ts and the arches spanning each bay.
+    const pierCount = Math.round((layout.hallMaxZ - layout.hallMinZ) / layout.baySpacing) + 1;
     const pierGeo = new THREE.BoxGeometry(1.18, 4.75, 1.18);
     const pierBaseGeo = new THREE.BoxGeometry(1.42, 0.38, 1.42);
     const pierSubBaseGeo = new THREE.BoxGeometry(1.52, 0.14, 1.52);
     const pierCapGeo = new THREE.BoxGeometry(1.38, 0.26, 1.38);
     const pDummy = new THREE.Object3D();
 
-    const instPier = new THREE.InstancedMesh(pierGeo, rusticatedMat, pierCount * 2);
+    const instPier = new THREE.InstancedMesh(pierGeo, rusticatedMat, pierCount);
     instPier.castShadow = true;
     instPier.receiveShadow = true;
-    const instPierBase = new THREE.InstancedMesh(pierBaseGeo, marbleMat, pierCount * 2);
+    const instPierBase = new THREE.InstancedMesh(pierBaseGeo, marbleMat, pierCount);
     instPierBase.receiveShadow = true;
-    const instPierSubBase = new THREE.InstancedMesh(pierSubBaseGeo, marbleMat, pierCount * 2);
+    const instPierSubBase = new THREE.InstancedMesh(pierSubBaseGeo, marbleMat, pierCount);
     instPierSubBase.receiveShadow = true;
-    const instPierCap = new THREE.InstancedMesh(pierCapGeo, goldenPlasterMat, pierCount * 2);
+    const instPierCap = new THREE.InstancedMesh(pierCapGeo, goldenPlasterMat, pierCount);
     instPierCap.receiveShadow = true;
 
     let pIdx = 0;
     for (let i = 0; i < pierCount; i++) {
-      const pz = layout.bayZCenters[i];
+      const pz = layout.hallMinZ + i * layout.baySpacing;
       const pzSideX = pierX;
 
       // Pier column
